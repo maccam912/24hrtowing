@@ -345,11 +345,13 @@ func _start(id: String, game, location: Vector3, street: String, story: bool, la
 	if not near.is_empty():
 		at.x = near.point.x
 		at.z = near.point.y
-	shoulder = scene.ground(at+side*8.5)
-	if id == "deer_line" and not Scene.Deer.has_room(game,at,forward,street):
-		active = ""
-		used = true
-		return
+	if id == "deer_line":
+		at = Scene.Deer.find_crossing(game,at,forward,street)
+		if not at.is_finite():
+			active = ""
+			used = true
+			return
+	shoulder = scene.ground(at+side*Scene.Deer.BANK_OFFSET if id == "deer_line" else at+side*8.5)
 	if id=="woods_car" and not Scene.Woods.has_room(game,shoulder,forward):
 		active = ""
 		used = true

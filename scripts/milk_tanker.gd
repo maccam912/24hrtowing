@@ -39,7 +39,7 @@ func build(parent: Node3D, ticket: Dictionary) -> void:
 	var g := Kit.new(shell)
 	g.box(Vector3(0,.02,0),Vector3(.96,.34,8.95),BLACK)
 	g.box(Vector3(0,.91,-2.45),Vector3(2.08,1.08,1.62),CREAM)
-	g.box(Vector3(0,1.68,-3.22),Vector3(1.96,.68,.072),GLASS,Vector3(.155,0,0))
+	g.truck_cab_glazing(Vector3(1.03,1.431,-3.26),Vector3(1.014,2.058,-3.155),-1.65,GLASS,CREAM)
 	g.box(Vector3(0,2.09,-2.45),Vector3(2.15,.13,1.69),GREEN)
 	g.box(Vector3(0,.79,-3.89),Vector3(1.64,.84,1.33),CREAM)
 	g.box(Vector3(0,.17,-4.57),Vector3(2.32,.28,.15),STEEL)
@@ -48,7 +48,6 @@ func build(parent: Node3D, ticket: Dictionary) -> void:
 		g.box(Vector3((i-4)*.135,.72,-4.60),Vector3(.045,.63,.03),STEEL)
 	g.ring(Vector3(0,SIZE.y-.827,-SIZE.z*1.016),.075,.128,Color("#bf9a62"),Vector3(PI/2,0,0))
 	for side:float in [-1,1]:
-		g.box(Vector3(side*1.032,1.70,-2.43),Vector3(.043,.65,1.31),GLASS)
 		g.box(Vector3(side*1.043,.99,-2.51),Vector3(.061,.13,1.56),GREEN)
 		g.box(Vector3(side*1.01,.39,-3.69),Vector3(.46,.35,1.48),CREAM)
 		g.box(Vector3(side*.99,.55,-4.46),Vector3(.33,.18,.055),CREAM,Vector3.ZERO,"lamp")

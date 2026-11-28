@@ -27,16 +27,6 @@ static func build(parent: Node3D, identity: Dictionary) -> Node3D:
 	interior.ring(column,.15,.185,Color("#2b2724"),Vector3(1.22,0,0))
 	interior.beam(column-Vector3.RIGHT*.14,column+Vector3.RIGHT*.14,.037,.036,Color("#b7ad94"))
 	interior.finish()
-	var glazing := StandardMaterial3D.new()
-	glazing.albedo_color = Color(.65,.78,.80,.10)
-	glazing.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glazing.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glazing.roughness=.34
-	glazing.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	_pane(cabin,Vector3(0,base+.82,-.75),Vector2(size.x*1.76,.74),Vector3(atan2(.40,.62),0,0),glazing)
-	_pane(cabin,Vector3(0,base+.81,.86),Vector2(size.x*1.72,.72),Vector3(-atan2(.36,.60),0,0),glazing)
-	for side: float in [-1,1]:
-		_pane(cabin,Vector3(side*size.x*.87,base+.80,.06),Vector2(1.23,.58),Vector3(0,side*PI*.5,side*.14),glazing)
 	var lamps := Car.car_lamps(sedan,"running",-1)
 	var glow := ShaderMaterial.new()
 	glow.shader=preload("res://assets/county/oncoming_headlamp.gdshader")

@@ -4,21 +4,21 @@ const NUMBERS_PER_MILE := 264.0
 const WORLD_MILE := 400.0
 const SIGN_HEIGHT := 1.84
 const PER_LEAF := 7
-# Entries follow each road in driving order, with the physical roadside post as the survey station.
+# Addresses follow the road survey. The dairy plate sits upstream of its loading apron.
 const PARCELS := {
 	"frames":{"road":"County K","owner":"Duda Ginseng","at":Vector2(7.1,-213)},
 	"brandt":{"road":"County K","owner":"Brandt Towing","at":Vector2(-9.5,-69)},
 	"church":{"road":"County K","owner":"St. Hedwig’s","at":Vector2(7.1,65)},
-	"angie":{"road":"County K","owner":"Parish cemetery","at":Vector2(-7.2,131)},
+	"angie":{"road":"County K","owner":"Parish cemetery","at":Vector2(-15,131)},
 	"farm":{"road":"Kolpack Rd","owner":"Lindquist farm","at":Vector2(407.1,234)},
 	"hoffmann":{"road":"Kolpack Rd","owner":"Hoffmann farm","at":Vector2(407.1,330)},
 	"south_farm":{"road":"Kolpack Rd","owner":"Zielinski farm","at":Vector2(392.6,618)},
 	"river_lanes":{"road":"Highway 64","owner":"River Lanes","at":Vector2(-562,7.2)},
-	"bridge":{"road":"Highway 64","owner":"Dam landing","at":Vector2(-423,-7.1)},
-	"coop":{"road":"Highway 64","owner":"Esker Co-op","at":Vector2(59,-7.1)},
-	"county_seat":{"road":"Highway 64","owner":"County offices","at":Vector2(875,-7.1)},
-	"dairy":{"road":"Hendricks Rd","owner":"Brzezinski Dairy","at":Vector2(105,407)},
-	"ff_barn":{"road":"County FF","owner":"Witkowski Dairy","at":Vector2(792.9,339)},
+	"bridge":{"road":"Highway 64","owner":"Dam landing","at":Vector2(-423,-14)},
+	"coop":{"road":"Highway 64","owner":"Esker Co-op","at":Vector2(59,-14)},
+	"county_seat":{"road":"Highway 64","owner":"County offices","at":Vector2(875,-14)},
+	"dairy":{"road":"Hendricks Rd","owner":"Brzezinski Dairy","at":Vector2(85.5,407),"station":105.0},
+	"ff_barn":{"road":"County FF","owner":"Witkowski Dairy","at":Vector2(785,339)},
 	"alder":{"road":"Alder Cut Rd","owner":"Angie Kraemer","at":Vector2(448,-469)},
 }
 
@@ -31,12 +31,12 @@ static func number(id: String) -> String:
 	var vertical := north_south(row.road)
 	# Alder Cut keeps the township's existing N5420 assignment at the Kraemer lane.
 	var origin := 5110.46 if row.road == "Alder Cut Rd" else (5322.0 if vertical else 1193.0)
-	var station := at.y if vertical else at.x
+	var station: float = row.get("station",at.y if vertical else at.x)
 	return "%s%04d" % ["N" if vertical else "W",roundi(origin-station*NUMBERS_PER_MILE/WORLD_MILE)]
 
 static func post(county, id: String) -> Vector3:
 	var at: Vector2 = PARCELS[id].at
-	return Vector3(at.x,county.ground_height(at.x,at.y)+SIGN_HEIGHT,at.y)
+	return county.surface_point(Vector3(at.x,0,at.y))+Vector3.UP*SIGN_HEIGHT
 
 static func lit_by(lamp: SpotLight3D, point: Vector3, reach: float) -> bool:
 	if not lamp or not lamp.is_visible_in_tree() or lamp.light_energy < .65:

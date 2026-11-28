@@ -117,6 +117,13 @@ func run() -> void:
 		stand(panel+outside,panel)
 		game._action("interact")
 		check(rig.phase == "cable","chock and take line")
+		if i == 0:
+			check(game.state.feedback == game.state.progress and "tow eye" in game.state.feedback,
+				"taking the line explains where to carry it while the panel offers to stow it")
+			game.action_prompts = "off"
+			game._refresh()
+			check(game.state.feedback.is_empty(), "turning off prompts hides the recovery handoff")
+			game.action_prompts = "auto"
 		if i==1:
 			stand_at_cab_door(-1.0)
 			game._action("interact")
@@ -126,6 +133,9 @@ func run() -> void:
 		stand(eye+rig.car.global_basis.z*hook_end*.9,eye)
 		game._action("interact")
 		check(rig.phase=="rigged","attached cable")
+		if i == 0:
+			check(game.state.feedback == game.state.progress and "left rear panel" in game.state.feedback,
+				"hooking up points back to the winch before suggesting the undo action")
 		if i == 1:
 			stand_at_cab_door(1.0)
 			game._action("interact")

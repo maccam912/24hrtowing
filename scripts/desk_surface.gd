@@ -444,12 +444,13 @@ func _hud() -> void:
 	if not feedback.is_empty() and not desk.glance:
 		var line_width := minf(dim.x-180,580)
 		var size_prompt := 19
-		var length := minf(line_width,subtle.get_string_size(feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,size_prompt).x)
-		var box := Rect2((dim.x-length)*.5-10,dim.y*.555,length+20,33)
+		var length := minf(line_width,ceilf(subtle.get_string_size(feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,size_prompt).x))
+		var height := subtle.get_multiline_string_size(feedback,HORIZONTAL_ALIGNMENT_CENTER,length,size_prompt).y
+		var box := Rect2((dim.x-length)*.5-10,dim.y*.555,length+20,maxf(33,height+10))
 		hud_panels.append(box)
 		draw_rect(box, Color(0.045,0.065,0.07,0.77))
 		draw_rect(Rect2(box.position,Vector2(2,box.size.y)),AMBER)
-		fitted(box.grow(-4),feedback,subtle,size_prompt,WHITE)
+		multiline(box.position+Vector2(10,5+subtle.get_ascent(size_prompt)),feedback,subtle,size_prompt,WHITE,length,-1,HORIZONTAL_ALIGNMENT_CENTER)
 	var words: String = str(drawn.get("subtitle","")).strip_edges()
 	if not words.is_empty() and not desk.glance:
 		var available := minf(665,dim.x-90)
@@ -630,6 +631,9 @@ func _mobile() -> void:
 			rule(thumb.x-11,thumb.y+i*5,22,Color("#47453a"),1.6)
 		hit("stick",Rect2(stick_center-Vector2.ONE*STICK_RADIUS,2*Vector2.ONE*STICK_RADIUS).grow(8))
 		var use_label := "WIPE" if drawn.get("can_wipe",false) else ("INSPECT" if drawn.get("can_inspect_sighting",false) else "USE")
+		match drawn.get("rig_action",""):
+			"restow": use_label = "STOW CABLE"
+			"unhook": use_label = "UNHOOK"
 		if not str(drawn.get("visit_action","")).is_empty():
 			use_label = drawn.visit_action
 		var roof_labels := {"roof_ladder":"CLIMB","roof_top":"STEP UP","roof_down":"LADDER","roof_off":"STEP OFF","roof_shackle":"PIN SLING","roof_boom":"LEVERS"}

@@ -79,7 +79,6 @@ static func car(parent:Node3D, kind:String, variant:int, identity := {}, live_wh
 		g.box(Vector3(0,base+.71,.24),Vector3(1.47,.56,.14),Color("#68645a"))
 		g.box(Vector3(.47,base+.612,-.01),Vector3(.28,.032,.40),Color("#394b3e"),Vector3(0,-.14,0))
 		g.box(Vector3(.47,base+.628,-.01),Vector3(.26,.014,.38),Color("#e4dfc7"),Vector3(0,-.14,0))
-		_survey_door(p,width,base)
 	else:
 		g.box(Vector3(0,base+.24,-.04),Vector3(width*2,.34,length*1.94),body)
 	g.box(Vector3(0,base+.44,-1.40),Vector3(width*1.89,.10,1.08),body,Vector3(-.065,0,0))
@@ -89,16 +88,23 @@ static func car(parent:Node3D, kind:String, variant:int, identity := {}, live_wh
 	var head_y:=base+1.16
 	if variant == Squad.VARIANT:
 		Squad.fit(p,g,width,base,head_y,plate)
-	# Glazed greenhouse tapers from the belt line to the roof; two sloped panes.
+	# Each pane and pillar uses the same four sill and four roof corners.
+	# The bottom edges enter the body and the top edges enter the roof lip.
+	var front_foot := Vector3(width*.953,base+.402,-.985)
+	var front_head := Vector3(width*.808,head_y-.024,-.55)
+	var rear_foot := Vector3(front_foot.x,front_foot.y,cab_end)
+	var rear_head := Vector3(front_head.x,front_head.y,top_end)
+	var mirror := Vector3(-1,1,1)
+	var glass_style := "clear_glass" if kind == "oncoming" else "glass"
+	var glass_color := Color(.65,.78,.80,.10) if kind == "oncoming" else GLASS
 	g.box(Vector3(0,head_y,(top_end-.56)*.5),Vector3(width*1.63,.115,top_end+.56),body)
 	g.box(Vector3(-.032,head_y+.064,(top_end-.56)*.5),Vector3(width*1.54,.022,top_end+.48),SNOW)
-	var windshield_tilt:=atan2(.40,.62)
-	if kind!="oncoming":
-		g.box(Vector3(0,base+.82,-.75),Vector3(width*1.76,.74,.035),GLASS,Vector3(windshield_tilt,0,0))
-	var rear_tilt:=-atan2(cab_end-top_end,.60)
-	if kind!="oncoming":
-		g.box(Vector3(0,base+.81,(cab_end+top_end)*.5),Vector3(width*1.72,.72,.036),GLASS,Vector3(rear_tilt,0,0))
+	var windshield_tilt := atan2(front_head.z-front_foot.z,front_head.y-front_foot.y)
+	g.panel(front_foot*mirror,front_foot,front_head,front_head*mirror,glass_color,glass_style)
+	g.panel(rear_foot,rear_foot*mirror,rear_head*mirror,rear_head,glass_color,glass_style)
 	g.box(Vector3(0,base+.47,-.98),Vector3(width*1.87,.08,.06),BLACK)
+	if open_door:
+		_survey_door(p,width,base,front_foot*mirror,front_head*mirror,rear_foot*mirror,rear_head*mirror)
 	var tire_radius := .43 if pickup else .355
 	live_wheels = live_wheels or identity.has("wheel_fault") or identity.has("field_berm")
 	if live_wheels:
@@ -113,12 +119,16 @@ static func car(parent:Node3D, kind:String, variant:int, identity := {}, live_wh
 		if not live_wheels:
 			for z in [-length*.61,length*.61]:
 				RoadWheels.wheel(g,Vector3(x,tire_radius,z),s,tire_radius)
-		g.beam(Vector3(x*.956,base+.48,-.98),Vector3(x*.81,head_y,-.56),.064,.076,body)
-		g.beam(Vector3(x*.95,base+.48,cab_end),Vector3(x*.81,head_y,top_end),.078,.087,body)
-		if kind!="oncoming" and (s>0 or not (open_door or mail)):
-			g.box(Vector3(x*.869,base+.80,(top_end-.56)*.50),Vector3(.063,.58,top_end+.56),GLASS,Vector3(0,0,s*.14))
+		var side := Vector3(s,1,1)
+		g.beam(front_foot*side,front_head*side,.064,.076,body)
+		g.beam(rear_foot*side,rear_head*side,.078,.087,body)
+		if s>0:
+			g.panel(front_foot,rear_foot,rear_head,front_head,glass_color,glass_style)
+		elif not (open_door or mail):
+			g.panel(front_foot*side,front_head*side,rear_head*side,rear_foot*side,glass_color,glass_style)
 		if s>0 or not open_door:
-			g.box(Vector3(x*.912,base+.79,.06),Vector3(.069,.62,.067),body,Vector3(0,0,s*.15))
+			if not pickup:
+				g.beam(Vector3(s*front_foot.x,front_foot.y,.06),Vector3(s*front_head.x,front_head.y,.06),.049,.065,body)
 			g.box(Vector3(x,base+(.06 if pickup else .28),.0),Vector3(.03,.032,length*1.73),tint)
 			for z in [-.04,.73]:
 				if z>cab_end: continue
@@ -154,7 +164,7 @@ static func car(parent:Node3D, kind:String, variant:int, identity := {}, live_wh
 		if wagon:
 			for s in [-1.0,1.0]:
 				var x:float=s*width
-				g.box(Vector3(x*.909,base+.81,.91),Vector3(.066,.63,.061),body,Vector3(0,0,s*.15))
+				g.beam(Vector3(s*front_foot.x,front_foot.y,.91),Vector3(s*front_head.x,front_head.y,.91),.046,.061,body)
 				g.tube(Vector3(x*.715,head_y+.101,-.29),Vector3(x*.715,head_y+.101,1.50),.019,BLACK,8)
 				for roof_z in [-.23,1.42]:
 					g.box(Vector3(x*.715,head_y+.075,roof_z),Vector3(.055,.065,.071),BLACK)
@@ -169,11 +179,11 @@ static func car(parent:Node3D, kind:String, variant:int, identity := {}, live_wh
 		if not plate.is_empty():
 			K.label(p,plate,Vector3(0,base+.115,z*1.016+signf(z)*.018),.059,BLACK,Vector3(0,0 if z>0 else PI,0),"plex_mono")
 	if not vin.is_empty():
-		var vin_strip := Vector3(-.38,base+.59,-.928)
+		var vin_strip := Vector3(-.38,base+.59,front_foot.z+.188*tan(windshield_tilt)-.009)
 		g.box(vin_strip,Vector3(.37,.054,.012),BLACK,Vector3(windshield_tilt,0,0))
 		K.label(p,vin,vin_strip+Vector3(0,.003,-.008),.03,SNOW,Vector3(-windshield_tilt,PI,0),"plex_mono")
 	if identity.has("yard_tag"):
-		var card := Vector3(.42,base+.77,-.825)
+		var card := Vector3(.42,base+.77,front_foot.z+.368*tan(windshield_tilt)-.009)
 		g.box(card,Vector3(.28,.21,.011),Color("#efcc88"),Vector3(windshield_tilt,0,0))
 		K.label(p,"BRANDT\n"+str(identity.yard_tag),card+Vector3(0,.007,-.013),.047,BLACK,Vector3(-windshield_tilt,PI,0),"plex_mono")
 	if mail:
@@ -217,16 +227,21 @@ static func board_plow_driver(plow: Node3D) -> void:
 	duane.position = Vector3(-.51,1.06,-.86)
 	duane.get_node("AnimationPlayer").play("seated")
 
-static func _survey_door(vehicle: Node3D, width: float, base: float) -> void:
-	var hinge:=K.joint(vehicle,Vector3(-width,base,-.91),"DriverDoor")
+static func _survey_door(vehicle: Node3D, width: float, base: float, front_foot: Vector3, front_head: Vector3, rear_foot: Vector3, rear_head: Vector3) -> void:
+	var pivot := Vector3(-width,base,front_foot.z)
+	var hinge:=K.joint(vehicle,pivot,"DriverDoor")
 	hinge.rotation.y=-1.04
 	var door:=K.new(hinge)
-	door.box(Vector3(0,.24,.61),Vector3(.10,.48,1.24),HOLD_BODY)
-	door.box(Vector3(.062,.24,.61),Vector3(.035,.37,1.08),Color("#584e44"))
-	door.box(Vector3(.034,.75,.65),Vector3(.05,.51,.88),GLASS)
-	door.beam(Vector3(.01,.46,.02),Vector3(.05,1.12,.35),.05,.05,HOLD_BODY)
-	door.beam(Vector3(.05,1.12,.35),Vector3(.05,1.12,1.18),.05,.05,HOLD_BODY)
-	door.beam(Vector3(.05,1.12,1.18),Vector3(.02,.46,1.21),.05,.05,HOLD_BODY)
+	var a := front_foot-pivot
+	var b := front_head-pivot
+	var c := rear_head-pivot
+	var d := rear_foot-pivot
+	door.box(Vector3(.023,.24,d.z*.5),Vector3(.11,.48,d.z),HOLD_BODY)
+	door.box(Vector3(.083,.24,d.z*.5),Vector3(.035,.37,d.z-.14),Color("#584e44"))
+	door.panel(a,b,c,d,GLASS)
+	door.beam(a,b,.044,.043,HOLD_BODY)
+	door.beam(b,c,.045,.047,HOLD_BODY)
+	door.beam(c,d,.044,.043,HOLD_BODY)
 	door.box(Vector3(-.078,.37,1.05),Vector3(.042,.032,.14),STEEL)
 	door.box(Vector3(-.16,.63,.12),Vector3(.22,.11,.16),HOLD_BODY)
 	K.label(hinge,"TAMARACK COUNTY\nSURVEY UNIT 38",Vector3(-.06,.24,.57),.103,Color("#283a32"),Vector3(0,-PI/2,0))

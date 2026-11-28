@@ -14,6 +14,9 @@ const Scene = preload("res://scripts/rig_scene.gd")
 const SURVEY_PICKUP := Vector3(314,0,-409)
 const SURVEY_YAW := .38
 const HOFFMANN_LANE_END := Vector2(457,336)
+const HOFFMANN_LANE_HALF_WIDTH := 2.5
+# Gravel drives over the roadside ditch at Duda's shed, Lindquist farm and Brzezinski Dairy.
+const FARM_DRIVES := [Rect2(4.5,-212,17,4),Rect2(404.5,244.5,21,3),Rect2(92.5,404.5,3,11.5)]
 const Town := preload("res://scripts/esker_main_street.gd")
 const FireBay := preload("res://scripts/esker_fire_bay.gd")
 const East := preload("res://scripts/tamarack_highway.gd")
@@ -21,6 +24,12 @@ const TERRAIN_X := Vector2i(-795, 2250)
 const TERRAIN_Z := Vector2i(-610, 1000)
 const YARD := Rect2(-65,-90,68,61)
 const Flowage := preload("res://scripts/flowage_pull.gd")
+const LEVEL_LOTS := [
+	YARD,Town.APRON,Town.CHEESE_YARD,Town.ZION_YARD,Fittings.WEST_LOT,Flowage.LANDING,Memorial.LOT,RiverLanes.LOT,
+	Rect2(-98,-2,46,31),Rect2(6,64,27,39),Rect2(426,230,43,36),Rect2(67,400,71,48),
+	Rect2(-100,-28,140,55),Rect2(4,-38,78,43),Rect2(304,-412,19,13),
+] + FARM_DRIVES
+const Waterways := preload("res://scripts/county_waterways.gd")
 const ROADS := [
 	["River Rd",Flowage.ROAD_X,-158,Flowage.ROAD_X,0],
 	["Highway 64", -635, 0, East.CLOSURE_X, 0], ["County K", 0, -420, 0, 800],
@@ -411,7 +420,7 @@ func distance_from_lot(x: float, z: float) -> float:
 	nearest = maxf(0,maxf(maxf(edge.position.x-x,x-edge.end.x),maxf(edge.position.y-z,z-edge.end.y)))
 	if Rect2(422,317,34,18).has_point(Vector2(x,z)):
 		return 0.0
-	for lot: Rect2 in [YARD,Town.APRON,Town.CHEESE_YARD,Town.ZION_YARD,Fittings.WEST_LOT,Flowage.LANDING,Memorial.LOT,RiverLanes.LOT,Rect2(-98,-2,46,31),Rect2(6,64,27,39),Rect2(426,230,43,36),Rect2(67,400,71,48),Rect2(-100,-28,140,55),Rect2(4,-38,78,43),Rect2(304,-412,19,13)]:
+	for lot: Rect2 in LEVEL_LOTS:
 		var dx := maxf(0,maxf(lot.position.x-x, x-lot.end.x))
 		var dz := maxf(0,maxf(lot.position.y-z, z-lot.end.y))
 		nearest = minf(nearest, maxf(dx,dz))
@@ -419,10 +428,10 @@ func distance_from_lot(x: float, z: float) -> float:
 
 func ground_height(x: float, z: float) -> float:
 	if x > -501 and x < -449:
-		var channel := smoothstep(0,8,minf(x+501,-449-x))
 		if absf(z) > 6.6:
-			var floor_height := -2.01 if z <= -108 else -4.4
-			return floor_height*channel*smoothstep(6.6,13,absf(z))
+			var channel := smoothstep(-4.3,.8,Waterways.inside_shore(x,z))
+			var level := lerpf(-2.01,-2.82,smoothstep(-103.,-95.,z))
+			return level*channel*smoothstep(6.6,13,absf(z))
 	var d := road_distance(x,z)
 	if d < 4.9:
 		return 0.0
@@ -432,7 +441,14 @@ func ground_height(x: float, z: float) -> float:
 	var bank := smoothstep(4.9,6.5,d)*(1.-smoothstep(6.5,8.0,d)) * .29
 	var ditch := smoothstep(6.5,9,d)*(1.-smoothstep(10,16,d))
 	var field := (0.37+0.7*sin(x*.019)+0.42*cos(z*.024))*smoothstep(10,30,d)
-	return (bank-.86*ditch+field)*smoothstep(0,5,lot)
+	var height := (bank-.86*ditch+field)*smoothstep(0,5,lot)
+	if absf(x-Waterways.CREEK_X) < 15. and absf(z) < 150.:
+		var creek := smoothstep(-2.5,.65,Waterways.inside_shore(x,z)) * smoothstep(5.,9.,absf(z))
+		height = lerpf(height,-1.12,creek)
+		# Carry the shoulder up to the back of each buried culvert headwall.
+		var road_fill := (1.-smoothstep(2.25,4.,absf(x-Waterways.CREEK_X))) * (1.-smoothstep(8.50,8.90,absf(z)))
+		height = lerpf(height,.12,road_fill)
+	return height
 
 ## Height of the triangle drawn under a small footprint on a sloping snowbank.
 func surface_point(at: Vector3) -> Vector3:
@@ -465,11 +481,11 @@ func _paint(tint: String, texture_path := "", emission := 0.0) -> StandardMateri
 
 func _make_materials() -> void:
 	for item: Array in [
-		["flowage_ice","97acb8","windpack"],["snow","d7dfe6","windpack"],["pavement","b2bcc5","salt_asphalt"],
+		["snow","d7dfe6","windpack"],["pavement","b2bcc5","salt_asphalt"],
 		["siding","d0b9b3","barn_siding"],["silver","abb7c0","galvanized"],
 		["cream","c2bfab"],["dark","34383a"],["wood","665449"],["brick","794a40"],["coffee","27170e"],
 		["oxide","773e35"],["green","245d4c"],["post","87999c"],["black","1e262b"],
-		["slush","8a97a4"],["stripe","a99875"],["glass","3e4d54"],["river","425263"],
+		["slush","8a97a4"],["stripe","a99875"],["glass","3e4d54"],
 		["lamp","ffac64","",0.82],["window","e6a46a","",0.43],["fluoro","dbe0db","",0.65],
 		["white","dfded1","",0.05],["red","be343c","",.80],
 		["safety_yellow","f6b83e","",.40],["amber_lens","ffb62a","",1.7],
@@ -477,6 +493,12 @@ func _make_materials() -> void:
 		["sign","ffffff","brandt_enamel"],
 	]:
 		materials[item[0]] = _paint(item[1],item[2] if item.size()>2 else "",item[3] if item.size()>3 else 0.0)
+	var ice := ShaderMaterial.new()
+	ice.shader = preload("res://assets/county/frozen_channel.gdshader")
+	ice.set_shader_parameter("windpack",materials.snow.albedo_texture)
+	ice.set_shader_parameter("snow_tint",materials.snow.albedo_color)
+	ice.set_shader_parameter("frost",preload("res://assets/county/frosted_ice.png"))
+	materials["ice"] = ice
 	var shop_glass := StandardMaterial3D.new()
 	shop_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	shop_glass.albedo_color = Color(.58,.75,.73,.19)
@@ -656,7 +678,6 @@ func _build() -> void:
 	PoolRepair.new(self,draw).build()
 	preload("res://scripts/field_redirect.gd").grow(self,draw)
 	Dryhouse.new(self,draw).build()
-	Flowage.mark_ice(draw,self)
 	preload("res://scripts/tree_recovery.gd").grow_grove(draw,self)
 	preload("res://scripts/rollover.gd").hayfield(draw,self)
 	CaseSites.new(self,draw).alder_cut()
@@ -721,9 +742,30 @@ func _axis(low: int, high: int, centers: Array, extra: Array) -> Array:
 	result.sort()
 	return result
 
+# The fine bank vertices share normals so long, shallow faces do not leave
+# triangular stripes where the culvert shoulder drops to the frozen channel.
+func _bank_normal(row: int, col: int) -> Vector3:
+	var l := maxi(0,col-1)
+	var r := mini(surface_x.size()-1,col+1)
+	var n := maxi(0,row-1)
+	var s := mini(surface_z.size()-1,row+1)
+	var dx: float = (surface_rows[row][r]-surface_rows[row][l])/(surface_x[r]-surface_x[l])
+	var dz: float = (surface_rows[s][col]-surface_rows[n][col])/(surface_z[s]-surface_z[n])
+	return Vector3(-dx,1.,-dz).normalized()
+
 func _build_ground(draw) -> void:
-	var xs := _axis(TERRAIN_X.x,TERRAIN_X.y,[-608,Flowage.ROAD_X,0,400,800,CaseSites.ALDER_X],[-501,-493,-458,-449,-98,-65,-52,-2,67,138,304,323,452,457,462,822,829,877,884,Town.APRON.position.x,Town.APRON.end.x,Town.CHEESE_YARD.position.x,Town.CHEESE_YARD.end.x,1100,1150,East.LOT.position.x,East.LOT.end.x])
-	var zs := _axis(TERRAIN_Z.x,TERRAIN_Z.y,[-400,0,400,800],[CaseSites.ALDER_END-5,CaseSites.ALDER_END,-482,-470,-461,-412,-153,-135,-108,-90,-84,-61,-35,-29,-2,4,14,18,24,27,31,47,61,146,164,236,246,331,336,341,425,448])
+	var xs := _axis(TERRAIN_X.x,TERRAIN_X.y,[-608,Flowage.ROAD_X,0,400,800,CaseSites.ALDER_X],[-501,-497,-493,-489,-461,-458,-453,-449,-98,-65,-52,-2,67,138,304,323,452,457,462,822,829,877,884,Town.APRON.position.x,Town.APRON.end.x,Town.CHEESE_YARD.position.x,Town.CHEESE_YARD.end.x,1100,1150,1313,1317,1319,1321,1323,1325,1327,1329,1331,1333,1337,East.LOT.position.x,East.LOT.end.x])
+	var zs := _axis(TERRAIN_Z.x,TERRAIN_Z.y,[-400,0,400,800],[CaseSites.ALDER_END-5,CaseSites.ALDER_END,-482,-470,-461,-412,-153,-135,-108,-90,-84,-72,-61,-47,-35,-29,-8.9,-8.5,-2,4,8.5,8.9,14,18,24,27,31,47,61,82,110,146,164,236,246,331,336,341,425,448])
+	# Give the short ditch crossings and single-lane farm drive their own mesh edges.
+	for drive: Rect2 in FARM_DRIVES:
+		for edge: float in [drive.position.x,drive.end.x]:
+			if not xs.has(edge): xs.append(edge)
+		for edge: float in [drive.position.y,drive.end.y]:
+			if not zs.has(edge): zs.append(edge)
+	for edge: float in [HOFFMANN_LANE_END.y-HOFFMANN_LANE_HALF_WIDTH,HOFFMANN_LANE_END.y+HOFFMANN_LANE_HALF_WIDTH]:
+		zs.append(edge)
+	xs.sort()
+	zs.sort()
 	var ground := {}
 	var h_rows := []
 	for z: float in zs:
@@ -749,19 +791,26 @@ func _build_ground(draw) -> void:
 			var d := Vector3(x0,h_rows[row+1][col],z1)
 			var center := (a+c)*.5
 			var road := road_distance(center.x,center.z) <= 5.0
+			var milk_lane := center.x>405 and center.x<=HOFFMANN_LANE_END.x+5 and absf(center.z-HOFFMANN_LANE_END.y)<=5
+			if milk_lane:
+				road = absf(center.z-HOFFMANN_LANE_END.y) < HOFFMANN_LANE_HALF_WIDTH and center.x < HOFFMANN_LANE_END.x
 			var yard_floor := Flowage.LANDING.has_point(Vector2(center.x,center.z)) or YARD.has_point(Vector2(center.x,center.z)) or RiverLanes.LOT.has_point(Vector2(center.x,center.z))
+			for drive: Rect2 in FARM_DRIVES:
+				if drive.has_point(Vector2(center.x,center.z)): yard_floor = true
 			var forecourt := Rect2(-98,-2,46,30).has_point(Vector2(center.x,center.z)) or Memorial.LOT.has_point(Vector2(center.x,center.z)) or East.LOT.has_point(Vector2(center.x,center.z)) or Town.APRON.has_point(Vector2(center.x,center.z)) or Town.CHEESE_YARD.has_point(Vector2(center.x,center.z))
 			var material := "road" if road else ("pavement" if yard_floor or forecourt else "snow")
+			if material == "snow" and ((x1 > -501. and x0 < -449.) or (x1 > 1313. and x0 < 1337. and z1 > -142. and z0 < 142.)):
+				material = "ice"
 			var uv := PackedVector2Array()
 			var highway := absf(center.z)<5.1 or absf(center.z-400)<5.1 or absf(center.z-800)<5.1 or absf(center.z+400)<5.1
 			var xline := 0.0
 			var zline := 0.0
 			if road:
-				for axis: float in [-608.,400.,800.]:
+				for axis: float in [-608.,Flowage.ROAD_X,400.,800.]:
 					if absf(center.x-axis)<absf(center.x-xline): xline=axis
 				for axis: float in [-400.,400.,800.]:
 					if absf(center.z-axis)<absf(center.z-zline): zline=axis
-				if center.x>405 and center.x<HOFFMANN_LANE_END.x+5 and absf(center.z-HOFFMANN_LANE_END.y)<5.1:
+				if milk_lane:
 					highway = true
 					zline = HOFFMANN_LANE_END.y
 				if center.z < -405 and absf(center.x-CaseSites.ALDER_X) <= 5:
@@ -769,9 +818,21 @@ func _build_ground(draw) -> void:
 			for p: Vector3 in [a,b,c,d]:
 				if road:
 					uv.append(Vector2(p.z-zline,p.x) if highway else Vector2(p.x-xline,p.z))
+				elif material == "ice":
+					var shore := Waterways.inside_shore(p.x,p.z)
+					# Snow covers the highway embankment above both crossings.
+					var embankment := 9. if p.x > 0. else 7.
+					uv.append(Vector2(minf(shore,(absf(p.z)-embankment)*.85),p.z))
 				else:
 					uv.append(Vector2(p.x*.18,p.z*.16))
-			draw.quad(a,b,c,d,material,uv)
+			if material == "ice":
+				var normals := PackedVector3Array([_bank_normal(row,col),_bank_normal(row,col+1),_bank_normal(row+1,col+1),_bank_normal(row+1,col)])
+				var face_normal := (c-a).cross(b-a).normalized()
+				for i in 4:
+					normals[i] = face_normal.lerp(normals[i],smoothstep(-6.,-1.,uv[i].x)).normalized()
+				draw.quad(a,b,c,d,material,uv,normals)
+			else:
+				draw.quad(a,b,c,d,material,uv)
 			var cell := Vector2i(floori(center.x/224.),floori(center.z/224.))
 			if not ground.has(cell):
 				ground[cell] = PackedVector3Array()

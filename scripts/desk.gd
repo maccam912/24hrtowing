@@ -26,6 +26,7 @@ var pencil_point := Vector2.ZERO
 var parts_page := 0
 var notes_page := 0
 var sighting_page := -1
+var transmission_page := 0
 var scanner_open := false
 var broadcast_open := false
 var fps := 30
@@ -110,6 +111,7 @@ func _change_page(id: String) -> void:
 	fax_index = -1
 	fax_sheet = -1
 	sighting_page = -1
+	transmission_page = 0
 	scanner_open = false
 	broadcast_open = false
 	_clear_controls()
@@ -343,6 +345,10 @@ func _activate(id: String) -> void:
 				"prev_sightings": sighting_page -= 1
 				"next_sightings": sighting_page += 1
 			surface.hover = ""
+			surface.hit_boxes.clear()
+			surface.queue_redraw()
+		"next_transmission":
+			transmission_page += 1
 			surface.hit_boxes.clear()
 			surface.queue_redraw()
 		"mark_sketch":

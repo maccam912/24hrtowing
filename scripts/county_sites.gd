@@ -2,6 +2,7 @@ extends RefCounted
 ## County architecture is built in site-local coordinates, then baked in culling cells.
 const SignMount = preload("res://scripts/sign_mount.gd")
 const OFFICE_TUBES := Vector3(-40.70,2.54,-37.91)
+const YARD_EAST_FENCE := -7.4
 const YardDrop = preload("res://scripts/yard_drop.gd")
 var world
 var draw
@@ -21,6 +22,11 @@ func p(x: float,y: float,z: float) -> Vector3:
 
 func b(x: float,y: float,z: float,w: float,h: float,d: float,mat: String,solid := false) -> void:
 	draw.box(p(x,y,z),Vector3(w,h,d),mat,solid)
+
+func footing(x: float, z: float, top: float, width: float, depth: float, mat := "wood", solid := false) -> void:
+	var bottom: float = world.surface_point(p(x,0,z)).y-origin.y-.12
+	var height := maxf(.12,top-bottom)
+	b(x,top-height*.5,z,width,height,depth,mat,solid)
 
 func cyl(x: float,y: float,z: float,w: float,h: float,mat: String,solid := false) -> void:
 	draw.add("cylinder",p(x,y,z),Vector3(w,h,w),mat)
@@ -58,6 +64,8 @@ func placard(at: Vector3, words: String, width: float, height: float, yaw: float
 		label(at-front*.054,words,font_height,yaw+PI,Color("#ece9d5"))
 
 func lamp(x: float,z: float, height := 6.0, actual := true, street_fixture := false) -> void:
+	var previous_origin := origin
+	origin.y = world.surface_point(p(x,0,z)).y
 	world.lamp_locations.sodium.append(p(x+.88,height-.07,z))
 	cyl(x,height*.5,z,.18,height,"wood")
 	beam(Vector3(x,height-.2,z),Vector3(x+.85,height+.08,z),.09,.09,"post")
@@ -91,6 +99,7 @@ func lamp(x: float,z: float, height := 6.0, actual := true, street_fixture := fa
 			luminous.add_child(light)
 		else:
 			draw.parent.add_child(light)
+	origin = previous_origin
 
 func street_sign(x: float,z: float, first: String, second: String) -> void:
 	site(x,z,world.ground_height(x,world.resolve_point(Vector3(0,0,z)).z))
@@ -111,6 +120,8 @@ func address(x: float,z:float, text: String, yaw: float) -> void:
 	placard(Vector3(0,1.3,0),text,1.24,.43,yaw,"green",true)
 
 func roof(x: float,y: float,z: float,w: float,h: float,d: float,mat := "snow") -> void:
+	# Close the underside of the eaves where the gable projects beyond its walls.
+	b(x,y,z,w,.12,d,"wood")
 	for s: float in [-1.,1.]:
 		var angle := -s*atan2(h,w*.5)
 		draw.box(p(x+s*w*.25,y+h*.5,z),Vector3(Vector2(w*.5,h).length()+.25,.22,d+.48),mat,false,Vector3(0,0,angle))
@@ -127,13 +138,29 @@ func window(at: Vector3,w: float,h: float,yaw := 0.,lit := true) -> void:
 	draw.box(origin+at+front*.095,Vector3(.055,h,.04),"dark",false,Vector3(0,yaw,0))
 	draw.box(origin+at+front*.095,Vector3(w,.055,.04),"dark",false,Vector3(0,yaw,0))
 
-func house(x: float,z: float) -> void:
+## Set a level sill above the snow and run the exposed concrete down into the slope.
+func building_site(x: float, z: float, width: float, depth: float) -> void:
 	site(x,z)
+	var high := -INF
+	var low := INF
+	for dx: float in [-.5,0,.5]:
+		for dz: float in [-.5,0,.5]:
+			var ground: float = world.surface_point(p(dx*width,0,dz*depth)).y
+			high = maxf(ground,high)
+			low = minf(ground,low)
+	origin.y = high + .10
+	var thickness := origin.y - low + .18
+	b(0,-thickness*.5,0,width+.08,thickness,depth+.08,"slush",true)
+
+func house(x: float,z: float) -> void:
+	building_site(x,z,8.5,10)
 	b(0,2.1,0,8.5,4.2,10,"cream",true)
 	roof(0,4.2,0,9.3,2.7,10.7)
 	b(-2.6,6.0,-2.0,.8,3.0,.78,"brick")
 	b(1.0,1.2,5.1,1.14,2.4,.14,"green")
-	b(.8,.2,5.8,3.8,.4,1.55,"wood")
+	b(1.4,1.06,5.20,.12,.09,.06,"brass")
+	var porch_bottom: float = world.surface_point(p(.8,0,6.55)).y-origin.y-.15
+	b(.8,(.22+porch_bottom)*.5,5.8,3.8,.22-porch_bottom,1.55,"wood")
 	for xx: float in [-2.4,2.9]:
 		window(Vector3(xx,2.0,5.05),1.5,1.45,0,xx<0)
 	for zz: float in [-2.8,1.8]:
@@ -141,9 +168,9 @@ func house(x: float,z: float) -> void:
 	lamp(-7,5,5.2)
 
 func barn(x: float,z: float, large: bool) -> void:
-	site(x,z)
 	var w := 15. if large else 10.
 	var d := 36. if large else 18.
+	building_site(x,z,w,d)
 	b(0,3.35,0,w,6.7,d,"siding",true)
 	# Two pitches per side give the old dairy barn its gambrel silhouette.
 	var break_x := w*.33
@@ -165,26 +192,33 @@ func barn(x: float,z: float, large: bool) -> void:
 			beam(Vector3(-2,2.3+flip*2.15,zz+side*.28),Vector3(2,2.3-flip*2.15,zz+side*.28),.12,.12,"cream")
 	for i in range(-2,3):
 		window(Vector3(-w*.5-.04,3.4,d*.15*i),1.7,1.,-PI*.5,large)
-	var silo_x := w*.5+4.
-	cyl(silo_x,6.8,d*.2,5.4,13.6,"silver",true)
-	draw.add("cone",p(silo_x,14.45,d*.2),Vector3(5.7,1.9,5.7),"snow")
-	for i in 7:
-		cyl(silo_x,i*1.84+.6,d*.2,5.48,.10,"dark")
-	b(silo_x-2.7,7,d*.2,.22,14,.25,"silver")
 	lamp(-w*.5-1,-d*.5-2,6.6)
+	origin = world.surface_point(p(w*.5+4.,0,d*.2))
+	# The round footing extends beneath the lowest edge of the tank.
+	cyl(0,-.43,0,5.66,1.06,"slush",true)
+	cyl(0,6.88,0,5.4,13.6,"silver",true)
+	draw.add("cone",p(0,14.53,0),Vector3(5.7,1.9,5.7),"snow")
+	for i in 7:
+		cyl(0,i*1.84+.68,0,5.48,.10,"dark")
+	b(-2.7,7.08,0,.22,14,.25,"silver")
 
 func fence(a: Vector3, end: Vector3, height: float, mesh_fence := true, solid := false) -> void:
 	var length := a.distance_to(end)
 	var bays := ceili(length/(4.3 if mesh_fence else 7.9))
+	var previous := Vector3.ZERO
+	var up := Vector3.UP*height
 	for i in bays+1:
-		var pt := a.lerp(end,float(i)/bays)
-		draw.box(origin+pt+Vector3.UP*(height*.52), Vector3(.11,height*1.04,.11), "post" if mesh_fence else "wood")
-	beam(a+Vector3.UP*height,end+Vector3.UP*height,.06,.06,"post")
-	if mesh_fence:
-		var up := Vector3.UP*height
-		draw.quad(origin+a,origin+a+up,origin+end+up,origin+end,"wire",PackedVector2Array([Vector2.ZERO,Vector2(0,height),Vector2(length,height),Vector2(length,0)]))
-	else:
-		beam(a+Vector3.UP*.5,end+Vector3.UP*.5,.035,.035,"post")
+		var foot: Vector3 = world.surface_point(origin + a.lerp(end,float(i)/bays))
+		draw.box(foot+up*.49,Vector3(.11,height*1.10,.11),"post" if mesh_fence else "wood")
+		if i > 0:
+			draw.beam(previous+up,foot+up,.06,.06,"post")
+			if mesh_fence:
+				var left := length*(i-1)/bays
+				var right := length*i/bays
+				draw.quad(previous,previous+up,foot+up,foot,"wire",PackedVector2Array([Vector2(left,0),Vector2(left,height),Vector2(right,height),Vector2(right,0)]))
+			else:
+				draw.beam(previous+Vector3.UP*.5,foot+Vector3.UP*.5,.035,.035,"post")
+		previous = foot
 	if solid:
 		var middle := origin+(a+end)*.5+Vector3.UP*height*.44
 		draw.solid_box(middle,Vector3(length,height*.90,.16),Vector3(0,-atan2(end.z-a.z,end.x-a.x),0))
@@ -192,24 +226,24 @@ func fence(a: Vector3, end: Vector3, height: float, mesh_fence := true, solid :=
 func yard() -> void:
 	site(0,0)
 	for edge: Array in [
-		[Vector3(-61,0,-86),Vector3(-4,0,-86)], [Vector3(-61,0,-86),Vector3(-61,0,-72)],
+		[Vector3(-61,0,-86),Vector3(YARD_EAST_FENCE,0,-86)], [Vector3(-61,0,-86),Vector3(-61,0,-72)],
 		[Vector3(-61,0,-57),Vector3(-61,0,-34)],
-		[Vector3(-61,0,-34),Vector3(-4,0,-34)], [Vector3(-4,0,-86),Vector3(-4,0,-74)],
-		[Vector3(-4,0,-54),Vector3(-4,0,-34)]
+		[Vector3(-61,0,-34),Vector3(YARD_EAST_FENCE,0,-34)], [Vector3(YARD_EAST_FENCE,0,-86),Vector3(YARD_EAST_FENCE,0,-74)],
+		[Vector3(YARD_EAST_FENCE,0,-52),Vector3(YARD_EAST_FENCE,0,-34)]
 	]:
 		fence(edge[0],edge[1],2.3,true,true)
 	for xx: float in [-58.,-21.]:
 		lamp(xx,-84,6.)
-	lamp(-7.5,-52.5,5.7)
+	lamp(YARD_EAST_FENCE-1.3,-52.5,5.7)
 	# Plow windrows stack against the fence, leaving the gate and storage stalls clear.
 	for i in 18:
-		var xx := -59.+i*3.12
+		var xx := -59.+i*2.86
 		var span := rng.randf_range(4.1,7.)
 		draw.add("mound",p(xx,.06,-85.4+rng.randf_range(-.2,.3)),Vector3(span,rng.randf_range(.8,1.8),2.9),"snow",Vector3(0,rng.randf_range(-.1,.1),0))
 	for i in [0,1,5]:
 		draw.add("mound",p(-60.2,.04,-78.+i*5.4),Vector3(2.2,rng.randf_range(.7,1.48),7.8),"snow")
 	for zz: float in [-77.,-82.,-50.4,-42.5]:
-		draw.add("mound",p(-5.2,.07,zz),Vector3(2.1,1.38,6.5),"snow")
+		draw.add("mound",p(YARD_EAST_FENCE-.9,.07,zz),Vector3(2.1,1.38,6.5),"snow")
 	# Heated shop and evidence bay. The north and east sides of the bay are open.
 	b(-51.0,4.9,-44.8,18,.42,13,"silver")
 	b(-51.0,5.19,-44.8,18.4,.22,13.4,"snow")
@@ -266,16 +300,16 @@ func yard() -> void:
 		draw.add("cylinder",p(cx,.83,-36.4),Vector3(1.12,.43,1.12),"black",Vector3(0,0,PI*.5))
 		draw.add("cylinder",p(cx,.83,-36.4),Vector3(.66,.46,.66),"post",Vector3(0,0,PI*.5))
 		draw.add("cylinder",p(cx,.83,-36.4),Vector3(.27,.48,.27),"dark",Vector3(0,0,PI*.5))
-	b(-10.5,.49,-81.5,.36,.85,.60,"wood")
-	b(-8.8,.49,-81.5,.36,.85,.60,"wood")
-	draw.add("cylinder",p(-9.7,1.04,-81.5),Vector3(1.28,2.64,1.28),"cream",Vector3(0,0,PI*.5))
-	for xx:float in [-11.02,-8.38]:
+	b(-13.5,.49,-81.5,.36,.85,.60,"wood")
+	b(-11.8,.49,-81.5,.36,.85,.60,"wood")
+	draw.add("cylinder",p(-12.7,1.04,-81.5),Vector3(1.28,2.64,1.28),"cream",Vector3(0,0,PI*.5))
+	for xx:float in [-14.02,-11.38]:
 		draw.add("mound",p(xx,1.04,-81.5),Vector3(.52,1.27,1.27),"cream")
-	b(-9.0,1.73,-81.5,.38,.18,.33,"oxide")
+	b(-12.0,1.73,-81.5,.38,.18,.33,"oxide")
 	# Weathered porcelain yard sign, backs visible from either approach.
 	for zz: float in [-52.,-47.0]:
-		b(-4.9,2.12,zz,.18,4.24,.18,"wood")
-	var sign_at := p(-4.9,3.8,-49.5)
+		b(YARD_EAST_FENCE-.35,2.12,zz,.18,4.24,.18,"wood")
+	var sign_at := p(YARD_EAST_FENCE-.35,3.8,-49.5)
 	draw.box(sign_at,Vector3(6.5,2.17,.17),"oxide",false,Vector3(0,PI*.5,0))
 	for direction: float in [-1.,1.]:
 		draw.add("quad",sign_at+Vector3.RIGHT*.093*direction,Vector3(6.5,2.17,1),"sign",Vector3(0,PI*.5*direction,0))
@@ -336,6 +370,8 @@ func esker() -> void:
 	for zz: float in [-2,2,6,10]:
 		window(Vector3(-6.36,4.36,zz),1.1,2.85,-PI*.5,true)
 	lamp(-6,-10,4.4)
+	for z: float in [-9.25,-6.75]:
+		footing(-8,z,1.82,.13,.13)
 	placard(Vector3(-8,1.7,-8),"ST. HEDWIG",3.55,.61,-PI*.5,"dark",true)
 	site(37,-23)
 	b(0,3.2,0,15,6.4,13,"siding",true)
@@ -389,7 +425,7 @@ func esker() -> void:
 		draw.add("cylinder",p(4.40,36.75,z),Vector3(.109,.22,.109),"black",Vector3(0,0,PI*.5))
 	b(4.42,36.75,1.59,.075,.06,.13,"dark")
 	placard(Vector3(4.44,36.96,1.59),"LINDQUIST   SE",.79,.20,PI*.5,"green")
-	b(4.47,2.02,.92,.08,1.06,.08,"post")
+	footing(4.47,.92,2.32,.08,.08,"post")
 	placard(Vector3(4.53,2.18,.92),"TANK LADDER",1.3,.38,PI*.5,"green")
 	site(-30,14)
 	b(0,2.35,7,11.5,4.7,9,"oxide",true)
@@ -406,7 +442,6 @@ func esker() -> void:
 
 func river_and_seat() -> void:
 	site(0,0)
-	b(-475,-2.12,0,43,.18,1510,"river")
 	for side: float in [-1.,1.]:
 		b(-475,1.15,side*6.15,61,.26,.28,"post")
 		b(-475,.67,side*6.15,61,.12,.20,"post")
@@ -415,7 +450,7 @@ func river_and_seat() -> void:
 		b(-475,.29,side*6.15,61,.58,.4,"slush",true)
 	site(-539,-13)
 	for zz:float in [-5.5,5.5]:
-		b(0,2.85,zz, .28,5.7,.28,"wood",true)
+		footing(0,zz,5.7,.28,.28,"wood",true)
 	placard(Vector3(0,4.8,0),"TAMARACK RIVER",12.3,1.68,PI*.5,"green",true)
 	site(-580,27)
 	b(0,2.7,0,17,5.4,10,"silver",true)
@@ -423,11 +458,14 @@ func river_and_seat() -> void:
 	placard(Vector3(0,3.7,-5.1),"RIVER LANES  /  TRUCK STOP",14.9,1.1,PI,"black")
 	lamp(-6,-7,7.1)
 	site(-472,-99)
-	b(0,0,0,51,4.6,6.4,"slush",true)
+	b(0,-.44,0,51,5.48,6.4,"slush",true)
 	for i in range(-18,20,6):
-		b(i,.2,0,1.05,6,7.8,"silver")
-	b(-17,4.8,0,8,4.2,5.8,"brick")
+		b(i,.02,0,1.05,6.36,7.8,"silver")
+	b(-17,4.59,0,8,4.62,5.8,"brick")
 	roof(-17,6.9,0,8.3,1.7,6.1)
+	window(Vector3(-18.7,4.65,-2.94),1.45,1.12,PI,false)
+	window(Vector3(-15.5,4.65,-2.94),1.45,1.12,PI)
+	b(-12.96,3.52,.6,.12,2.42,1.16,"dark")
 	# The winch works off the east landing above the dam.
 	site(-445,-134)
 	placard(Vector3(1.7,1.68,0),"FLOWAGE LANDING",3.25,.51,PI*.5,"green",true)
@@ -438,7 +476,7 @@ func river_and_seat() -> void:
 	site(-443,-6)
 	placard(Vector3(0,2.18,0),"RIVER RD",2.85,.43,0,"green",true)
 	placard(Vector3(0,1.6,0),"DAM LANDING ↑",3.1,.53,0,"green",true)
-	b(0,.70,0,.15,1.4,.15,"wood")
+	footing(0,0,2.30,.15,.15)
 	site(889,-25)
 	b(0,4.7,0,30,9.4,13,"brick",true)
 	for x:float in [-11.,-7.,-3.,1.,5.,9.]:
@@ -479,7 +517,7 @@ func spruce_at(x: float, z: float, solid: bool) -> void:
 		if Rect2(420,314,37,25).has_point(Vector2(x,z)) or world.road_distance(x,world.resolve_point(Vector3(0,0,z)).z)<9.5:
 			return
 	var real_z: float = world.resolve_point(Vector3(0,0,z)).z
-	site(x,z,world.ground_height(x,real_z))
+	origin = world.surface_point(Vector3(x,0,real_z))
 	var height := rng.randf_range(5.3,15.3)
 	var yaw := rng.randf_range(-PI,PI)
 	if z < -395 and z > (world.CaseSites.ALDER_END-8 if world.alder_open else -484.0):
@@ -506,9 +544,9 @@ func shelterbelts() -> void:
 	# Loose rows along the backs of the yard and fields give the gusts a
 	# silhouette near the driver, with gaps at the gates, turnouts and job sites.
 	for run: Array in [
-		[-79,-98,-70,-35],[-59,-102,-10,-102],[19,-124,19,-64],
-		[-22,116,-30,174],[23,135,30,202],[-29,216,-20,286],
-		[50,378,114,371],[128,420,179,422],[422,167,431,218],
+		[-110,-98,-107,-35],[-59,-102,-10,-102],[19,-124,19,-64],
+		[-32,116,-35,174],[23,135,30,202],[-29,216,-20,286],
+		[50,378,114,371],[151,420,202,422],[422,167,431,218],
 		[378,246,373,304],[418,506,427,552],[23,526,21,609],
 		[-408,-24,-348,-17],[-407,25,-366,34],[-273,-22,-194,-17],
 		[-588,154,-588,222],[124,18,188,24],[514,-22,588,-19],
@@ -535,15 +573,11 @@ func rural_grid() -> void:
 		b(xx,1.37,0,.15,2.74,.15,"wood")
 	house(771,339)
 	barn(753,344,true)
-	barn(382,650,false)
+	# Keep the silo and gambrel roof behind the Kolpack utility line.
+	barn(367,650,false)
 	house(366,620)
 	house(43,734)
 	site(0,0)
-	# A narrow field access with a culvert crosses the ditch at each dairy.
-	for lane:Array in [[406,246,430,246],[94,405,94,425]]:
-		var a:Vector3 = world.resolve_point(Vector3(lane[0],.01,lane[1]))
-		var bb:Vector3 = world.resolve_point(Vector3(lane[2],.01,lane[3]))
-		draw.box((a+bb)*.5,Vector3(absf(bb.x-a.x)+3,.13,absf(bb.z-a.z)+3),"slush",true)
 	for row:Array in [[13,185,152],[13,490,230],[414,267,92],[789,438,155],[-13,-378,189],[413,490,117]]:
 		site(row[0],row[1])
 		if row[0]==414 and row[1]==267:
@@ -551,15 +585,19 @@ func rural_grid() -> void:
 			fence(Vector3(0,0,75),Vector3(0,0,row[2]),1.17,false)
 		else:
 			fence(Vector3.ZERO,Vector3(0,0,row[2]),1.17,false)
-	for index in 6:
-		var xx := 36+index*6
-		site(xx,-251)
-		for i in 15:
-			b(0,1.55,i*5,.13,3.1,.13,"wood")
-		beam(Vector3(0,2.91,0),Vector3(0,2.91,70),.045,.045,"post")
-	for index in 8:
-		site(43,-248+index*9)
-		beam(Vector3(-7,2.97,0),Vector3(24,2.97,0),.052,.052,"post")
+	for row in 15:
+		var z := -251. + row*5.
+		for column in 6:
+			var x := 36. + column*6.
+			var foot: Vector3 = world.surface_point(Vector3(x,0,z))
+			draw.box(foot+Vector3.UP*1.50,Vector3(.13,3.2,.13),"wood")
+			var tie := foot+Vector3.UP*2.95
+			if row > 0:
+				var up_row: Vector3 = world.surface_point(Vector3(x,0,z-5.))
+				draw.beam(up_row+Vector3.UP*2.95,tie,.045,.045,"post")
+			if column > 0 and row%2 == 0:
+				var across: Vector3 = world.surface_point(Vector3(x-6.,0,z))
+				draw.beam(across+Vector3.UP*2.95,tie,.052,.052,"post")
 	for spec:Array in [[-62,152,21,33],[82,180,27,44],[-100,334,55,70],[270,122,42,56],[243,360,24,31],[473,85,27,43],[452,345,31,39],[865,450,32,71],[241,480,55,53],[310,720,34,62],[-54,-268,34,44],[63,-337,44,37],[45,-456,95,55],[225,-454,84,48],[408,-475,65,50],[-210,-416,36,44],[-350,42,40,34],[-215,-71,49,41],[180,57,34,29],[610,-42,38,41],[676,751,43,53]]:
 		grove_at(spec[0],spec[1],spec[2],spec[3])
 	shelterbelts()
@@ -598,8 +636,9 @@ func road_furniture() -> void:
 				previous = Vector3.ZERO
 				continue
 			# Keep the wire continuous across a junction while clearing both shoulders.
-			if has_poles and world.road_distance(here.x,here.z) >= 12.0:
-				here.y = world.ground_height(here.x,here.z)
+			var milk_drive: bool = world.Dairy.APRON.grow(1.6).has_point(Vector2(here.x,here.z))
+			if has_poles and not milk_drive and world.road_distance(here.x,here.z) >= 12.0:
+				here = world.surface_point(here)
 				origin=here
 				cyl(0,3.55,0,.22,7.65,"wood",true)
 				draw.beam(here-side*1.34+Vector3.UP*7.1,here+side*1.34+Vector3.UP*7.1,.11,.11,"wood")
@@ -617,7 +656,7 @@ func road_furniture() -> void:
 					var foot := point+side*6.5*s
 					if world.East.LOT.has_point(Vector2(foot.x,foot.z)) or world.road_distance(foot.x,foot.z) < 6.5:
 						continue
-					foot.y = world.ground_height(foot.x,foot.z)
+					foot = world.surface_point(foot)
 					draw.box(foot+Vector3.UP*.49,Vector3(.07,.98,.08),"wood")
 					draw.box(foot+Vector3.UP*.91,Vector3(.084,.14,.095),"white")
 		for i in range(6,int(length-4),12 if highway else 18):
@@ -635,7 +674,7 @@ func road_furniture() -> void:
 	site(11,-49)
 	placard(Vector3(0,1.8,0),"ESKER  •  POP 402",4.6,.76,0.0,"green",true)
 	for x:float in [-1.68,1.68]:
-		b(x,.91,0,.14,1.82,.14,"wood")
+		footing(x,0,1.82,.14,.14)
 	# County closures at the outer survey roads. The yard gate always stays open.
 	for end_point:Array in [[-635,0,PI*.5],[world.East.CLOSURE_X,0,PI*.5],[455,-400,PI*.5],[-180,-400,PI*.5],[0,-420,0.],[-608,-280,0.],[-608,350,0.]]:
 		site(end_point[0],end_point[1])

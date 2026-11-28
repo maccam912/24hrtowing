@@ -156,18 +156,7 @@ func build(parked := false, carrier := false) -> void:
 		k.tube(Vector3(x,3.39,-.63),Vector3(x,3.39,mouth+.14),.042,CHROME,12,"metal",.064)
 		k.tube(Vector3(x,3.39,mouth+.14),Vector3(x,3.39,mouth),.064,CHROME,12,"metal",.113)
 		k.tube(Vector3(x,3.39,mouth-.004),Vector3(x,3.39,mouth-.009),.096,INK,12)
-	# The glass is fitted inside the A-pillars. Only the cold gasket catches snow.
-	var glass := QuadMesh.new()
-	glass.size = Vector2(1.91,1.08)
-	glass_material.shader = preload("res://assets/rig/windshield.gdshader")
-	glass.material = glass_material
-	var pane := MeshInstance3D.new()
-	pane.mesh = glass
-	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(pane)
-	pane.position = Vector3(0,2.693,-1.645)
-	pane.rotation.x = .233
-	_driver_window()
+	_cab_glazing()
 	if not carrier:
 		service_body = Kit.joint(self,Vector3.ZERO,"ServiceBody")
 		var service_kit := Kit.new(service_body)
@@ -191,29 +180,34 @@ func build(parked := false, carrier := false) -> void:
 	_mirror(-1.0,parked)
 	_mirror(1.0,parked)
 
-func _driver_window() -> void:
+func _cab_glazing() -> void:
+	var sill := Vector3(1.019,2.045,-1.753)
+	var header := Vector3(.962,3.187,-1.498)
+	var mirror := Vector3(-1,1,1)
+	var front := Kit.new(self)
+	front.panel(sill*mirror,sill,header,header*mirror,Color.WHITE)
+	var windshield := front.finish()
+	glass_material.shader = preload("res://assets/rig/windshield.gdshader")
+	windshield.material_override = glass_material
+	windshield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var divider_sill := Vector3(sill.x,sill.y,-.32)
+	var divider_header := Vector3(header.x,header.y,-.32)
+	var back_sill := Vector3(.999,sill.y,-.045)
+	var back_header := Vector3(.942,header.y,-.045)
+	var tint := Color(.46,.58,.64,.080)
+	var fixed := Kit.new(self)
+	fixed.panel(sill,divider_sill,divider_header,header,tint,"clear_glass")
+	fixed.panel(divider_sill,back_sill,back_header,divider_header,tint,"clear_glass")
+	fixed.panel(divider_sill*mirror,divider_header*mirror,back_header*mirror,back_sill*mirror,tint,"clear_glass")
+	fixed.panel(Vector3(.62,2.284,-.02),Vector3(-.62,2.284,-.02),Vector3(-.62,3.018,-.02),Vector3(.62,3.018,-.02),tint,"clear_glass")
+	fixed.finish().cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 	side_glass = Kit.joint(self,Vector3.ZERO,"DriverWindow")
-	var shape := SurfaceTool.new()
-	shape.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var a := Vector3(-1.009,2.05,-1.72)
-	var b := Vector3(-1.009,2.05,-.35)
-	var c := Vector3(-.958,3.16,-.35)
-	var d := Vector3(-.958,3.16,-1.455)
-	for corner: Vector3 in [a,b,c,a,c,d]:
-		shape.add_vertex(corner)
-	var tint := StandardMaterial3D.new()
-	tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tint.cull_mode = BaseMaterial3D.CULL_DISABLED
-	tint.albedo_color = Color(.46,.58,.64,.065)
-	shape.set_material(tint)
-	var pane := MeshInstance3D.new()
-	pane.mesh = shape.commit()
-	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	side_glass.add_child(pane)
-	var glass_edge = Kit.new(side_glass)
-	glass_edge.beam(c,d,.009,.015,Color("#8e9d9e"))
-	glass_edge.finish()
+	var moving := Kit.new(side_glass)
+	moving.panel(sill*mirror,header*mirror,divider_header*mirror,divider_sill*mirror,tint,"clear_glass")
+	moving.beam(header*mirror,divider_header*mirror,.009,.015,Color("#8e9d9e"))
+	moving.finish().cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	window_crank = Kit.joint(self,Vector3(-.923,1.94,-.89),"WindowCrank")
 	var crank = Kit.new(window_crank)
 	crank.beam(Vector3.ZERO,Vector3(.027,-.086,.013),.028,.034,STEEL)
@@ -467,6 +461,7 @@ func _panel_detail() -> void:
 	panel.rotation.y=-PI/2
 	var pk=Kit.new(panel)
 	pk.box(Vector3.ZERO,Vector3(.75,.41,.05),Color("#333b37"))
+	pk.box(Vector3(0,.225,0),Vector3(.75,.12,.055),Color("#e4b35e"))
 	pk.box(Vector3(.13,-.07,.039),Vector3(.29,.07,.03),IRON)
 	for i in 3:
 		var x:=.02+i*.11
@@ -476,6 +471,7 @@ func _panel_detail() -> void:
 	var face=Kit.joint(panel,Vector3(-.18,.004,.033))
 	_screen(face,"res://assets/rig/line_pressure.png",Vector2(.25,.25))
 	pressure_needle=_needle(face,Vector3(0,0,.002),.077)
+	Kit.label(panel,"WINCH",Vector3(0,.225,.031),.105,INK)
 	Kit.label(panel,"PTO   IN   OUT",Vector3(.12,.109,.039),.032,CREAM)
 
 func _mirror(s:float, parked := false) -> void:

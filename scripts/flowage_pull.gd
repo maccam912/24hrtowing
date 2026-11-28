@@ -20,23 +20,6 @@ var end_reached := false
 static func on_flowage(point: Vector3) -> bool:
 	return point.x > WEST_EDGE-1. and point.x < EAST_EDGE+1. and point.z < -108.
 
-static func mark_ice(draw,county) -> void:
-	for i in 9:
-		var hub := Vector2(-481.+sin(i*2.4)*10.,-118.-i*9.)
-		var edge := 4.1+fmod(i*2.83,5.)
-		var pts := []
-		for k in 4:
-			var x: float = hub.x + [-1.,.74,1.12,-.81][k]*edge
-			var z: float = hub.y + [-.6,-.85,.40,.78][k]*edge
-			pts.append(Vector3(x,county.ground_height(x,z)+.045,z))
-		draw.quad(pts[0],pts[1],pts[2],pts[3],"flowage_ice")
-	for i in 3:
-		var start := Vector3(-492.+i*4.,-1.94,-125.-i*15.)
-		for seam in 5:
-			var end := start+Vector3(2.5+sin(i+seam),.001,cos(i*3+seam)*1.9)
-			draw.beam(start,end,.042,.024,"slush")
-			start = end
-
 func fit_marks(rig) -> void:
 	markers = MultiMeshInstance3D.new()
 	markers.name = "FootageMarks"

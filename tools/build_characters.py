@@ -130,7 +130,7 @@ class Mesh:
             for j in range(1, len(p) - 1):
                 self.indices.extend((offset, offset + j, offset + j + 1))
 
-    def rings(self, rows, paint, smooth=0.82):
+    def rings(self, rows, paint, smooth=0.82, cap_bottom=True, cap_top=True):
         count = len(rows[0])
         vertices = functools.reduce(operator.iadd, rows, [])
         faces = []
@@ -140,8 +140,10 @@ class Mesh:
                 b = j * count + (i + 1) % count
                 faces.append((a, a + count, b + count, b))
         self.piece(vertices, faces, paint, smooth)
-        self.piece(rows[0], [list(range(count))], paint, 0)
-        self.piece(rows[-1], [list(range(count))[::-1]], paint, 0)
+        if cap_bottom:
+            self.piece(rows[0], [list(range(count))], paint, 0)
+        if cap_top:
+            self.piece(rows[-1], [list(range(count))[::-1]], paint, 0)
 
     def loft(self, params, paint, sides=12, square=0.89, smooth=0.82):
         self.rings(
@@ -639,11 +641,12 @@ def short_sleeved_shirt(clerk=False):
     t = Mesh()
     cotton = "6f7673" if clerk else "b9ac91"
     skin = "ad8570" if clerk else "ba927f"
-    t.loft([
+    shirt_rows = [
         (.85, 0, .01, .198, .111), (.88, 0, .01, .202, .115),
         (1.08, 0, .01, .184, .112), (1.24, 0, -.002, .215, .132),
         (1.35, 0, -.012, .20, .117), (1.404, 0, -.021, .082, .072),
-    ], cotton, 16)
+    ]
+    t.loft(shirt_rows, cotton, 16)
     t.loft([(1.38,0,-.02,.065,.065),(1.454,0,-.032,.054,.051),
             (1.47,0,-.034,.055,.049)], skin)
     for side in (-1,1):
@@ -661,12 +664,34 @@ def short_sleeved_shirt(clerk=False):
         apron = "38453f"
         t.loft([(.72, 0, .005, .222, .135), (.79, 0, .008, .212, .13),
                 (1.01, 0, .007, .195, .122)], apron, 16)
-        t.patch([(-.167, .99, -.116), (-.118, 1.294, -.143),
-                 (.117, 1.294, -.143), (.168, .99, -.116)], apron)
+        # Fit the bib and its tapes to the convex chest, including the shoulders.
+        def cloth_point(x, y, clearance):
+            for lower, upper in zip(shirt_rows, shirt_rows[1:]):
+                if lower[0] <= y <= upper[0]:
+                    f = (y-lower[0]) / (upper[0]-lower[0])
+                    z, rx, rz = [a+(b-a)*f for a,b in zip(lower[2:],upper[2:])]
+                    front = max(0, 1-(abs(x)/rx)**(2/.89))**(.89/2)
+                    return (x, y, z-rz*front-clearance)
+            raise ValueError(f"apron outside shirt at {y}")
+
+        def fitted_strip(rows, color, clearance):
+            vertices = []
+            faces = []
+            for y, left, right in rows:
+                for column in range(7):
+                    vertices.append(cloth_point(left+(right-left)*column/6, y, clearance))
+            for row in range(len(rows)-1):
+                for col in range(6):
+                    i = row*7+col
+                    faces.append((i,i+7,i+8,i+1))
+            t.piece(vertices,faces,color,.90)
+
+        fitted_strip([(.986,-.168,.168),(1.08,-.152,.152),(1.24,-.126,.126),
+                      (1.294,-.118,.118)], apron, .006)
         for side in (-1, 1):
-            t.line((side*.105, 1.288, -.137), (side*.072, 1.379, -.080), .015, apron)
-        t.patch([(-.100, 1.264, -.145), (-.044, 1.264, -.145),
-                 (-.044, 1.245, -.145), (-.100, 1.245, -.145)], "c9b7a4")
+            tape = [(1.290,.101),(1.35,.087),(1.379,.072),(1.398,.063)]
+            fitted_strip([(y,side*x-.014,side*x+.014) for y,x in tape],apron,.008)
+        fitted_strip([(1.245,-.100,-.044),(1.264,-.100,-.044)], "c9b7a4", .010)
         return t
     # A faded horizontal stripe wraps the short-sleeve tee.
     t.loft([(1.237,0,-.002,.216,.133),(1.268,0,-.005,.216,.133)],"58676b",16)
@@ -718,17 +743,67 @@ def face(deputy, farm, summer=False, clerk=False):
         (0.198, 0.087, 0.092, 0.005),
         (0.232, 0.063, 0.071, 0.004),
         (0.244, 0.03, 0.038, 0.003),
+        (0.255, 0.008, 0.010, 0.004),
     ]
     wide = 1.06 if (deputy or farm) else 0.98
 
     def pt(x, y, z):
         return (x * wide, base + y, shift + z)
 
-    t.rings(
-        [[pt(x * w, y, zc + z * d) for x, z in widths] for y, w, d, zc in head],
-        "face_summer" if summer else "face_" + skin,
-        0.95,
-    )
+    # Skin and hair meet at one contour, including the small arch over each ear.
+    # Half steps between the original cheek planes give the temples a sideburn.
+    contour = []
+    for i, (x, z) in enumerate(widths):
+        nx, nz = widths[(i + 1) % len(widths)]
+        contour.extend([(x, z), ((x + nx) / 2, (z + nz) / 2)])
+    bare_head = summer or clerk
+    side_line = [
+        .172, .176, .178, .174, .163, .151, .139, .098 if bare_head else .112,
+        .133, .144, .125, .089, .074, .069, .064, .061, .060,
+    ]
+    hairline = side_line + side_line[-2:0:-1]
+    for i, (x, z) in enumerate(contour):
+        if bare_head and z < -.55:
+            hairline[i] += .007 * (1 if clerk else x)
+        if not bare_head:
+            hairline[i] = min(.159, hairline[i])
+
+    def section(y):
+        for (lo, w0, d0, c0), (hi, w1, d1, c1) in zip(head, head[1:]):
+            if y <= hi:
+                f = (y - lo) / (hi - lo)
+                return (w0 + (w1-w0)*f, d0 + (d1-d0)*f, c0 + (c1-c0)*f)
+        return head[-1][1:]
+
+    def surface(x, y, z, thickness=0, sweep=0, lift=0):
+        w, d, center = section(y)
+        if not bare_head:
+            tuck = 1 - .14*min(1, max(0, (y-.139)/.02))
+            w *= tuck
+            d *= tuck
+        return pt(x*(w+thickness)+sweep, y+lift, center+z*(d+thickness))
+
+    skin_rows = [[surface(x, y, z) for x, z in contour] for y in (.0, .015, .035, .057)]
+    for fraction in (.18, .38, .58, .76, .90, 1.):
+        skin_rows.append([
+            surface(x, .057 + (edge-.057)*fraction, z)
+            for (x,z), edge in zip(contour,hairline)
+        ])
+    t.rings(skin_rows, "face_summer" if summer else "face_" + skin, .95, cap_top=False)
+
+    # Build outward from those exact vertices. Under a cap the mesh ends inside the band.
+    crown = .255 if bare_head else .165
+    hair_rows = [skin_rows[-1]]
+    for fraction in (.12, .32, .55, .74, .87, .96, 1.):
+        row = []
+        for (x,z), edge in zip(contour,hairline):
+            y = edge + (crown-edge)*fraction
+            volume = (.008 if bare_head else .0028)*min(1, fraction/.22)
+            lift = .009*fraction*fraction if bare_head else 0
+            sweep = -.01*fraction*fraction if summer else 0
+            row.append(surface(x, y, z, volume, sweep, lift))
+        hair_rows.append(row)
+    t.rings(hair_rows, hair, .87, cap_bottom=False)
     # Profiles of the cheekbones, ear rim and inner cartilage.
     for s in (-1, 1):
         t.loft(
@@ -756,6 +831,19 @@ def face(deputy, farm, summer=False, clerk=False):
     def patch(points, col):
         offset = -0.004 if col in (lips, cheek) else 0
         t.patch([pt(x, y, z + offset) for x, y, z in points], col)
+
+    def facial_hair(points):
+        # Place the brow or moustache directly on the corresponding cheek planes.
+        corners = []
+        for x, y in points:
+            cheek_row = [surface(cx,y,cz) for cx,cz in contour[:9]]
+            across = abs(x)*wide
+            for near, far in zip(cheek_row,cheek_row[1:]):
+                if near[0] <= across <= far[0]:
+                    f = (across-near[0]) / (far[0]-near[0])
+                    corners.append((x*wide,base+y,near[2]+f*(far[2]-near[2])-.002))
+                    break
+        t.patch(corners,hair)
 
     # Four planes carry the bridge into the nose tip and nostril wings.
     nose = [
@@ -827,18 +915,10 @@ def face(deputy, farm, summer=False, clerk=False):
             ],
             "665048",
         )
-        eye_patch(
-            [
-                (0.016, 0.142, -0.095),
-                (0.037, 0.149, -0.094),
-                (0.055, 0.148, -0.090),
-                (0.072, 0.142, -0.080),
-                (0.050, 0.143, -0.091),
-                (0.029, 0.141, -0.095),
-                (0.019, 0.138, -0.095),
-            ],
-            hair,
-        )
+        facial_hair([(s*x,y) for x,y in [
+            (.016,.142),(.037,.149),(.055,.148),(.072,.142),
+            (.050,.143),(.029,.141),(.019,.138),
+        ]])
     patch(
         [
             (-0.030, 0.049, -0.086),
@@ -863,55 +943,16 @@ def face(deputy, farm, summer=False, clerk=False):
         cheek,
     )
     if farm:
-        patch(
-            [
-                (-0.034, 0.052, -0.084),
-                (-0.014, 0.065, -0.088),
-                (0, 0.060, -0.092),
-                (0.013, 0.064, -0.088),
-                (0.032, 0.053, -0.085),
-                (0.031, 0.046, -0.086),
-                (0.012, 0.052, -0.091),
-                (-0.014, 0.050, -0.091),
-                (-0.03, 0.045, -0.086),
-            ],
-            hair,
-        )
-    # Hair nape drops into the collar. A few wider tapered locks frame the temples.
-    t.loft(
-        [
-            (base + 0.060, 0, shift + 0.066, 0.056, 0.037),
-            (base + 0.087, 0, shift + 0.057, 0.084, 0.050),
-            (base + 0.139, 0, shift + 0.048, 0.093, 0.065),
-            (base + 0.17, 0, shift + 0.028, 0.094, 0.077),
-        ],
-        hair,
-        12,
-    )
-    for s in (-1, 1):
-        zpin = shift - 0.016
-        t.loft(
-            [
-                (base + (0.083 if deputy else 0.05), s * 0.092, zpin, 0.008, 0.013),
-                (base + 0.104, s * 0.092, zpin, 0.014, 0.020),
-                (base + 0.145, s * 0.09, zpin + 0.001, 0.017, 0.03),
-                (base + 0.175, s * 0.084, zpin, 0.02, 0.038),
-            ],
-            hair,
-            8,
-        )
+        facial_hair([
+            (-.034,.052),(-.014,.065),(0,.060),(.013,.064),(.032,.053),
+            (.031,.046),(.012,.052),(-.014,.050),(-.030,.045),
+        ])
     if clerk:
         t.loft([(base+.17, 0, shift+.103, .052, .034),
                 (base+.20, 0, shift+.117, .060, .047),
                 (base+.24, -.006, shift+.118, .050, .04),
                 (base+.255, -.008, shift+.106, .026, .025)], hair, 12)
-    if summer or clerk:
-        t.loft([(base+.148,0,shift+.003,.094,.091),
-                (base+.181,0,shift+.004,.096,.095),
-                (base+.221,-.003,shift+.008,.083,.083),
-                (base+.254,-.008,shift+.010,.052,.048),
-                (base+.261,-.009,shift+.014,.021,.018)], hair, 14)
-    elif deputy:
+    if deputy:
         t.loft(
             [
                 (base + 0.149, 0, shift + 0.004, 0.097, 0.101),
@@ -945,7 +986,7 @@ def face(deputy, farm, summer=False, clerk=False):
             ],
             "b0a47d",
         )
-    else:
+    elif not bare_head:
         t.loft(
             [
                 (base + 0.145, 0, shift + 0.004, 0.100, 0.103),

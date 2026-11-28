@@ -26,7 +26,7 @@ func build() -> void:
 			var from := center+Vector3(cos(TAU*i/14.)*.37,sin(TAU*i/14.)*.37,0)
 			var to := center+Vector3(cos(TAU*(i+1)/14.)*.37,sin(TAU*(i+1)/14.)*.37,0)
 			beam(from,to,.065,.065,"black")
-	lamp(-3.65,4.7,-3.8)
+	lamp(-5.5,-3.8,4.7)
 
 func build_guide() -> void:
 	for x:float in [-11.,11.]:

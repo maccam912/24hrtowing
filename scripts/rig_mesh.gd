@@ -22,6 +22,12 @@ static func material(style: String) -> StandardMaterial3D:
 		mat.roughness = 0.52
 	if style == "lamp":
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	elif style == "glass" or style == "clear_glass":
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.roughness = 0.36
+		if style == "clear_glass":
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	elif style == "vinyl":
 		if ResourceLoader.exists("res://assets/rig/cab_vinyl.jpg"):
 			mat.albedo_texture = load("res://assets/rig/cab_vinyl.jpg")
@@ -31,10 +37,25 @@ static func material(style: String) -> StandardMaterial3D:
 	materials[style] = mat
 	return mat
 
-func mesh_at(source: PrimitiveMesh, position: Vector3, basis: Basis, color: Color, style := "paint") -> void:
+func _group(style: String) -> Array:
 	if not groups.has(style):
 		groups[style] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedColorArray(), PackedInt32Array()]
-	var g: Array = groups[style]
+	return groups[style]
+
+## Four corners in clockwise order as seen from outside the vehicle.
+func panel(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, style := "glass") -> void:
+	var g := _group(style)
+	var offset: int = g[0].size()
+	var normal := (c-a).cross(b-a).normalized()
+	for point: Vector3 in [a,b,c,d]:
+		g[0].append(point)
+		g[1].append(normal)
+		g[3].append(color)
+	g[2].append_array(PackedVector2Array([Vector2.DOWN,Vector2.ONE,Vector2.RIGHT,Vector2.ZERO]))
+	g[4].append_array(PackedInt32Array([offset,offset+1,offset+2,offset,offset+2,offset+3]))
+
+func mesh_at(source: PrimitiveMesh, position: Vector3, basis: Basis, color: Color, style := "paint") -> void:
+	var g := _group(style)
 	var a := source.get_mesh_arrays()
 	var n_basis := basis.inverse().transposed()
 	var offset: int = g[0].size()
@@ -74,6 +95,20 @@ func beam(a: Vector3, b: Vector3, width: float, depth: float, color: Color, styl
 	var d := b-a
 	var r := Quaternion(Vector3.UP,d.normalized()).get_euler()
 	box((a+b)*0.5,Vector3(width,d.length(),depth),color,r,style)
+
+## Glaze a commercial cab from the right-hand corners of its windshield.
+func truck_cab_glazing(sill: Vector3, header: Vector3, back_z: float, glass: Color, paint: Color, driver_opening := 0.) -> void:
+	var mirror := Vector3(-1,1,1)
+	var back_sill := Vector3(sill.x,sill.y,back_z)
+	var back_header := Vector3(header.x,header.y,back_z)
+	panel(sill*mirror,sill,header,header*mirror,glass)
+	panel(back_sill,back_sill*mirror,back_header*mirror,back_header,paint,"paint")
+	panel(sill,back_sill,back_header,header,glass)
+	panel(sill*mirror,header.lerp(sill,driver_opening)*mirror,back_header.lerp(back_sill,driver_opening)*mirror,back_sill*mirror,glass)
+	for sign_x: float in [-1.,1.]:
+		var side := Vector3(sign_x,1,1)
+		beam(sill*side,header*side,.082,.081,paint)
+		beam(back_sill*side,back_header*side,.090,.099,paint)
 
 func ring(pos: Vector3, inside: float, outside: float, col: Color, rot := Vector3.ZERO, style := "paint") -> void:
 	var tor := TorusMesh.new()

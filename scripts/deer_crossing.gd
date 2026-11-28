@@ -9,6 +9,7 @@ const CREAM := Color("#ddd5b9")
 const DARK := Color("#353128")
 const CROSSING_RUN := 20.0
 const BANK_OFFSET := 8.5
+const PATH_HALF_WIDTH := .55
 const LEG_PHASES: Array[float] = [0.,2.5,PI,PI+2.5]
 var deer: Array[Node3D] = []
 var heads: Array[Node3D] = []
@@ -19,21 +20,65 @@ var along := Vector3.RIGHT
 var ground: Callable
 var pelt := SphereMesh.new()
 
+static func find_crossing(game, center: Vector3, forward: Vector3, street: String) -> Vector3:
+	# Keep the herd on the driver's straightaway and leave braking room.
+	for offset: float in [0.,6.,-6.,12.,-12.,18.,-18.,24.]:
+		var candidate := center+forward*offset
+		if has_room(game,candidate,forward,street):
+			return candidate
+	return Vector3.INF
+
 static func has_room(game, center: Vector3, forward: Vector3, street: String) -> bool:
 	var roads = game.current_road_map()
 	var across := forward.cross(Vector3.UP)
-	var space: PhysicsDirectSpaceState3D = game.rig.get_world_3d().direct_space_state
 	for offset: float in [-16.,0.,16.]:
 		var lane := center+forward*offset
 		if roads.driven_road(Vector2(lane.x,lane.z)) != street or game.county.road_distance(lane.x,lane.z)>3.0:
 			return false
-	# The herd needs open banks, outside the river or another traveled lane.
-	for offset: float in [-7.5,7.5,14.0,20.0,25.8]:
-		var step := center+across*offset
-		var floor_y: float = game.county.ground_height(step.x,step.z)
-		if floor_y < -2.3 or game.county.road_distance(step.x,step.z)<6.0: return false
-		var low := Vector3(step.x,floor_y+.28,step.z)
-		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(low+Vector3.UP*3.,low,1)).is_empty(): return false
+	var path := PackedVector3Array()
+	var start := float(OFFSETS.front())-1.3
+	var end := float(OFFSETS.back())+CROSSING_RUN+1.3
+	var sections := ceili((end-start)/1.5)
+	for i in range(sections+1):
+		var offset := lerpf(start,end,float(i)/sections)
+		var foot: Vector3 = game.county.surface_point(center+across*offset)
+		if absf(offset)>=7. and (game.county.road_distance(foot.x,foot.z)<6. or game.county.distance_from_lot(foot.x,foot.z)<.25):
+			return false
+		if absf(foot.z)>7. and game.county.Waterways.inside_shore(foot.x,foot.z)>0.:
+			return false
+		path.append(foot)
+	var bounds := AABB(path[0],Vector3.ZERO)
+	for point in path:
+		bounds = bounds.expand(point)
+	bounds = bounds.grow(PATH_HALF_WIDTH).expand(bounds.end+Vector3.UP*2.2)
+	# Check the full corridor for narrow posts and the interior of solid buildings.
+	var shape := BoxShape3D.new()
+	shape.size = bounds.size
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform.origin = bounds.get_center()
+	query.collision_mask = 1
+	var space: PhysicsDirectSpaceState3D = game.rig.get_world_3d().direct_space_state
+	for hit in space.intersect_shape(query):
+		if not String(hit.collider.name).begins_with("Ground_"): return false
+	# Fences and decorative posts are drawn in county sections without physics bodies.
+	for geometry: GeometryInstance3D in game.county.tower_meshes:
+		if not (geometry.global_transform*geometry.get_aabb()).intersects(bounds): continue
+		if geometry is MultiMeshInstance3D:
+			var grove := (geometry as MultiMeshInstance3D).multimesh
+			for tree in grove.instance_count:
+				var placement := geometry.global_transform*grove.get_instance_transform(tree)
+				if (placement*grove.mesh.get_aabb()).intersects(bounds): return false
+		elif geometry is MeshInstance3D:
+			var mesh := (geometry as MeshInstance3D).mesh
+			var triangles := mesh.generate_triangle_mesh()
+			for j in sections:
+				for height: float in [.35,1.05,1.75]:
+					var lift := Vector3.UP*height
+					for side: float in [-PATH_HALF_WIDTH,0.,PATH_HALF_WIDTH]:
+						var shift := lift+forward*side
+						if not triangles.intersect_segment(geometry.to_local(path[j]+shift),geometry.to_local(path[j+1]+shift)).is_empty():
+							return false
 	return true
 
 func build(parent: Node3D, center: Vector3, travel: Vector3, floor_at: Callable) -> void:

@@ -88,7 +88,9 @@ func _cheese_factory() -> void:
 	_painted_board(Vector3(0,2.18,0),"PLANT CLOSED",3.69,.57,PI*.5,true)
 
 func _zion() -> void:
-	site(-24,73)
+	# The back of the nave meets the slope beyond the flat porch yard.
+	building_site(-24.8,76.1,10,17.8)
+	origin += Vector3(.8,0,-3.1)
 	b(-.8,2.72,3.1,10.0,5.44,17.8,"cream",true)
 	roof(-.8,5.44,3.1,10.36,3.24,18.07,"snow")
 	b(3.35,3.72,-4.29,3.64,7.44,3.94,"cream",true)

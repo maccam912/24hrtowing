@@ -31,7 +31,7 @@ func build() -> void:
 func _dryhouse() -> void:
 	# The fall crop dried here. In January the shade cloth is rolled up and the grading room stays lit.
 	# The raised loading dock faces County K and leaves the ditch outside both ordinary recovery sites.
-	site(23,-220,world.ground_height(23,-220))
+	building_site(23,-220,8.7,12.9)
 	b(0,2.73,0,8.7,5.46,12.9,"siding",true)
 	roof(0,5.45,0,9.05,3.2,13.25)
 	for z: float in [-4.65,0.,4.65]:
@@ -51,20 +51,22 @@ func _dryhouse() -> void:
 	b(-4.48,1.81,3.82,.22,3.62,2.4,"oxide",true)
 	b(-5.51,.57,3.78,2.25,.22,4.35,"wood",true)
 	for z: float in [2.13,5.44]:
-		_footing(-6.4,z,.52,.21,.21)
+		footing(-6.4,z,.52,.21,.21)
 	window(Vector3(-2.57,2.45,6.52),1.71,1.49,0,true)
 	placard(Vector3(0,5.92,6.68),"DUDA",4.86,1.28,0,"dark")
 	placard(Vector3(0,4.92,6.68),"GINSENG",4.86,.62,0,"dark")
 	for z: float in [-1.7,-.25,1.2]:
+		var base: float = world.surface_point(p(-5.15,0,z)).y-origin.y
 		for level in 2:
-			b(-5.15,.35+level*.60,z,.99,.53,1.31,"wood",true)
+			b(-5.15,base+.26+level*.53,z,.99,.53,1.31,"wood",true)
 			for band: float in [-.43,.43]:
-				b(-5.66,.35+level*.60,z+band,.032,.49,.069,"silver")
+				b(-5.66,base+.26+level*.53,z+band,.032,.49,.069,"silver")
 	lamp(-5.3,6.65,4.50)
 	# Roman is up checking the grading room thermometer. A ticket scale waits on the low bench.
+	origin.y = world.surface_point(p(-4.05,0,7.37)).y
 	b(-4.05,.53,7.37,1.68,.12,.74,"wood",true)
 	for x: float in [-4.72,-3.38]:
-		_footing(x,7.37,.50,.11,.56)
+		footing(x,7.37,.50,.11,.56)
 	b(-3.73,.68,7.33,.39,.17,.34,"green")
 	cyl(-3.73,.81,7.33,.34,.08,"silver")
 	b(-3.55,1.02,7.36,.07,.47,.08,"green")
@@ -81,17 +83,9 @@ func _dryhouse() -> void:
 	wool.shader = preload("res://assets/characters/grower_wool.gdshader")
 	wool.set_shader_parameter("palette",preload("res://assets/characters/winter_palette.png"))
 	coat.material_override = wool
-	# A short gravel apron crosses the ditch at the drying shed's loading end.
-	site(0,0)
-	draw.box(Vector3(12.5,.028,-211.3),Vector3(16,.09,4.5),"slush",true)
-
-func _footing(x: float, z: float, top: float, width: float, depth: float) -> void:
-	var bottom: float = world.ground_height(origin.x+x,origin.z+z)-origin.y-.12
-	var height := maxf(.12,top-bottom)
-	b(x,top-height*.5,z,width,height,depth,"wood")
 
 static func grower_position(county) -> Vector3:
-	return Vector3(GROWER.x,county.ground_height(GROWER.x,GROWER.y)+.04,GROWER.y)
+	return county.surface_point(Vector3(GROWER.x,0,GROWER.y))+Vector3.UP*.04
 
 static func say(job: Dictionary, visit: int) -> String:
 	var parcel := str(job.get("site",""))
@@ -108,11 +102,13 @@ static func say(job: Dictionary, visit: int) -> String:
 func _cemetery() -> void:
 	site(-17,133)
 	for side: float in [-1.,1.]:
-		b(0,1.04,side*1.6,.28,2.15,.28,"brick")
+		var foot: Vector3 = world.surface_point(p(0,0,side*1.6))
+		draw.box(foot+Vector3.UP*1.04,Vector3(.28,2.15,.28),"brick")
 		fence(Vector3(0,0,side*1.7),Vector3(0,0,side*8.0),.78,true)
 	for row in 2:
 		for i in 5:
 			var x := -2.3-row*3.6
 			var z := -5.4+i*2.65
-			b(x,.30,z,.31,.60,.62,"slush")
-			b(x,.64,z,.35,.11,.66,"snow")
+			var foot: Vector3 = world.surface_point(p(x,0,z))
+			draw.box(foot+Vector3.UP*.28,Vector3(.31,.64,.62),"slush")
+			draw.box(foot+Vector3.UP*.64,Vector3(.35,.11,.66),"snow")

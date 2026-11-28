@@ -53,7 +53,7 @@ func setup(county: Node3D) -> void:
 	passing_light.hide()
 
 func ground(at: Vector3) -> Vector3:
-	return Vector3(at.x,world.ground_height(at.x,at.z),at.z)
+	return world.surface_point(at)
 
 func _vehicle(parent: Node3D, tint := 0, taped := false, identity := {}, running := true) -> Node3D:
 	var car := Car.car(parent,"hazard" if taped else "unattended",tint,identity)

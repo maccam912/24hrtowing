@@ -121,6 +121,29 @@ func check_sighting_pages() -> void:
 	desk.update_view(PAPER_STATE)
 	await process_frame
 
+func check_radio_transmissions() -> void:
+	var dispatch := "Tan four-door sedan on County K by the ginseng frames, west shoulder. Checked and taped. Bring it to storage. Owner left the keys with the deputy. Duda’s drying shed is at N5463."
+	desk.update_view(PAPER_STATE.merged({"mode":"available","offer":{"dispatch":dispatch,"number":1002}}))
+	await process_frame
+	var displayed := PackedStringArray()
+	for row in desk.surface.docs.radio_rows:
+		displayed.append(row.text)
+	check(" ".join(displayed) == dispatch,"The complete offer includes the fire number after the second line")
+	check("next_transmission" not in desk.surface.key_choices(),"A short radio exchange fits on one page")
+
+	var calls := [dispatch, {"text":dispatch+" "+dispatch}]
+	desk.update_view(PAPER_STATE.merged({"mode":"fieldwork","calls":calls,"case_lead":"Arlene has a new stop.","can_track_lead":true}))
+	await process_frame
+	check_layout(["directions","toggle_lead","next_transmission"])
+	await tap_key("next_transmission")
+	check(desk.transmission_page == 1 and desk.page == "radio","A touch opens the rest of a long transmission")
+	for i in 5:
+		if desk.transmission_page == 0: break
+		await tap_key("next_transmission")
+	check(desk.transmission_page == 0,"The last radio page returns to the first")
+	desk.update_view(PAPER_STATE)
+	await process_frame
+
 func check_driving(centers: Dictionary) -> void:
 	for interruption in [Node.NOTIFICATION_APPLICATION_FOCUS_OUT, Node.NOTIFICATION_APPLICATION_PAUSED]:
 		touch(0, centers.steer_l, true)
@@ -238,6 +261,7 @@ func run() -> void:
 				check(not desk.east_sheet, "The operator can turn back to Esker")
 			centers = check_layout(tabs + ["close"])
 			if tab == "radio":
+				await check_radio_transmissions()
 				await check_sighting_pages()
 			elif tab == "parts":
 				await check_shop()

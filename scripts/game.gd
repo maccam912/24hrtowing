@@ -102,6 +102,7 @@ var caption := preload("res://scripts/county_speech.gd").new()
 var subtitle := ""
 var speaker := ""
 var sub_time := 0.0
+var work_note_time := 0.0
 var mouse_motion := Vector2.ZERO
 var save_timer := 0.0
 var ui_timer := 0.0
@@ -268,6 +269,7 @@ func _physics_process(dt: float) -> void:
 		_animate_title(dt)
 	if playing:
 		var move: Vector2 = desk.get_move()
+		work_note_time = maxf(0.0, work_note_time - dt)
 		move.x += _axis(KEY_A,KEY_D) + _axis(KEY_LEFT,KEY_RIGHT)
 		move.y += _axis(KEY_W,KEY_S) + _axis(KEY_UP,KEY_DOWN)
 		var look: Vector2 = mouse_motion*0.0023 + desk.take_look()*0.0039
@@ -404,6 +406,8 @@ func _action(id: String) -> void:
 					sightings.restore({},county)
 					_prepare_offers()
 					say("hail")
+					if _show_action_prompts():
+						speaker += "  ·  " + ("TAP RADIO TO ANSWER" if desk.is_touch_mode() else "PRESS R TO ANSWER")
 					save()
 			desk.start_play()
 		"title":
@@ -892,6 +896,8 @@ func accept(ticket: Dictionary) -> void:
 		call_text += " I’ll hold that pickup for you. Your next stop is still %s." % casework.lead_label()
 	speak("DISPATCH",call_text)
 	speaker = "DISPATCH  ·  CONTRACT %d ACCEPTED" % job.number
+	if _show_action_prompts():
+		speaker += "  ·  " + ("RADIO FOR DIRECTIONS" if desk.is_touch_mode() else "T FOR DIRECTIONS")
 	save()
 
 func _close_visit(reported: bool) -> void:
@@ -1270,7 +1276,12 @@ func _interact() -> void:
 			if mode == "fieldwork" and job.kind == "hold" and rig.action_id() == "flare" and (not signed_card or not packed_tripod):
 				show_message("KOWALSKI","Sign my custody card and take the survey tripod before we move this truck.")
 				return
+			var previous_phase: String = rig.phase
+			var was_in_cab: bool = rig.in_cab
 			rig.interact()
+			if mode == "fieldwork" and job.get("kind") in ["ditch","hazard","hold"] and not rig.in_cab:
+				if previous_phase != rig.phase or (was_in_cab and rig.near_casualty(Rig.CABLE_REACH)):
+					work_note_time = 9.0
 	save()
 
 func _open_shop() -> void:
@@ -1916,13 +1927,15 @@ func _refresh() -> void:
 	if county.drop_guide.visible:
 		county.drop_guide.position = rig.dropoff.center
 	var site := _site_action()
+	var rig_action: String = rig.action_id()
 	state = {"prompt":_prompt(site),"subtitle":caption.current(sub_time),"speaker":speaker,
 		"feedback":fuel_can.eta_text() if fuel_can.en_route() else (rig.info if rig.info_timer > 0 else ""),
 		"can_inspect_sighting":site == "inspect_sighting","can_wipe":site == "wipe_mirror",
 		"suggested_anchors":rig.assist,"action_prompts":action_prompts,"completed":completed,"heated_mirrors":account.owns("mirrors"),"aux_lamps":account.owns("lamps"),"spot_on":rig.spot_on,
 		"has_save":not saved_data.is_empty(),"newer_save":Ledger.newer_build,"in_cab":s.in_cab,"speed_mph":s.speed_mph,
 		"driving_view":rig.driving_view,"truck_stopped":rig.is_stopped(),"beacons_active":rig.beacons_active(),
-		"can_enter_cab":rig.action_id() == "enter" and (not rig.is_chocked() or rig.fuel <= 0.0) and site.is_empty(),
+		"can_enter_cab":rig_action == "enter" and (not rig.is_chocked() or rig.fuel <= 0.0) and site.is_empty(),
+		"rig_action":rig_action if site.is_empty() else "",
 		"miles":s.odo,"trip":float(s.odo)-dispatch_odo if not job.is_empty() else 0.0,
 		"fuel":s.fuel,"tension":s.tension,"heading":["N","NE","E","SE","S","SW","W","NW"][bearing],
 		"job":ticket,"slips":slips,"pending_slips":pending_slips,"fax_count":_fax_count(),"calls":calls,"can_radio":s.in_cab,"night_time":clock(),
@@ -1944,7 +1957,7 @@ func _refresh() -> void:
 		"case_lock":case_lock(),"shop_receipt":parts.receipt,
 		"chains":rig.tire_chains,"snatch_block":rig.snatch_block,"wear":s.wear,
 		"paid":account.cash,"pending":account.pending,"earned":account.earned,"fuel_due":account.fuel_due,
-		"progress":_procedure(),"phase":s.phase,"work_available":s.fuel > 0.0 and rig.action_id()=="winch",
+		"progress":_procedure(),"phase":s.phase,"work_available":s.fuel > 0.0 and rig_action=="winch",
 		"warmth":s.warmth,"mode":mode,"rig_hint":s.get("hint","")}
 	state.merge(_contract_hint(site))
 	state.merge(nozzle.view(self))
@@ -1993,7 +2006,9 @@ func _refresh() -> void:
 				var key_verb := ("WIPE" if site == "wipe_mirror" else ("INSPECT" if site == "inspect_sighting" else "USE")) if touch_ui else "E"
 				state.feedback = "%s  ·  %s" % [key_verb, nearby_prompt]
 			elif state.work_available:
-				state.feedback = "Hold WINCH  ·  Operate winch" if touch_ui else "Hold Space  ·  Operate winch"
+				state.feedback = "Hold WINCH to pull. Release if the needle reaches red." if touch_ui else "Hold Space to pull. Release if the needle reaches red."
+			elif work_note_time > 0.0 and mode == "fieldwork" and site.is_empty() and rig_action in ["","restow","unhook","enter"]:
+				state.feedback = state.progress
 			elif not nearby_prompt.is_empty():
 				var key_verb := ("ENTER CAB" if state.can_enter_cab else "USE") if touch_ui else "E"
 				state.feedback = "%s  ·  %s" % [key_verb, nearby_prompt]

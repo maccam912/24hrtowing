@@ -28,21 +28,16 @@ static func build(parent: Node3D) -> Node3D:
 		g.box(Vector3((x-5)*.108,1.4,-3.26),Vector3(.044,.44,.04),METAL)
 	g.box(Vector3(0,.88,-3.25),Vector3(2.26,.25,.16),METAL)
 	g.box(Vector3(0,1.51,-.98),Vector3(2.21,1.05,1.5),ORANGE)
-	g.box(Vector3(0,2.37,-1.61),Vector3(1.98,.72,.05),GLASS,Vector3(.19,0,0))
+	# The driver's pane is lowered for the roadside conversation.
+	g.truck_cab_glazing(Vector3(1.045,2.023,-1.681),Vector3(1.012,2.767,-1.535),-.32,GLASS,ORANGE,.68)
 	g.box(Vector3(0,2.37,-1.65),Vector3(.045,.73,.055),METAL,Vector3(.19,0,0))
 	g.box(Vector3(0,2.8,-.95),Vector3(2.17,.12,1.48),ORANGE)
 	g.box(Vector3(0,2.875,-.95),Vector3(2.09,.04,1.44),SNOW)
-	g.box(Vector3(0,2.35,-.32),Vector3(2.13,.78,.09),ORANGE)
 	for side:float in [-1,1]:
 		var x := side*1.04
 		g.box(Vector3(side*1.02,1.32,-3.09),Vector3(.43,.38,.31),ORANGE)
 		g.box(Vector3(side*1.02,1.32,-3.255),Vector3(.31,.20,.035),Color("#c7c9b8"))
 		g.box(Vector3(side*1.05,1.30,-2.43),Vector3(.43,.15,1.27),ORANGE)
-		for z:float in [-1.56,-.31]:
-			g.beam(Vector3(x,2.01,z),Vector3(x*.96,2.77,z+.095 if z < -1 else z),.088,.085,ORANGE)
-		# The driver's window is down far enough to see him in the parked cab.
-		var pane_height := .24 if side < 0 else .64
-		g.box(Vector3(x,2.02+pane_height*.5,-.95),Vector3(.036,pane_height,1.10),GLASS)
 		g.box(Vector3(x,1.04,-.93),Vector3(.43,.12,1.39),METAL)
 		g.beam(Vector3(x,2.19,-1.36),Vector3(side*1.39,2.28,-1.41),.045,.045,DARK)
 		g.box(Vector3(side*1.39,2.28,-1.41),Vector3(.10,.38,.18),METAL)

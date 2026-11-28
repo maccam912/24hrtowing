@@ -90,13 +90,13 @@ func beam(a: Vector3, b: Vector3, width: float, depth: float, material: String) 
 	var center := (a+b) * 0.5
 	_batch(center, material).append_from(_primitive("box"), 0, Transform3D(armature, center))
 
-func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, material: String, uv: PackedVector2Array = PackedVector2Array()) -> void:
+func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, material: String, uv: PackedVector2Array = PackedVector2Array(), normals := PackedVector3Array()) -> void:
 	var surface := _batch((a+c)*0.5,material,true)
 	var vertices := [a,b,c,d]
 	var normal := (c-a).cross(b-a).normalized()
 	var tex := uv if uv.size() == 4 else PackedVector2Array([Vector2(0,1), Vector2(0,0), Vector2(1,0), Vector2(1,1)])
 	for i in [0,1,2,0,2,3]:
-		surface.set_normal(normal)
+		surface.set_normal(normal if normals.is_empty() else normals[i])
 		surface.set_uv(tex[i])
 		surface.add_vertex(vertices[i])
 

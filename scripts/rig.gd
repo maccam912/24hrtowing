@@ -383,6 +383,8 @@ func stop_motion() -> void:
 	reverse_timer = 0.0
 
 func ground_height(p:Vector3) -> float:
+	if world and world.has_method("surface_point"):
+		return world.surface_point(p).y
 	if world and world.has_method("ground_height"):
 		return world.ground_height(p.x,p.z)
 	return 0.0
@@ -1379,10 +1381,13 @@ func _hint() -> String:
 		if boom_job(): return "Set the lifting sling from the rear boom controls."
 		if _roll_job(): return "Attach the second line on the opposite side." if second_line else "Carry the block to the sling on the car’s left side."
 	match phase:
-		"scene": return "Park on the shoulder within 35 m. Step out at a standstill and set a flare beside the disabled vehicle."
-		"flared": return "At the wrecker’s left rear side panel, chock the drive wheels and take the line."
-		"cable": return "Carry the hook to either bumper of the disabled vehicle. Use the tow eye facing your wrecker."
-		"rigged": return "Hold the winch at the wrecker’s left rear panel. The needle shows load. Ease off if it climbs into red."
+		"scene":
+			if not in_cab and near_casualty(CABLE_REACH):
+				return "Walk to the disabled vehicle and set a road flare."
+			return "Park on the shoulder within 35 m. Step out at a standstill and set a flare beside the disabled vehicle."
+		"flared": return "Take the cable at the yellow WINCH panel above the wrecker’s left rear wheels."
+		"cable": return "Carry the hook to the tow eye on the bumper nearest the wrecker."
+		"rigged": return "Hook set. Walk back to the wrecker’s left rear panel to winch."
 		"at_lift": return "Fit wheel dollies at the county pickup before lifting." if kind=="hold" else "Use the side panel to lift and strap the axle."
 		"dollies": return "At the side panel, raise the lift and secure the straps."
 		"loaded": return "Unload at %s using the wrecker’s left rear panel." % dropoff.sign
@@ -1694,7 +1699,7 @@ func _winch(operate:bool,dt:float) -> void:
 			if _county_plow():
 				show_note("Plow free · Duane's taking the route back.",6.0)
 			else:
-				show_note("Ditch pull complete · driver leaving. Clear for the next call.",8.0)
+				show_note("Pull complete. Answer the next call from the cab. Fax this slip at the yard.",8.0)
 			if chocks: chocks.queue_free()
 			chocks=null
 			sound_event.emit("ratchet")
@@ -2062,7 +2067,9 @@ func restore_state(d:Dictionary) -> void:
 				"boarding":
 					boarding_walk = RiderWalk.new(witness,vehicle_identity.driver_variant)
 					boarding_walk.restore(self,d.boarding)
-				"scene": witness.position = unpack_point(d.get("waiting_rider"),witness.position)
+				"scene":
+					witness.position = unpack_point(d.get("waiting_rider"),witness.position)
+					witness.position.y = ground_height(witness.position)
 		car.position=unpack_point(d.get("car"),car.position)
 		car.rotation=unpack_point(d.get("car_rot"),car.rotation)
 		if rollback_active: rollback_deck.restore(self,d.get("rollback_deck",{}))
@@ -2103,7 +2110,9 @@ func restore_state(d:Dictionary) -> void:
 			car.hide()
 			witness.hide()
 		if d.has("flare") and phase in ["flared","cable","rigged","at_lift","dollies"]:
-			flame=Scene.flare(self,unpack_point(d.flare,car.position))
+			var flare_at := unpack_point(d.flare,car.position)
+			flare_at.y = ground_height(flare_at)
+			flame=Scene.flare(self,flare_at)
 		if is_chocked(): set_chocks()
 		if kind=="hold" and phase in ["dollies","loaded","done"]: fit_dollies()
 		if loaded:

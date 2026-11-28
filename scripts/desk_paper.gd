@@ -23,6 +23,8 @@ const EastPlat := preload("res://scripts/tamarack_east_plat.gd")
 const ATLAS_A := Pencil.NORTHWEST
 const ATLAS_B := Pencil.SOUTHEAST
 var pencil_projection := Transform2D.IDENTITY
+var radio_copy := []
+var radio_rows: Array[Dictionary] = []
 const KEY_PLACES := [
 	["A","Brandt yard","Brandt Towing",Vector2(-32,-64)],
 	["B","Highway 64 bridge","River bridge",Vector2(-435,0)],
@@ -81,7 +83,7 @@ func _slip(c, p: Rect2, s: Dictionary) -> void:
 		caption = "AWAITING FAX  %d / %d" % [index-history.size()+1,pending.size()]
 	elif not pending.is_empty():
 		caption += "   /   %d TO FAX" % pending.size()
-	var num := str(active_job.get("number",s.get("offer",{}).get("number",1001+history.size()+pending.size())))
+	var num := int(active_job.get("number",s.get("offer",{}).get("number",1001+history.size()+pending.size())))
 	var job_kind := str(active_job.get("kind","")).replace("_"," ").capitalize()
 	if active_job.has("sheriff_order"):
 		job_kind = "Sheriff hold"
@@ -105,7 +107,7 @@ func _slip(c, p: Rect2, s: Dictionary) -> void:
 	var road := str(active_job.get("location","Awaiting county dispatch"))
 	c.sheet(p,TISSUE)
 	c.draw_rect(Rect2(p.end.x-11,p.position.y+6,6,p.size.y-6),Color("#b0b7a2"))
-	_header(c,p,"BRANDT TOWING & RECOVERY   /   ESKER, WI","Tow service record","INVOICE  "+num,c.MONO)
+	_header(c,p,"BRANDT TOWING & RECOVERY   /   ESKER, WI","Tow service record","INVOICE  %d" % num,c.MONO)
 	var x := p.position.x+32
 	var y := p.position.y+110
 	var w := p.size.x-64
@@ -126,7 +128,7 @@ func _slip(c, p: Rect2, s: Dictionary) -> void:
 	for key in ["pickup_odo","drop_odo","loaded"]:
 		values.append("%.1f mi" % float(active_job[key]) if active_job.has(key) and float(active_job[key]) >= 0.0 else "—")
 	for i in 3:
-		_entry(c,Rect2(x+i*col,y+155,col-14,48),["ODOMETER / PICKUP","ODOMETER / DROP","BILLABLE LOADED MI"][i],values[i])
+		_entry(c,Rect2(x+i*col,y+145,col-14,43),["ODOMETER / PICKUP","ODOMETER / DROP","BILLABLE LOADED MI"][i],values[i])
 	var note := ""
 	if archived or awaiting:
 		note = "County schedule    $%.2f" % float(active_job.get("pay",0))
@@ -153,18 +155,23 @@ func _slip(c, p: Rect2, s: Dictionary) -> void:
 		note = str(s.get("progress",""))
 		if note.is_empty():
 			note = str(active_job.get("dispatch",active_job.get("directions","Dispatch calls come in on the county radio.")))
-	c.text(Vector2(x,y+231),"OPERATOR NOTES",c.MONO,12,FADED)
+	c.text(Vector2(x,y+207),"OPERATOR NOTES",c.MONO,12,FADED)
 	if active_job.has("clearance_seconds"):
 		var elapsed := Dispatch.Squad.clock(active_job.clearance_seconds)
 		var imprint := "SCENE CLOCK   %s / 2:00   •   $%d PREMIUM" % [elapsed,Dispatch.Squad.PREMIUM]
 		if archived or awaiting:
 			imprint = "CLEARED   %s   •   PREMIUM $%.2f" % [elapsed,active_job.get("clearance_bonus",0.0)]
-		c.fitted(Rect2(x+132,y+214,w-132,24),imprint,c.MONO,14,FORM_BLUE,HORIZONTAL_ALIGNMENT_RIGHT)
-	c.multiline(Vector2(x,y+257),note,c.HAND,24,FORM_BLUE,w,2)
+		c.fitted(Rect2(x+132,y+190,w-132,24),imprint,c.MONO,14,FORM_BLUE,HORIZONTAL_ALIGNMENT_RIGHT)
 	var touch: bool = c.desk.is_touch_mode()
 	var archive_button := Vector2(82,80) if touch else Vector2(52,36)
 	var footer_top := p.end.y-(87 if touch else 53)
-	c.rule(x,footer_top-(5 if touch else 13),w,LINE)
+	var footer_rule := footer_top-(5 if touch else 13)
+	var note_top := y+212
+	var note_size := 24
+	while note_size > 14 and c.HAND.get_multiline_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,w,note_size).y > footer_rule-note_top-3:
+		note_size -= 1
+	c.multiline(Vector2(x,note_top+c.HAND.get_ascent(note_size)),note,c.HAND,note_size,FORM_BLUE,w)
+	c.rule(x,footer_rule,w,LINE)
 	if not history.is_empty() or not pending.is_empty():
 		c.button("prev_slip",Rect2(Vector2(x,footer_top),archive_button),"‹")
 		c.button("next_slip",Rect2(Vector2(x+archive_button.x+8,footer_top),archive_button),"›")
@@ -274,34 +281,47 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 			lead += " $%.2f on delivery. The county takes the $%.2f IOU from your next payment." % [ShopAccount.CAN_PRICE-due,due]
 		else:
 			lead += " $%.2f on delivery." % ShopAccount.CAN_PRICE
-	var lines: Array = records.duplicate()
 	var trackable: bool = s.get("can_track_lead",false) and s.get("can_radio",true) and fuel_eta == 0 and not s.get("fuel_help",false)
 	var track_width := 200.0
+	var messages: Array[String] = []
 	if available and not offer.is_empty():
-		lines.append(("I’ll hold the wrecker call. " if s.get("wrecker_waiting",false) else "")+str(offer.dispatch))
-	if not lead.is_empty():
-		c.multiline(Vector2(x,ry+28),lead,c.subtle,18,c.CREAM,w-track_width-18 if trackable else w,3)
-		ry += 92
-		lines = lines.slice(maxi(0,lines.size()-(1 if available else 2)))
-	else:
-		lines = lines.slice(maxi(0,lines.size()-3))
-	if lines.is_empty():
-		lines = [str((s.get("job",{}) as Dictionary).get("dispatch","County channel open."))]
-	for i in lines.size():
-		var message = lines[lines.size()-1-i]
-		var words := str(message)
-		if message is Dictionary:
-			words = str(message.get("text",""))
-		if lead.is_empty():
-			c.multiline(Vector2(x,ry+30+i*65),words,c.subtle,19,c.WHITE,w,2)
-			c.rule(x,ry+69+i*65,w,Color("#5a685e"))
-		elif lines.size() > 1:
-			c.multiline(Vector2(x,ry+24+i*54),words,c.subtle,18,c.WHITE,w,2)
-			if i == 0:
-				c.rule(x,ry+58,w,Color("#5a685e"))
-		else:
-			c.multiline(Vector2(x,ry+30),words,c.subtle,19,c.WHITE,w,3)
+		messages.append(("I’ll hold the wrecker call. " if s.get("wrecker_waiting",false) else "")+str(offer.dispatch))
+	for i in range(records.size()-1,-1,-1):
+		var message = records[i]
+		messages.append(str(message.get("text","")) if message is Dictionary else str(message))
+	if messages.is_empty():
+		messages.append(str((s.get("job",{}) as Dictionary).get("dispatch","County channel open.")))
 	var key := Rect2(x,p.end.y-32-button_height,w,button_height)
+	var line_height := ceilf(c.subtle.get_height(19))+3
+	var start_y := ry+9
+	var rows_per_page := maxi(1,floori((key.position.y-start_y-8)/line_height))
+	var copy := [messages,lead,w,trackable,button_height]
+	if radio_copy != copy:
+		radio_copy = copy
+		radio_rows.clear()
+		c.desk.transmission_page = 0
+		if not lead.is_empty():
+			_wrap_transmission(lead,c.subtle,w-track_width-18 if trackable else w,true)
+			if trackable:
+				while radio_rows.size()*line_height < button_height:
+					radio_rows.append({"text":"","lead":true,"first":false})
+		for words in messages:
+			_wrap_transmission(words,c.subtle,w,false)
+	var pages := maxi(1,ceili(float(radio_rows.size())/rows_per_page))
+	c.desk.transmission_page = posmod(c.desk.transmission_page,pages)
+	var first: int = c.desk.transmission_page*rows_per_page
+	for i in range(first,mini(first+rows_per_page,radio_rows.size())):
+		var row := radio_rows[i]
+		var top := start_y+(i-first)*line_height
+		if row.first and i > first:
+			c.rule(x,top-1,w,Color("#5a685e"))
+		var px := 18 if row.lead else 19
+		c.text(Vector2(x,top+c.subtle.get_ascent(px)),row.text,c.subtle,px,c.CREAM if row.lead else c.WHITE)
+	if pages > 1:
+		var pager := Rect2(key.end.x-130,key.position.y,130,button_height)
+		var label := "More" if c.desk.transmission_page+1 < pages else "First"
+		c.button("next_transmission",pager,"%s  %d/%d" % [label,c.desk.transmission_page+1,pages])
+		key.size.x -= pager.size.x+10
 	if not in_cab:
 		c.fitted(key,"Get in the cab to use the radio.",c.subtle,23,c.CREAM)
 	elif fuel_eta > 0:
@@ -319,15 +339,24 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 		var contact: Dictionary = s.get("radio_contact",{})
 		if not contact.is_empty():
 			buttons.append([contact.id,contact.label])
-		key.size.x = (w-10*(buttons.size()-1))/buttons.size()
+		key.size.x = (key.size.x-10*(buttons.size()-1))/buttons.size()
 		for choice in buttons:
 			c.button(choice[0],key,choice[1],true)
 			key.position.x += key.size.x+10
-		if trackable:
+		if trackable and not lead.is_empty() and c.desk.transmission_page == 0:
 			c.button("toggle_lead",Rect2(x+w-track_width,y+126,track_width,button_height),_track_label(s),true)
 	if in_cab:
 		c.button("report_sighting",report_key,"Report a sighting",true)
 		c.button("open_scanner",scanner_key,"Receivers",s.get("scanner_rx",false))
+
+func _wrap_transmission(words: String, font: Font, width: float, lead: bool) -> void:
+	var paragraph := TextParagraph.new()
+	paragraph.width = width
+	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	paragraph.add_string(words,font,18 if lead else 19)
+	for i in paragraph.get_line_count():
+		var span := paragraph.get_line_range(i)
+		radio_rows.append({"text":words.substr(span.x,span.y-span.x).strip_edges(),"lead":lead,"first":i == 0})
 
 func _west_custody(c, p: Rect2, s: Dictionary) -> void:
 	var row: Dictionary = s.get("west_card",{})
@@ -932,7 +961,7 @@ func _impound_register(c, p: Rect2, s: Dictionary) -> void:
 		c.fitted(Rect2(x+16,r.position.y+5,width*.51-16,36),str(row.get("vehicle","Prior impound")),c.HAND,26,FORM_BLUE,HORIZONTAL_ALIGNMENT_LEFT)
 		c.fitted(Rect2(x+16,r.position.y+41,width*.51-16,30),str(row.get("location",row.get("route",""))),c.print_face,20,PAPER_INK,HORIZONTAL_ALIGNMENT_LEFT)
 		c.fitted(Rect2(x+width*.52,r.position.y+7,width*.47-10,31),str(row.get("stall","")),c.MONO,18,GREEN,HORIZONTAL_ALIGNMENT_RIGHT)
-		var ticket := "#"+str(row.number) if row.has("number") else "Prior ledger"
+		var ticket := "#%d" % int(row.number) if row.has("number") else "Prior ledger"
 		c.fitted(Rect2(x+width*.52,r.position.y+43,width*.47-10,28),ticket+"   "+str(row.get("plate","")),c.MONO,16,FADED,HORIZONTAL_ALIGNMENT_RIGHT)
 		c.hit(id,r)
 	var pages := int(s.get("impound_pages",1))

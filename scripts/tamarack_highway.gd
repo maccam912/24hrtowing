@@ -1,9 +1,10 @@
 extends "res://scripts/county_sites.gd"
 ## Highway 64 east of County FF. One mile on the county plat is 400 metres.
+const Waterways := preload("res://scripts/county_waterways.gd")
 const COUNTY_FF := 800
 const SHOP_X := 2000
 const CLOSURE_X := 2130
-const LOT := Rect2(SHOP_X-31,4,78,57)
+const LOT := Rect2(SHOP_X-35,4,82,62)
 const DROP := Rect2(SHOP_X-15,15,36,13)
 const CURB := Vector3(SHOP_X+3,0,22)
 const DOOR := Vector3(SHOP_X+3,0,32)
@@ -26,26 +27,42 @@ func build() -> void:
 	_shop()
 
 func _roadside_sign(x: float, z: float, first: String, second: String, westbound: bool) -> void:
-	site(x,z,world.ground_height(x,z))
+	origin = world.surface_point(Vector3(x,0,z))
 	var yaw := PI*.5 if westbound else -PI*.5
 	for edge: float in [-1.95,1.95]:
-		b(0,1.65,edge,.15,3.30,.15,"wood")
+		footing(0,edge,3.30,.15,.15)
 	placard(Vector3(0,2.98,0),first,5.64,.67,yaw)
 	placard(Vector3(0,2.38,0),second,5.64,.57,yaw)
 
 func _creek() -> void:
-	var x := 1325.
+	var x := Waterways.CREEK_X
 	site(x,0)
 	for side: float in [-1,1]:
 		# A buried culvert keeps the road level while its headwalls show in the ditch.
 		for i in 9:
 			b(-12+i*3,.42,side*5.82,.15,.84,.18,"post",true)
-		b(0,.76,side*5.84,25,.28,.13,"silver",true)
-		b(0,-.04,side*7.0,3.9,.85,.32,"slush")
-		for i in 6:
-			var z := side*(9+i*4.5)
-			var xx := sin(i*.75+side)*1.3
-			draw.box(p(xx,world.ground_height(x+xx,z)+.045,z),Vector3(2.8,.07,5.0),"river",false,Vector3(0,sin(i*.8)*.15,0))
+		# Folded W-beam with the ridges running along the rail.
+		var profile := [Vector2(.59,5.68), Vector2(.65,5.58), Vector2(.75,5.69), Vector2(.85,5.58), Vector2(.92,5.68)]
+		for k in range(1,profile.size()):
+			var a: Vector2 = profile[k-1]
+			var b: Vector2 = profile[k]
+			draw.quad(p(-12.5,a.x,side*a.y),p(12.5,a.x,side*a.y),p(12.5,b.x,side*b.y),p(-12.5,b.x,side*b.y),"post")
+		draw.solid_box(p(0,.76,side*5.65),Vector3(25,.33,.15))
+		b(0,-.59,side*8.6,4.7,1.50,.48,"slush")
+		b(0,.18,side*8.6,4.78,.07,.55,"snow")
+		var mouth := p(0,-.68,side*8.85)
+		for i in 24:
+			var a := Vector2.from_angle(TAU*i/24.)
+			var b := Vector2.from_angle(TAU*(i+1)/24.)
+			var lip_a := mouth + Vector3(a.x*.97,a.y*.63,side*.15)
+			var lip_b := mouth + Vector3(b.x*.97,b.y*.63,side*.15)
+			var inner_a := mouth + Vector3(a.x*.85,a.y*.52,side*.18)
+			var inner_b := mouth + Vector3(b.x*.85,b.y*.52,side*.18)
+			var back_a := mouth + Vector3(a.x*.79,a.y*.47,0.)
+			var back_b := mouth + Vector3(b.x*.79,b.y*.47,0.)
+			draw.quad(lip_a,lip_b,inner_b,inner_a,"post")
+			draw.quad(inner_a,inner_b,back_b,back_a,"dark")
+			draw.quad(back_a,back_b,mouth,mouth,"black")
 	_roadside_sign(x-24,7.6,"CEDAR CREEK","CULVERT 64–18",false)
 	_roadside_sign(x+24,-7.6,"CEDAR CREEK","CULVERT 64–18",true)
 
@@ -55,7 +72,10 @@ func _windbreaks() -> void:
 		for i in int(grove[2]):
 			var x := float(grove[0])+i*3.6+rng.randf_range(-2.8,2.8)
 			var z := float(grove[1])+rng.randf_range(-7,7)
-			draw.spruce(Vector3(x,world.ground_height(x,z),z),rng.randf_range(5.8,12.0),rng.randf()*TAU)
+			var height := rng.randf_range(5.8,12.)
+			var yaw := rng.randf()*TAU
+			if Waterways.inside_shore(x,z) < -2.5:
+				draw.spruce(world.surface_point(Vector3(x,0,z)),height,yaw)
 	for run: Array in [[965,24,18],[1435,-28,19],[1705,-26,24]]:
 		var last := Vector3.ZERO
 		for i in int(run[2]):
@@ -114,13 +134,7 @@ func _shop() -> void:
 	b(3,.045,30.66,6.3,.09,3.1,"cream")
 	placard(Vector3(3,3.28,29.47),"CREW DOOR",4.35,.48,PI)
 	placard(Vector3(-8.8,3.30,31.82),"COUNTY HIGHWAY DEPT.",13.4,.85,PI,"blue_sign")
-	# A ribbed round salt shed and its open dark loading mouth identify the yard from the road.
-	site(SHOP_X-16,48)
-	cyl(0,2.05,0,16.5,4.1,"silver",true)
-	draw.add("cone",p(0,6.55,0),Vector3(18.3,5.4,18.3),"wood")
-	draw.add("cone",p(0,7.23,0),Vector3(14.6,4.29,14.6),"snow")
-	b(0,2.15,-7.93,7.2,4.3,.3,"dark")
-	draw.add("mound",p(0,.18,-8.2),Vector3(5.6,2.34,3.55),"cream")
+	_salt_shed()
 	site(SHOP_X+42,32)
 	b(0,2.35,6,9.9,4.7,12,"brick",true)
 	b(0,4.80,6,10.4,.28,12.6,"snow")
@@ -131,6 +145,35 @@ func _shop() -> void:
 	for i in 4:
 		b(2.5,13.7+i*.54,7,1.2-i*.22,.07,.06,"silver")
 	cyl(2.5,16.0,7,.18,.22,"red")
+
+func _salt_shed() -> void:
+	# Face the open apron. A loader can approach the mouth without passing through the office.
+	site(SHOP_X-25,55.2)
+	var radius := 8.0
+	var wall_width := 2.0 * radius * tan(PI/8.0)
+	for i in 8:
+		var yaw := PI + i * TAU/8.0
+		var outward := Vector3.BACK.rotated(Vector3.UP,yaw)
+		var across := Vector3.RIGHT.rotated(Vector3.UP,yaw)
+		var middle := outward*radius
+		if i > 0:
+			draw.box(origin+middle+Vector3.UP*1.98,Vector3(wall_width+.06,4.24,.22),"silver",true,Vector3(0,yaw,0))
+		var left := middle-across*wall_width*.5
+		var right := middle+across*wall_width*.5
+		var eave := Vector3.UP*4.10
+		var snowline := Vector3.UP*4.85
+		var peak := origin+Vector3.UP*9.35
+		draw.quad(origin+left+eave,origin+left*1.05+eave,origin+right*1.05+eave,origin+right+eave,"wood")
+		draw.quad(origin+left*1.05+eave,origin+left*.90+snowline,origin+right*.90+snowline,origin+right*1.05+eave,"wood")
+		var right_snow := origin+right*.90+snowline
+		draw.quad(origin+left*.90+snowline,peak,right_snow,right_snow,"snow")
+	for side: float in [-1.,1.]:
+		b(side*3.05,1.97,-radius,.55,4.22,.35,"wood",true)
+	b(0,3.79,-radius,wall_width,.62,.38,"wood",true)
+	b(0,.12,-6.1,5.58,.24,3.8,"slush",true)
+	draw.add("mound",p(.25,.26,-4.5),Vector3(5.44,2.63,4.82),"cream")
+	draw.add("mound",p(-1.35,.28,-5.82),Vector3(2.92,1.13,3.58),"cream")
+	draw.solid_box(p(.25,.64,-4.3),Vector3(4.1,1.2,3.2))
 
 
 func _grader(x: float) -> void:
