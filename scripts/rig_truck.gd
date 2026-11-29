@@ -405,15 +405,14 @@ func _cabin(k) -> void:
 	wheel.box(Vector3.ZERO,Vector3(.135,.078,.055),Color("#414341"))
 	wheel.finish()
 	k.tube(Vector3(-.55,2.035,-1.00),Vector3(-.55,1.97,-1.33),.059,IRON)
-	k.box(Vector3(.17,2.095,-1.349),Vector3(.36,.245,.11),RUBBER)
-	for y in [2.02,2.098,2.175]:
+	k.box(Vector3(.17,2.137,-1.349),Vector3(.36,.17,.11),RUBBER)
+	for y in [2.098,2.175]:
 		k.box(Vector3(.162,y,-1.286),Vector3(.297,.058,.018),Color("#4a4e48"))
 		k.box(Vector3(.141,y,-1.274),Vector3(.205,.039,.016),Color("#23332c"))
 		k.tube(Vector3(.285,y,-1.278),Vector3(.285,y,-1.253),.020,IRON)
 	radio_label=Kit.label(self,"COUNTY 1",Vector3(.143,2.174,-1.255),.026,Color("#bdc898"),Vector3.ZERO,"dseg14")
 	radio_faces.append(radio_label)
 	radio_faces.append(Kit.label(self,"SCAN",Vector3(.141,2.096,-1.255),.020,GREEN,Vector3.ZERO,"dseg14"))
-	radio_faces.append(Kit.label(self,"680 AM",Vector3(.141,2.02,-1.255),.023,GREEN,Vector3.ZERO,"dseg14"))
 	k.box(Vector3(.67,1.973,-1.37),Vector3(.58,.21,.045),Color("#636457"))
 	k.box(Vector3(.68,2.024,-1.33),Vector3(.12,.025,.024),CHROME)
 	seat_gear = Kit.joint(self, Vector3.ZERO, "BenchGear")

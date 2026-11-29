@@ -115,7 +115,6 @@ var grower_visits := 0
 var visits := CountyVisits.new()
 var visit_offer := {}
 var declined_visit := -1
-var broadcast := preload("res://scripts/broadcast_radio.gd").new()
 var scanner := preload("res://scripts/county_scanner.gd").new()
 var saved_data := {}
 var state := {}
@@ -161,7 +160,6 @@ func _ready() -> void:
 	add_child(audio)
 	audio.mount_diesel(rig.truck)
 	audio.mount_recovery(rig)
-	add_child(broadcast)
 	rig.sound_event.connect(audio.rig_effect)
 	saved_data = {} if test_session else Ledger.read()
 	desk = Desk.new()
@@ -314,7 +312,6 @@ func _physics_process(dt: float) -> void:
 	mouse_motion = Vector2.ZERO
 	if not finale.active:
 		scanner.advance(dt,self)
-	broadcast.advance(dt,self)
 	var player_at: Vector3 = rig.get_player_position()
 	var indoors: bool = not rig.in_cab and county.indoors(player_at)
 	var playing_shift: bool = active and not desk.is_title()
@@ -542,10 +539,6 @@ func _action(id: String) -> void:
 		"settings_30","settings_60":
 			Engine.max_fps = 30 if id == "settings_30" else 60
 			_save_options()
-		"broadcast_am","broadcast_fm","broadcast_off":
-			if rig.in_cab and desk.broadcast_open and broadcast.tune(id.trim_prefix("broadcast_")):
-				broadcast.advance(0.,self)
-				save()
 		"scanner_highway","scanner_garage","scanner_sheriff","scanner_off":
 			if rig.in_cab and desk.scanner_open and scanner.tune(id.trim_prefix("scanner_"),account.owns("scanner")):
 				audio.stop_scanner()
@@ -2128,10 +2121,6 @@ func _refresh() -> void:
 			if (mode == "fieldwork" and rig.phase == "scene" and rig.near_casualty(35.0)) or (mode == "haul" and rig.loaded and rig.truck.position.distance_to(rig.dropoff.center) < 12.0):
 				state.feedback = "E  ·  Step out of cab"
 	state["recovery_restarts_job"] = _restart_on_recovery()
-	state.merge(broadcast.view(),true)
-	if state.subtitle.is_empty() and not state.broadcast_words.is_empty():
-		state.speaker = broadcast.STATIONS[broadcast.station].name.to_upper()
-		state.subtitle = state.broadcast_words
 	state["scanner_available"] = PartsCounter.scanner_available(self)
 	state["scanner_fitted"] = account.owns("scanner")
 	state.merge(scanner.view(),true)
@@ -2153,7 +2142,7 @@ func save() -> void:
 		"case_offer":Dispatch.pack(case_offer),"survey":survey.save_state(),"campaign":campaign.save_state(),
 		"west_custody":west_orders.save_state(),
 		"survey_anchor":Dispatch.pack({"point":county.survey_point,"angle":county.survey_yaw}),
-		"sightings":sightings.save_state(),"scanner":scanner.save_state(),"broadcast":broadcast.save_state(),"mai_lot_heard":mai_lot_heard,
+		"sightings":sightings.save_state(),"scanner":scanner.save_state(),"mai_lot_heard":mai_lot_heard,
 		"plat_marks":plat_pencil.marks.duplicate(true),"calls":calls,"roads":roads_driven,"stored":stored,"bay_locked":bay_locked,"held":held,"held_tape":held_tape,"hold_door_open":hold_door_open,"book_read":book_read,
 		"signed":signed_card,"tripod":packed_tripod,"talked":talked,"asked":talked_twice,
 		"seconds":shift_seconds,"start":dispatch_odo,"pickup":pickup_odo,"drop":drop_odo,
@@ -2209,7 +2198,6 @@ func _restore(saved: Dictionary) -> void:
 	fleet.clear_model()
 	audio.stop_scanner()
 	scanner.restore(s.get("scanner",{}),account.owns("scanner"))
-	broadcast.restore(s.get("broadcast",{}))
 	fuel_can.restore(float(s.get("fuel_wait_left", 0.0)))
 	parts.open()
 	seconds_worked = s.work

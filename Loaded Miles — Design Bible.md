@@ -338,7 +338,7 @@ Every event is listed with its ID, the tier it starts at and what it leaves behi
 | --- | --- | --- | --- |
 | `electrics_fade` | 2 | The headlights, dash lights and radio dim to nothing for a few seconds. The engine keeps running and the light bar keeps turning | Never while you're braking hard or on a grade |
 | `compass_turns` | 2 | The dash compass swings away from north and holds on the lights. You can follow it to them | Settles back when they go |
-| `radio_pulse` | 2 | A slow, even pulse fills Arlene's channel under the static, and the AM station drowns | Arlene's next transmission comes through clean |
+| `radio_pulse` | 2 | A slow, even pulse fills Arlene's channel under the static | Arlene's next transmission comes through clean |
 | `missing_time` | 3 | A cut to black. You're farther along the same road, the clock is forty minutes later, and Arlene is asking where you've been | Never moves you farther from the job, never during a recovery, at most once every few shifts. Fuel is unchanged |
 
 #### People
@@ -390,7 +390,7 @@ Every spoke starts at the yard in Esker. The lights show up everywhere, but they
 | The dairy grid | South and east | Section-line town roads named for families, farms with orange sodium yard lights and bunker silos, the 24-hour Brzezinski Dairy with its lit freestall barns, the Hoffmann place at N5104 | Kolpack Rd, Hendricks Rd, Zielinski Rd, County FF | Ditch pulls, milk tankers, hazard tows. Most of the cars it sets down end up here, in the ring |
 | Ginseng gardens and the swamp | North | Rows of bare shade frames (posts and wire) over straw-covered beds; the Tamarack Swamp, which is state land; Swamp Road, which dead-ends at it; Alder Cut, printed as far as the Kraemer place | County K north, Swamp Rd, Garden Ln, Alder Cut Rd | Ditch pulls and checked hazards. Unit 38 stands in its turnout. Where the lights settle |
 | River and the four-lane | West | The Tamarack River, the Esker dam and flowage, the river bridge, the four-lane US 59 with a truck stop at the interchange and a wayside rest area | US 59, the Highway 64 bridge, River Rd | Jackknifed semis, emergency vehicles, cars on the flowage ice |
-| Tamarack (county seat) | East end of Highway 64 | Sheriff's office and 911 center, courthouse, county highway garage, Tamarack Memorial hospital, an AM radio tower with a red beacon you can see from most of the map | Highway 64 | Stuck plows, emergency vehicles |
+| Tamarack (county seat) | East end of Highway 64 | Sheriff's office and 911 center, courthouse, county highway garage, Tamarack Memorial hospital, a radio tower with a red beacon you can see from most of the map | Highway 64 | Stuck plows, emergency vehicles |
 
 ### Finding your way without GPS
 
@@ -444,7 +444,7 @@ The look is PS2-era Silent Hill 2 moved to a county highway at 3 a.m.: low resol
 
 ### The truck
 
-A 1990s Class 8 conventional with an integrated 35-ton wrecker body: boom, underlift and two winches. It's maroon over cream with an amber light bar and door lettering that reads "BRANDT TOWING & RECOVERY · ESKER, WIS. · 24 HR." The cab is the home space and gets the most detail: bench seat, plat book on the passenger side, thermos, a clipboard of slips, a dash compass, and the radio stack of dispatch radio, scanner and AM/FM.
+A 1990s Class 8 conventional with an integrated 35-ton wrecker body: boom, underlift and two winches. It's maroon over cream with an amber light bar and door lettering that reads "BRANDT TOWING & RECOVERY · ESKER, WIS. · 24 HR." The cab is the home space and gets the most detail: bench seat, plat book on the passenger side, thermos, a clipboard of slips, a dash compass, and the dispatch radio and scanner.
 
 ### Light tells
 
@@ -452,16 +452,15 @@ Over Esker and Tamarack the sky glows orange, and the yard lights are sodium. It
 
 ## Audio
 
-There is no score. The soundtrack is the truck, the wind and three radios, and silence is the main tool.
+The truck, wind, dispatch and the county scanner make up the soundtrack. Silence is the main tool.
 
 - **The truck:** diesel idle and turbo spool, the engine brake on grades, air brakes, the PTO's whine when the wrecker body engages, chains on pavement, wipers and the backup alarm. Winch cable creaks under load and rises in pitch as tension climbs, so you can hear the gauge. The heater fan is the comfort sound, and it gets a little louder when you're cold.
 - **Dispatch radio:** Arlene on the county channel, in plain language with a squelch tail after each call. You answer by push-to-talk choices. When the lights are near, a slow, even pulse rides under the static.
 - **Scanner:** deputies, plow drivers and the county garage. This is where most overheard story comes from, including the sighting calls, and the upgrade adds channels.
-- **AM/FM:** fictional local stations: a farm-and-polka AM with the farm report and a country FM. Station bulletins appear in subtitles. Signal fades with distance from the Tamarack tower and drowns in the pulse when the lights are near.
 - **Outside the cab:** layered wind, snow hissing on your jacket, boots squeaking in cold snow, the dairy's vacuum pumps far off, the dam's roar. Sodium lights buzz. Its lights make no sound at all.
 - **The calm is quiet.** The wind stops, the dairy's vacuum pumps stop, the dogs stop. Only the diesel, the heater fan and your boots are left.
 - **The yard:** the fax machine's handshake before every document, fluorescent hum in the office, the bay furnace, the coffee maker.
-- **Dialogue.** Speaker-tagged subtitles carry dispatch calls, roadside conversations, radio bulletins and Tou’s ride home. A key-up click and squelch mark county transmissions.
+- **Dialogue.** Speaker-tagged subtitles carry dispatch calls, roadside conversations, scanner traffic and Tou’s ride home. A key-up click and squelch mark county transmissions.
 
 ## UI and typography
 
@@ -472,7 +471,7 @@ Almost all of the UI is paper or truck hardware. A drive opens behind the wrecke
 | Screen | What it is in the world | What it shows | Type |
 | --- | --- | --- | --- |
 | Dash | The gauge cluster and a compass on the dash pad | Speed, trip and total odometer, fuel, air pressure, heater, heading | DSEG7 for the odometer; needles for the rest |
-| Radio stack | Dispatch radio, scanner, AM/FM | Channel, a receive light, the last three calls as text | DSEG14 on the LCDs |
+| Radio stack | Dispatch radio and scanner | Channel, a receive light, the last three calls as text | DSEG14 on the LCDs |
 | Plat book | Spiral-bound county atlas on the passenger seat | Sections, parcels, owners, fire numbers, your ink and pencil | Public Sans for print, Caveat for your pencil |
 | Tow slip | Three-part carbonless form on a clipboard | Job, location, vehicle, VIN, plate, odometer at each stage, loaded miles, charges | IBM Plex Mono for the form, Caveat for your entries |
 | Custody card | Sheriff's evidence tag | Case number, deputy, times, odometer readings, signatures | IBM Plex Mono and Caveat |
