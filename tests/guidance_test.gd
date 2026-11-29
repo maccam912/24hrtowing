@@ -97,6 +97,11 @@ func run() -> void:
 	check(game.desk.page == "radio" and game.job.is_empty(), "R opens the transceiver without taking a contract")
 	check_text("Report a sighting", true)
 	check_text("STORY IN PROGRESS", true)
+	# Select the ordinary call to check its quieter HUD.
+	for i in surface.key_choices().size():
+		key(KEY_TAB)
+		if surface.hover == "respond":
+			break
 	key(KEY_ENTER)
 	await redraw()
 	check(game.rig.beacon_target.is_equal_approx(game.rig.job_site), "Accepting an ordinary job selects its pickup for proximity guidance")

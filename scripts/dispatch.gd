@@ -93,7 +93,7 @@ static func impossible(completed: int, event_id: String, point: Vector3, route: 
 		"road":road, "location":road+" · "+landmark, "recovery":spec[0], "heavy_recovery":heavy,
 		"rate_name":spec[3], "rate_fee":spec[4], "running":true, "reply":"clear", "run":route,
 		"dispatch":"Brandt, there's a blue sedan %s at %s. %s Sheriff wants it in storage." % [spec[1],landmark,spec[2]],
-		"directions":approach + " " + str(spec[2]), "schedule":_scheduled_miles(Vector2(point.x,point.z))}
+		"directions":approach + " " + str(spec[2]), "schedule":scheduled_miles(Vector2(point.x,point.z))}
 	if event_id == "roof_car": ticket.canopy_spreader = true
 	if event_id in ["field_car","nose_car"]:
 		ticket.two_drum_roll = true
@@ -185,7 +185,7 @@ static func ordinary(completed: int, dispatch_seed: int, slips: Array, snatch_bl
 	var stuck_plow := snatch_block and kind == "ditch" and not passenger_due and rotation_count >= 8 and (last_plow == -1 or rotation_count-last_plow >= 14)
 	var squad := kind == "ditch" and not passenger_due and not stuck_plow and rotation_count >= 12 and (last_squad == -1 or rotation_count-last_squad >= 17)
 	if kind == "ditch" and not passenger_due and not stuck_plow and not squad and rotation_count >= 18 and (last_ems < 0 or rotation_count-last_ems >= 23):
-		return Ambulance.ticket(completed,_scheduled_miles(Vector2(Ambulance.SITE.x,Ambulance.SITE.z)))
+		return Ambulance.ticket(completed,scheduled_miles(Vector2(Ambulance.SITE.x,Ambulance.SITE.z)))
 	if kind == "hazard" and second_winch and snatch_block and rotation_count >= 12 and (last_semi < 0 or rotation_count-last_semi >= 18):
 		return _freight_ticket(completed,dispatch_seed,freight_calls)
 	if kind == "hazard" and snatch_block and rotation_count >= 16 and (last_milk < 0 or rotation_count-last_milk >= 20) and (last_semi < 0 or rotation_count-last_semi >= 4):
@@ -241,7 +241,7 @@ static func ordinary(completed: int, dispatch_seed: int, slips: Array, snatch_bl
 		"shoulder":shoulder, "variant":variant, "driver_variant":rng.randi_range(0, 1),
 		"vehicle":VEHICLES[variant], "plate":"%s %03d" % [["WFS","ETK","JRG","AKP","PFS"][rng.randi_range(0,4)], rng.randi_range(100,999)],
 		"vin":"1BTRS39C5WJ%06d" % posmod(dispatch_seed + completed * 7919, 1000000),
-		"reply":"clear", "schedule":_scheduled_miles(station), "run":route + "/" + shoulder}
+		"reply":"clear", "schedule":scheduled_miles(station), "run":route + "/" + shoulder}
 	if stuck_plow:
 		# A blade caught in the windrow leaves the rear eye facing the road.
 		var into_bank := (Vector3.RIGHT if north_south else Vector3.BACK) * side
@@ -374,7 +374,7 @@ static func _milk_ticket(completed: int, seed_value: int, previous: int) -> Dict
 		"dispatch":"Brzezinski milk truck lost its driveline leaving the %s on %s. Driver has %s gallons sealed up. Get it to the milk house for transfer." % [lane,road,gallons],
 		"directions":arrival,"haul_line":"The relief hauler is at the Brzezinski milk house on Hendricks. Take the corners easy. He's got the transfer hose ready."}
 
-static func _scheduled_miles(station: Vector2) -> float:
+static func scheduled_miles(station: Vector2) -> float:
 	# Original street distances down the county grid to the K gate and across the yard.
 	var yard: Vector3 = YardDrop.STORAGE.center
 	var distance := absf(station.x - GATE.x) + absf(station.y - GATE.y)
@@ -387,7 +387,7 @@ static func legacy_ticket(completed: int, lines: Dictionary) -> Dictionary:
 	# The first yard picked both meshes from the vehicle's side of town.
 	job.variant = (2 if job.point.x > 0 else 3) if job.kind == "hazard" else (0 if job.point.x < 100 else 1)
 	job.driver_variant = job.variant
-	job.schedule = _scheduled_miles(Vector2(job.point.x, job.point.z))
+	job.schedule = scheduled_miles(Vector2(job.point.x, job.point.z))
 	return job
 
 static func hold_ticket(completed: int, lines: Dictionary, heavy_recovery := false) -> Dictionary:

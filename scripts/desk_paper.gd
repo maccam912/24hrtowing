@@ -4,6 +4,7 @@ const Addresses := preload("res://scripts/fire_numbers.gd")
 const CabHeater := preload("res://scripts/cab_heater.gd")
 const Campaign := preload("res://scripts/county_case.gd")
 const Dispatch := preload("res://scripts/dispatch.gd")
+const TutorialTow := preload("res://scripts/tutorial_tow.gd")
 const ShopAccount := preload("res://scripts/shop_account.gd")
 const NOTES_PER_PAGE := 6
 const SIGHTINGS_PER_PAGE := 3
@@ -83,7 +84,9 @@ func _slip(c, p: Rect2, s: Dictionary) -> void:
 		caption += "   /   %d TO FAX" % pending.size()
 	var num := int(active_job.get("number",s.get("offer",{}).get("number",1001+history.size()+pending.size())))
 	var job_kind := str(active_job.get("kind","")).replace("_"," ").capitalize()
-	if active_job.has("sheriff_order"):
+	if TutorialTow.matches(active_job):
+		job_kind = TutorialTow.TITLE
+	elif active_job.has("sheriff_order"):
 		job_kind = "Sheriff hold"
 	elif active_job.has("field_berm"):
 		job_kind = "High-centered car"
@@ -252,7 +255,11 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 	var ry := y+116
 	var offer: Dictionary = s.get("offer",{})
 	var available: bool = s.get("mode","") == "available"
-	c.text(Vector2(x,ry),"ON ROTATION    /    SLIP %d" % int(offer.get("number",1001)) if available else "LAST RECEIVED",c.MONO,13,Color("#b9c1ad"))
+	var tutorial: bool = s.get("tutorial_available",false)
+	var header := "LAST RECEIVED"
+	if available:
+		header = "%s    /    SLIP %d" % ["AVAILABLE CALLS" if tutorial else "ON ROTATION",int(offer.get("number",1001))]
+	c.text(Vector2(x,ry),header,c.MONO,13,Color("#b9c1ad"))
 	c.text(Vector2(x,ry),str(s.get("story_status","")).to_upper(),c.MONO,16,c.AMBER,w,HORIZONTAL_ALIGNMENT_RIGHT)
 	var lead: String = s.get("case_lead","")
 	var case_lock := str(s.get("case_lock",""))
@@ -271,8 +278,12 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 	var trackable: bool = s.get("can_track_lead",false) and s.get("can_radio",true) and fuel_eta == 0 and not s.get("fuel_help",false)
 	var track_width := 200.0
 	var messages: Array[String] = []
+	if tutorial:
+		messages.append("TUTORIAL  /  Stalled sedan at Esker Co-op. I'll talk you through bringing it back to storage.")
 	if available and not offer.is_empty():
-		messages.append(("I’ll hold the wrecker call. " if s.get("wrecker_waiting",false) else "")+str(offer.dispatch))
+		var intro := "ROTATION  /  " if tutorial else ""
+		if s.get("wrecker_waiting",false): intro = "I’ll hold the wrecker call. "
+		messages.append(intro+str(offer.dispatch))
 	for i in range(records.size()-1,-1,-1):
 		var message = records[i]
 		messages.append(str(message.get("text","")) if message is Dictionary else str(message))
@@ -319,6 +330,9 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 		var buttons: Array[Array] = []
 		if available:
 			buttons.append(["respond","Take rotation tow" if s.get("pending_case",false) else "Take contract"])
+			if tutorial:
+				var first_call: bool = s.get("completed",0) == 0 and s.get("pending_slips",[]).is_empty()
+				buttons.insert(0 if first_call else 1, ["tutorial_tow",TutorialTow.TITLE])
 		if available and not (s.get("visit_offer",{}) as Dictionary).is_empty():
 			buttons.append(["visit_call","County look-see"])
 		if not available or not str(s.get("tracked_lead","")).is_empty():

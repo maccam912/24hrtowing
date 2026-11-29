@@ -6,6 +6,7 @@ const Desk := preload("res://scripts/desk.gd")
 const Audio := preload("res://scripts/radio_audio.gd")
 const Rides := preload("res://scripts/passenger_call.gd")
 const Dispatch := preload("res://scripts/dispatch.gd")
+const TutorialTow := preload("res://scripts/tutorial_tow.gd")
 const Ledger := preload("res://scripts/ledger.gd")
 const ShopAccount := preload("res://scripts/shop_account.gd")
 const RoadsideFuel := preload("res://scripts/roadside_fuel.gd")
@@ -425,6 +426,10 @@ func _action(id: String) -> void:
 			else:
 				show_message("BRANDT","The county radio is in the cab.")
 		"rotation": _take_rotation()
+		"tutorial_tow":
+			if TutorialTow.available(self):
+				survey.tracked_lead = ""
+				accept(TutorialTow.ticket(1001 + completed + pending_slips.size()))
 		"toggle_lead":
 			if _can_track_lead():
 				if survey.tracked_lead.is_empty():
@@ -880,7 +885,8 @@ func accept(ticket: Dictionary) -> void:
 	if not fleet.alternate_offer.is_empty() and job == fleet.alternate_offer:
 		fleet.alternate_offer = {}
 		_sync_waiting_hazard()
-	elif (not job.has("case_id") and not job.has("sheriff_order") and job.kind in ["ditch","hazard","passenger"]) or (job.get("case_id") == "angie" and rotation_offer.get("vin") == job.vin):
+	elif (not job.has("case_id") and not job.has("sheriff_order") and not TutorialTow.matches(job) and job.kind in ["ditch","hazard","passenger"]) \
+			or (job.get("case_id") == "angie" and rotation_offer.get("vin") == job.vin):
 		rotation_offer = {}
 		_sync_waiting_hazard()
 	if job == case_offer:
@@ -1022,7 +1028,7 @@ func _arrival_talk_in() -> void:
 
 func _survey() -> void:
 	var pos: Vector3 = rig.get_truck_position()
-	if not route_cue.is_empty():
+	if not route_cue.is_empty() or (TutorialTow.matches(job) and mode in ["fieldwork","haul"]):
 		route_cue = _road_note().get("next_instruction","") if rig.in_cab else ""
 	_arrival_talk_in()
 	if received_pool_car and pos.distance_to(received_pool_car.global_position)>190 and not _near(received_pool_car.global_position,190):
@@ -1568,6 +1574,8 @@ func _file_invoice() -> void:
 	elif mode == "available":
 		if slips.back().get("case_id") == "angie":
 			speak("DISPATCH","Brandt, you on? I’ve got another one for you when you’re ready.")
+		elif TutorialTow.matches(slips.back()):
+			speak("DISPATCH","Co-op slip received, Brandt. You're clear for your next call.")
 		else:
 			show_message("DISPATCH","Standing by, Brandt. Call when you're ready.")
 	sync_survey_scene()
@@ -1702,7 +1710,7 @@ func _procedure() -> String:
 			return "Go inside the yard office and fax the tow slip."
 	return ""
 
-func _contract_hint(site: String) -> Dictionary:
+func _contract_hint(site: String, tutorial_step: String, tutorial_available: bool) -> Dictionary:
 	var title := ""
 	var instruction := ""
 	if fuel_can.en_route():
@@ -1715,6 +1723,8 @@ func _contract_hint(site: String) -> Dictionary:
 		return {"hint_title":"Out of diesel","hint_action":rig.reserve_hint()}
 	if not survey.tracked_lead.is_empty():
 		return {"hint_title":"Next stop · " + casework.lead_label(),"hint_action":casework.lead_instruction()}
+	if not tutorial_step.is_empty():
+		return {"hint_title":TutorialTow.TITLE,"hint_action":tutorial_step}
 	match mode:
 		"available":
 			title = "First contract available"
@@ -1733,6 +1743,8 @@ func _contract_hint(site: String) -> Dictionary:
 				instruction = "Get in the cab for the next contract on the radio."
 			elif not _radio_contact().is_empty() or case_due():
 				instruction = "Open RADIO for the next call or a case contact." if desk.is_touch_mode() else "Press R for the next call or a case contact."
+			elif tutorial_available:
+				instruction = "Tap RADIO, then choose Tutorial tow or Take contract." if desk.is_touch_mode() else "Press R, then choose Tutorial tow or Take contract."
 			elif desk.is_touch_mode():
 				instruction = "Tap RADIO, then Take contract."
 			else:
@@ -2026,6 +2038,8 @@ func _refresh() -> void:
 		county.drop_guide.position = rig.dropoff.center
 	var site := _site_action()
 	var rig_action: String = rig.action_id()
+	var tutorial_available := TutorialTow.available(self)
+	var tutorial_step := TutorialTow.instruction(self,site,rig_action,s.hint) if TutorialTow.matches(job) else ""
 	state = {"prompt":_prompt(site),"subtitle":caption.current(sub_time),"speaker":speaker,"route_cue":route_cue,
 		"feedback":fuel_can.eta_text() if fuel_can.en_route() else (rig.info if rig.info_timer > 0 else ""),
 		"can_inspect_sighting":site == "inspect_sighting","can_wipe":site == "wipe_mirror",
@@ -2037,7 +2051,7 @@ func _refresh() -> void:
 		"miles":s.odo,"trip":float(s.odo)-dispatch_odo if not job.is_empty() else 0.0,
 		"fuel":s.fuel,"tension":s.tension,"heading":["N","NE","E","SE","S","SW","W","NW"][bearing],
 		"job":ticket,"slips":slips,"pending_slips":pending_slips,"fax_count":_fax_count(),"calls":calls,"can_radio":s.in_cab,"night_time":clock(),
-		"offer":_offered_rotation(),"radio_contact":_radio_contact(),"sighting_reports":sightings.report_options(),"pending_case":not survey.pending_order().is_empty() or (case_due() and Campaign.DETAILS.has(campaign.chapter())),
+		"offer":_offered_rotation(),"tutorial_available":tutorial_available,"radio_contact":_radio_contact(),"sighting_reports":sightings.report_options(),"pending_case":not survey.pending_order().is_empty() or (case_due() and Campaign.DETAILS.has(campaign.chapter())),
 		"case_lead":_dispatch_lead_briefing(),
 		"case_evidence":campaign.evidence,"tou_asked":campaign.asked,
 		"pencil_notes":survey.notebook()+casework.notebook(),"observations":survey.notes,"can_mark_sketch":book_read and not survey.notes.has("sketch"),
@@ -2054,9 +2068,11 @@ func _refresh() -> void:
 		"case_lock":case_lock(),"shop_receipt":parts.receipt,
 		"chains":rig.tire_chains,"snatch_block":rig.snatch_block,"wear":s.wear,
 		"paid":account.cash,"pending":account.pending,"earned":account.earned,"fuel_due":account.fuel_due,
-		"progress":_procedure(),"phase":s.phase,"work_available":s.fuel > 0.0 and rig_action=="winch",
+		"progress":_procedure() if tutorial_step.is_empty() else tutorial_step,"phase":s.phase,"work_available":s.fuel > 0.0 and rig_action=="winch",
 		"warmth":s.warmth,"mode":mode,"rig_hint":s.get("hint","")}
-	state.merge(_contract_hint(site))
+	state.merge(_contract_hint(site,tutorial_step,tutorial_available))
+	if not tutorial_step.is_empty() and action_prompts != "off" and state.feedback.is_empty():
+		state.feedback = state.hint_action
 	state.merge(nozzle.view(self))
 	state["fleet_offered"] = PartsCounter.fleet_offered(self)
 	state["rollback_owned"] = account.owns("rollback")
