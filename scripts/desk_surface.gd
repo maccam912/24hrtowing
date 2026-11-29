@@ -202,6 +202,8 @@ func _world_term_note() -> void:
 	var words := PackedStringArray()
 	for key in ["drum_instruction","boom_instruction","ice_line","feedback","subtitle"]:
 		words.append(drawn.get(key,""))
+	if drawn.get("in_cab",true) and drawn.get("feedback","").is_empty() and drawn.get("subtitle","").is_empty():
+		words.append(drawn.get("route_cue",""))
 	if drawn.get("work_available",false) and desk.is_touch_mode():
 		words.append("Line load")
 	var nearby := "" if drawn.get("in_cab",true) else str(drawn.get("prompt",""))
@@ -253,6 +255,7 @@ func _draw_term_card(box: Rect2, on_hud: bool) -> void:
 	if on_hud:
 		hud_panels.append(box)
 	desk.term_notes.on_screen = true
+	desk.term_notes.mark_seen(desk.term_notes.current_id)
 
 func _title_background() -> void:
 	var shade := Color("#0d1720")
@@ -432,6 +435,7 @@ func _term_lookup(r: Rect2) -> void:
 	if entry.is_empty():
 		button("term_lookup",r,"Glossary")
 		return
+	desk.term_notes.mark_seen(id)
 	var title: String = entry.title
 	if not desk.is_touch_mode():
 		var label := "Define "+title

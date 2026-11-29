@@ -166,6 +166,7 @@ func _ready() -> void:
 	desk = Desk.new()
 	add_child(desk)
 	desk.action.connect(_action)
+	desk.term_notes.learned.connect(save,CONNECT_DEFERRED)
 	add_child(finale)
 	finale.finished.connect(_finish_finale)
 	var preferences := ConfigFile.new()
@@ -1036,7 +1037,7 @@ func _arrival_talk_in() -> void:
 
 func _survey() -> void:
 	var pos: Vector3 = rig.get_truck_position()
-	if not route_cue.is_empty() or (TutorialTow.matches(job) and mode in ["fieldwork","haul"]):
+	if not route_cue.is_empty() or (TutorialTow.matches(job) and mode in ["fieldwork","haul","return"]):
 		route_cue = _road_note().get("next_instruction","") if rig.in_cab else ""
 	_arrival_talk_in()
 	if received_pool_car and pos.distance_to(received_pool_car.global_position)>190 and not _near(received_pool_car.global_position,190):
@@ -1426,7 +1427,7 @@ func _dropped() -> void:
 		var record := _storage_tag(stored.size()-1)
 		if job.county_overflow:
 			rig.show_note("Yard full. County overflow takes this car and its $12 storage fee.",7.0)
-		else:
+		elif not TutorialTow.matches(job):
 			rig.show_note("%s · %d of %d stalls occupied. File the slip at the office fax." % [record.stall,stored.size(),_yard_capacity()],6.0)
 	rig.end_job()
 	_display_storage()
@@ -1591,6 +1592,7 @@ func _file_invoice() -> void:
 		if not blocker.is_empty():
 			show_message("BRANDT",blocker)
 		return
+	var tutorial_filed := TutorialTow.matches(pending_slips.back())
 	for slip: Dictionary in pending_slips:
 		_file_slip(slip)
 	pending_slips.clear()
@@ -1600,15 +1602,17 @@ func _file_invoice() -> void:
 	elif mode == "available":
 		if slips.back().get("case_id") == "angie":
 			speak("DISPATCH","Brandt, you on? I’ve got another one for you when you’re ready.")
-		elif TutorialTow.matches(slips.back()):
-			speak("DISPATCH","Co-op slip received, Brandt. You're clear for your next call.")
+		elif tutorial_filed:
+			speak("DISPATCH","Co-op slip received. You’re on your own now, Brandt. Radio me from the cab when you’re ready.")
+			speaker += "  ·  TUTORIAL COMPLETE"
 		else:
 			show_message("DISPATCH","Standing by, Brandt. Call when you're ready.")
 	sync_survey_scene()
 	_survey()
 	_prepare_offers()
 	_refresh()
-	desk.show_document("fax",state)
+	if not tutorial_filed:
+		desk.show_document("fax",state)
 	save()
 
 func _file_slip(slip: Dictionary) -> void:

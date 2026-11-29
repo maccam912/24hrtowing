@@ -1,6 +1,8 @@
 extends RefCounted
 
 const Dispatch := preload("res://scripts/dispatch.gd")
+const Sites := preload("res://scripts/county_sites.gd")
+const RoadDirections := preload("res://scripts/road_directions.gd")
 const PICKUP := Vector3(39, 0, -7.2)
 const VIN := "1BTRS39C5TJ002214"
 const TITLE := "Tutorial tow"
@@ -31,10 +33,21 @@ static func instruction(game, site: String, action: String, rig_hint: String) ->
 	var touch: bool = game.desk.is_touch_mode()
 	var use := "Tap USE" if touch else "Press E"
 	var exit_cab := "Tap EXIT CAB" if touch else "Press E to step out"
-	if game.mode == "invoice":
-		if site == "fax": return "%s to fax the tow slip and finish the job." % use
-		if rig.in_cab: return "Park by the OFFICE / FAX sign and step out."
-		return "Walk through the OFFICE / FAX door to the fax on the green desk."
+	if game.mode in ["return","invoice"]:
+		if site == "fax": return "%s to send the fax and finish the tutorial." % use
+		var at: Vector3 = rig.get_player_position()
+		if rig.in_cab and not game.county.inside_yard_gate(Vector2(at.x,at.z)):
+			return game.route_cue if not game.route_cue.is_empty() else "Return to Brandt’s yard for the office fax."
+		if not rig.in_cab and Sites.inside_office(at):
+			return "Walk up to the green desk and face the cream fax machine."
+		var offset := Vector2(Sites.OFFICE_DOOR.x-at.x,Sites.OFFICE_DOOR.z-at.z)
+		if rig.in_cab:
+			if offset.length() < 8.0:
+				return "Stop by the lit OFFICE / FAX door. %s." % exit_cab
+			return "Drive %s to the lit OFFICE / FAX door beside EVIDENCE HOLD." % RoadDirections.cardinal(offset)
+		if offset.length() < 5.0:
+			return "Go through the open OFFICE / FAX door. The fax is straight ahead on the green desk."
+		return "Walk %s to the lit OFFICE / FAX door beside EVIDENCE HOLD." % RoadDirections.cardinal(offset)
 	if game.mode == "haul":
 		if rig.at_dropoff():
 			if rig.in_cab:

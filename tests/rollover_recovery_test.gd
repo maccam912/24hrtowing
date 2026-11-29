@@ -48,9 +48,9 @@ func operate_both(id: String, at: Vector3) -> void:
 		check(notes.current_id=="ground_block" and notes.on_screen,"the first ground-block definition appears at the hook even with action prompts off")
 		notes.advance(0.5)
 		game.save()
-		check("ground_block" not in game.saved_data.terms_read,"a fleeting glimpse does not mark a term read")
+		check("ground_block" in game.saved_data.terms_read,"a displayed definition is saved even if the operator moves on quickly")
 		notes.advance(60.0)
-		check(notes.seen.has("ground_block"),"reading the full note retires it")
+		check(notes.current_id.is_empty(),"the visible definition can finish its display")
 	else:
 		check(notes.seen.has("ground_block") and notes.current_id!="ground_block","later rollovers remember the note after resuming the shift")
 	await use_panel()

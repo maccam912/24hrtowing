@@ -89,7 +89,7 @@ static func _ranges(c, body: Rect2) -> void:
 
 static func _entry(c, body: Rect2, footer: Rect2, id: String) -> void:
 	var description: String = Terms.ENTRIES[id].description
-	var illustrated := id in ["ground_block","snatch_block","tire_chains","tow_eye","wheel_lift","winch","auxiliary_winch"]
+	var illustrated := id in ["ground_block","snatch_block","tow_eye","wheel_lift","winch","auxiliary_winch"]
 	var text_width := body.size.x*0.62 if illustrated else minf(body.size.x,680)
 	var px := 26
 	while px > 18 and c.print_face.get_multiline_string_size(description,HORIZONTAL_ALIGNMENT_LEFT,text_width,px).y > body.size.y-28:
@@ -110,10 +110,7 @@ static func _entry(c, body: Rect2, footer: Rect2, id: String) -> void:
 		else:
 			# Use the same ink drawings the operator sees in the parts catalog.
 			c.draw_set_transform(sketch.get_center()*c.unit,0,Vector2.ONE*c.unit*2.7)
-			if id == "tire_chains":
-				c.docs._chain_illustration(c,Rect2())
-			else:
-				c.docs._drum_illustration(c,Rect2())
+			c.docs._drum_illustration(c,Rect2())
 			c.draw_set_transform(Vector2.ZERO,0,Vector2.ONE*c.unit)
 	c.button("glossary_index",Rect2(footer.position,Vector2(174,footer.size.y)),"All terms")
 

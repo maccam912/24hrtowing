@@ -120,14 +120,22 @@ func run() -> void:
 	expect_step("release the sedan")
 	await tap_control("interact")
 	check(game.mode == "invoice" and not rig.loaded and game.stored.size() == 1, "unloading stores the same sedan")
+	expect_step("Walk south to the lit OFFICE / FAX door beside EVIDENCE HOLD")
 	resume_shift()
-	expect_step("OFFICE / FAX")
-	stand(game.FAX+Vector3.FORWARD,game.FAX)
-	expect_step("fax the tow slip")
+	await physics_frame
+	expect_step("Walk south to the lit OFFICE / FAX door beside EVIDENCE HOLD")
+	var door: Vector3 = game.County.Sites.OFFICE_DOOR
+	walk_to(door+Vector3.FORWARD*3.0)
+	expect_step("Go through the open OFFICE / FAX door")
+	walk_to(door+Vector3.BACK*1.5)
+	expect_step("face the cream fax machine")
+	walk_to(game.FAX+Vector3.FORWARD*1.5)
+	expect_step("send the fax and finish the tutorial")
 	await tap_control("interact")
-	check(game.mode == "available" and game.desk.page == "fax" and game.completed == 1 and
+	check(game.mode == "available" and game.desk.page.is_empty() and game.completed == 1 and
 		game.account.earned == game.slips[0].pay and game.slips[0].loaded > 0, "filing pays a normal loaded tow exactly once")
-	game.desk.dismiss()
+	check("TUTORIAL COMPLETE" in game.state.speaker and "on your own now" in game.state.subtitle and
+		"from the cab" in game.state.subtitle, "Arlene ends the lesson on the gameplay HUD and points to the next call")
 	game._action("fax")
 	resume_shift()
 	stand_at_cab_door(-1)
@@ -142,6 +150,15 @@ func run() -> void:
 	game.free()
 	if failures == 0: print("CHECKS PASSED — guided co-op tow from radio through storage, fax and ordinary dispatch")
 	quit(int(failures > 0))
+
+func walk_to(point: Vector3) -> void:
+	for tick in 900:
+		var offset: Vector3 = point - rig.foot
+		if Vector2(offset.x,offset.z).length() < .2:
+			return
+		rig.camera_yaw = atan2(-offset.x,-offset.z)
+		rig.set_controls(Vector2.UP,Vector2.ZERO,false,false,DT)
+	check(false,"unable to walk to %s from %s" % [point,rig.foot])
 
 func check_returning_operator(opening: Dictionary) -> void:
 	game._restore(opening)

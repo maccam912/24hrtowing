@@ -143,7 +143,7 @@ func _select_glossary_term(id: String) -> void:
 	glossary_term = id if Glossary.Terms.ENTRIES.has(id) else ""
 	if not glossary_term.is_empty():
 		glossary_leaf = floori(float(Glossary.Terms.ENTRIES.keys().find(id)) / Glossary.PER_LEAF)
-		term_notes.mark_read(id)
+		term_notes.mark_seen(id)
 	_refresh_glossary_controls()
 
 func _refresh_glossary_controls(focus := "") -> void:

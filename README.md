@@ -6,7 +6,7 @@ You run Brandt Towing & Recovery in Esker, Wisconsin. The county is under a tow 
 
 ## Your first call
 
-Start the engine. Tap **RADIO** or press **R** on desktop and choose **Tutorial tow**. Arlene sends you to a stalled blue sedan at Esker Co-op. The white stripes on the apron give you a straight pull. The prompts walk you through setting a flare, hooking the cable, working the winch and strapping the axle. Bring the sedan back to the amber lights at **STORAGE**, release it and file your first paid slip at the office fax.
+Start the engine. Tap **RADIO** or press **R** on desktop and choose **Tutorial tow**. Arlene sends you to a stalled blue sedan at Esker Co-op. The white stripes on the apron give you a straight pull. The prompts walk you through setting a flare, hooking the cable, working the winch and strapping the axle. Bring the sedan back to the amber lights at **STORAGE**, release it, then follow the on-screen directions to the lit **OFFICE / FAX** door. Arlene signs off as soon as you send the fax.
 
 **Take contract** starts ordinary rotation with a nearby ditch pull. You can still take the tutorial later from the stopped wrecker at the yard whenever you’re between jobs. Once its slip is filed, the tutorial leaves the radio.
 
@@ -16,7 +16,7 @@ Tap **DIRECTIONS** in the cab or press **T** for the whole route from where you�
 
 The dash compass is visible in both driving views. On desktop and Android, action prompts appear during the tutorial and for the first three completed tows. You can change them in **Cab settings**. At the scene, **Directions & next action** shows the recovery procedure and what you can do where you’re standing.
 
-A paper note explains unfamiliar equipment when you encounter it. Tap the note or press **F1** for the glossary. On compact paperwork, the **Define** tab names the term it will explain. You can also open **Glossary** from the truck log at any point in a job.
+A paper note explains unfamiliar towing terms the first time they come up. Tap the note or press **F1** for the glossary. On compact paperwork, the **Define** tab names the term it will explain. You can also open **Glossary** from the truck log at any point in a job.
 
 The green fire plates face both ways along the road. Pull up close, or aim the fitted pillar spot at a plate farther down the shoulder. When the number comes into view, press **G** or tap **CHECK PLAT** to find its owner and road. The plat’s **Fire numbers** index is also available while stopped. On one road, 132 numbers is half a mile. Numbers rise north or west. Roman Duda is checking the pipes at his drying shed beside the ginseng frames north of Esker. Pull into the loading lane and ask him about County K.
 

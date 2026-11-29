@@ -346,6 +346,18 @@ func yard_office() -> void:
 	b(OFFICE_DOOR.x,.057,-41.38,2.14,.05,1.49,"dark")
 	placard(Vector3(-39.4,2.91,-42.34),"OFFICE  /  FAX",3.70,.52,PI,"black")
 	placard(Vector3(-35.16,2.84,-42.34),"PARTS  •  DIESEL",4.12,.51,PI,"green")
+	# Throw light across the sign and threshold facing the storage row.
+	b(-39.4,3.27,-42.64,1.15,.12,.38,"dark")
+	b(-39.4,3.19,-42.73,1.08,.08,.22,"fluoro")
+	var entry_light := OmniLight3D.new()
+	entry_light.position = p(-39.4,3.04,-43.0)
+	entry_light.light_color = Color("#ffedd2")
+	entry_light.light_energy = 2.1
+	entry_light.omni_range = 7.5
+	entry_light.distance_fade_enabled = true
+	entry_light.distance_fade_begin = 43.0
+	entry_light.distance_fade_length = 10.0
+	draw.parent.add_child(entry_light)
 	b(OFFICE_TUBES.x,OFFICE_TUBES.y+.10,OFFICE_TUBES.z,1.85,.13,.35,"silver")
 	for z: float in [-.083,.083]:
 		b(OFFICE_TUBES.x,OFFICE_TUBES.y,OFFICE_TUBES.z+z,1.73,.052,.054,"fluoro")

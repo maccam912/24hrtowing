@@ -19,10 +19,6 @@ const ENTRIES := {
 		"title": "Auxiliary winch", "aliases": ["auxiliary winch", "second winch", "auxiliary drum", "second drum", "check drum"],
 		"description": "A second powered spool of cable, with red ends, on the back of the truck. It lets you pull or hold one end of a load while the main cable works the other.",
 	},
-	"axle": {
-		"title": "Axle", "aliases": ["axle", "axles"],
-		"description": "An axle supports a pair of wheels across from each other under the vehicle. Lifting an axle raises both tires at that end. The trailing axle is the pair left behind the lift.",
-	},
 	"bed_runners": {
 		"title": "Bed runners", "aliases": ["bed runners", "the runners"],
 		"description": "The two ridged steel strips that run the length of the flatbed. The car’s tires follow them up the tilted bed as the cable pulls.",
@@ -34,10 +30,6 @@ const ENTRIES := {
 	"brake_caliper": {
 		"title": "Brake caliper and rotor", "aliases": ["brake caliper and rotor", "brake caliper", "caliper", "rotor"],
 		"description": "Look behind the wheel. The rotor is the metal disc that turns with it. The caliper is the clamp on the disc. If the clamp sticks, the tire drags a stripe in the snow.",
-	},
-	"carbon": {
-		"title": "Carbon copy", "aliases": ["carbon copy", "carbon", "carbons"],
-		"description": "The duplicate sheet beneath a paper form. Writing on the top sheet marks the one below, so the yard and the deputy can each keep a signed record.",
 	},
 	"casualty": {
 		"title": "Casualty vehicle", "aliases": ["casualty vehicle", "casualty"],
@@ -60,7 +52,7 @@ const ENTRIES := {
 		"description": "Stacks of short hardwood blocks from the truck’s side rack. Set one stack under each hanging tire. The blocks make small ramps the tires can roll down during the pull.",
 	},
 	"custody_card": {
-		"title": "Custody card", "aliases": ["custody card", "transfer order", "hold order", "evidence hold", "sheriff hold", "hold bay", "evidence bay", "countersign"],
+		"title": "Custody card", "aliases": ["custody card", "transfer order", "hold order", "sheriff hold", "hold bay", "countersign"],
 		"description": "The paper record of who has a vehicle under sheriff’s hold. Sign at pickup and lock the bay after unloading. To countersign a release, add your signature beside the person taking the vehicle.",
 	},
 	"double_line": {
@@ -70,10 +62,6 @@ const ENTRIES := {
 	"driveline": {
 		"title": "Driveline", "aliases": ["driveline"],
 		"description": "The shafts and gears under a truck that carry power from the engine to its wheels. A truck with a broken driveline can have a running engine and still need a tow.",
-	},
-	"fax": {
-		"title": "Fax", "aliases": ["fax", "faxes"],
-		"description": "The machine at the yard office sends and receives copies of paper over a phone line. Bring finished tow slips there and choose Fax to file them for payment.",
 	},
 	"field_glasses": {
 		"title": "Field glasses", "aliases": ["field glasses"],
@@ -95,25 +83,9 @@ const ENTRIES := {
 		"title": "High-centered", "aliases": ["high centered", "high centering", "high centred"],
 		"description": "The car’s belly is resting on a ridge, leaving tires hanging in the air. Look under the doors to see which wheels need support or which end you can pull back down.",
 	},
-	"hoist": {
-		"title": "Hoist", "aliases": ["hoist", "hoisting"],
-		"description": "To hoist is to lift straight up. At the truck’s side panel, move the lifting lever up and watch for daylight between the tires and the surface below.",
-	},
-	"impound": {
-		"title": "Impound register", "aliases": ["impound", "impounds", "impound register"],
-		"description": "An impound is a vehicle kept in the storage yard. The green book by the front row lists the vehicles and their stalls. Each windshield tag identifies the car in that spot.",
-	},
-	"jackknife": {
-		"title": "Jackknife", "aliases": ["jackknife", "jackknifed", "jackknifes"],
-		"description": "The cab and trailer have folded toward each other at the hitch, leaving the truck bent like a pocketknife. One cable pulls the cab while the other brings the trailer back in line.",
-	},
 	"line_tension": {
-		"title": "Line tension", "aliases": ["line tension", "tension", "line load", "drum slip", "take slack", "take the slack", "slack line", "line slack"],
+		"title": "Line tension", "aliases": ["line tension", "line load", "drum slip", "take slack", "take the slack", "slack line", "line slack"],
 		"description": "Slack is the loose curve in a cable. Reel it in until the cable straightens and starts pulling. Watch the LINE LOAD needle. Release the winch if it climbs into the red.",
-	},
-	"loaded_miles": {
-		"title": "Loaded miles", "aliases": ["loaded miles", "loaded mi", "loaded mile"],
-		"description": "The distance you drive with a vehicle on the truck or lift. The pickup and drop mileage on the tow slip tell the county how many miles to pay for.",
 	},
 	"loading_skates": {
 		"title": "Loading skates", "aliases": ["loading skate", "loading skates", "skates"],
@@ -122,10 +94,6 @@ const ENTRIES := {
 	"look_see": {
 		"title": "Look-see", "aliases": ["look see", "welfare check"],
 		"description": "A call to go see how someone or something is doing. Read the location on the slip, get out to check the scene, then tell dispatch what you found.",
-	},
-	"odometer": {
-		"title": "Odometer", "aliases": ["odometer", "odo"],
-		"description": "The row of numbers on the dashboard that counts miles as you drive. The pickup and drop-off readings are recorded on your tow slip. ODO is short for odometer.",
 	},
 	"pay_out": {
 		"title": "Pay out", "aliases": ["pay out", "payout", "pay the car down"],
@@ -143,10 +111,6 @@ const ENTRIES := {
 		"title": "Power take-off (PTO)", "aliases": ["power take off", "pto"],
 		"description": "The connection that sends power from the truck’s engine to its towing equipment. PTO is printed beside the levers on the truck’s side. Work the equipment from that panel.",
 	},
-	"ratchet_straps": {
-		"title": "Ratchet straps", "aliases": ["ratchet straps", "wheel straps", "ratchet"],
-		"description": "The orange bands that fit over the tires on the flatbed. Each has a metal buckle with a handle that tightens the band one click at a time. Secure both wheels on each side before driving.",
-	},
 	"reeve": {
 		"title": "Reeve", "aliases": ["reeve", "reeved", "reeving"],
 		"description": "To reeve a cable is to thread it around the wheel inside a pulley. If the cable is already reeved, it follows that bend and you can carry its free hook to the car.",
@@ -159,16 +123,12 @@ const ENTRIES := {
 		"title": "Road crown", "aliases": ["road crown", "the crown"],
 		"description": "The higher middle of the road. A plowed road slopes down toward its edges. Bringing a vehicle back onto the crown puts its tires on the firm driving surface.",
 	},
-	"road_flare": {
-		"title": "Road flare", "aliases": ["road flare", "flare", "flares"],
-		"description": "A short red stick that burns with a bright orange light. Walk to the spot named in the job instructions and set it on the ground to mark the work area.",
-	},
 	"rocker_panel": {
 		"title": "Rocker panel", "aliases": ["rocker panel", "under the sill"],
 		"description": "The long strip of bodywork just below the doors, also called the sill. Look underneath from the side to see where the car rests and which wheels hang free.",
 	},
 	"rollback": {
-		"title": "Rollback", "aliases": ["rollback", "carrier bed", "flatbed carrier", "car carrier", "flatbed"],
+		"title": "Rollback", "aliases": ["rollback", "carrier bed", "flatbed carrier", "car carrier"],
 		"description": "A tow truck with a long, flat bed. The bed slides back and tilts into a ramp. Pull the car up with the cable, strap its wheels and bring the bed back level to drive.",
 	},
 	"rotation": {
@@ -176,7 +136,7 @@ const ENTRIES := {
 		"description": "An everyday county job offered when your turn comes up. Open the cab radio to read the location and the work requested, then choose whether to take the call.",
 	},
 	"scanner_crystals": {
-		"title": "Scanner crystals", "aliases": ["scanner crystals", "fit crystals", "county scanner"],
+		"title": "Scanner crystals", "aliases": ["scanner crystals", "fit crystals"],
 		"description": "Small plug-in parts for the cab’s radio receiver. Each tunes it to another frequency. Fit them at the shop, then use the scanner to hear the sheriff or highway garage.",
 	},
 	"section_corner": {
@@ -211,10 +171,6 @@ const ENTRIES := {
 		"title": "Survey rod case", "aliases": ["survey rod case", "survey rod", "rod case"],
 		"description": "A survey rod is a marked measuring pole. Its case is a long green box with metal edges, latches and a handle. Walk up to the case to examine it.",
 	},
-	"tire_chains": {
-		"title": "Tire chains", "aliases": ["tire chains", "tyre chains"],
-		"description": "A web of metal links that wraps over the tire tread. The links bite into packed snow, giving the truck more grip when it starts, turns and stops.",
-	},
 	"tow_ban": {
 		"title": "Tow ban", "aliases": ["tow ban"],
 		"description": "A county order limiting which vehicles can be moved. The written order is in the office fax tray. Dispatch tells you which calls are authorized.",
@@ -223,29 +179,17 @@ const ENTRIES := {
 		"title": "Tow eye", "aliases": ["tow eye", "tow eyes", "recovery eye", "rear eye", "front eye", "bumper eye"],
 		"description": "A metal loop low on a bumper. On a regular car, hook the end facing your truck. Use the rear loop on the plow or the front loop below the tanker or semi’s grille.",
 	},
-	"tow_slip": {
-		"title": "Tow slip", "aliases": ["tow slip", "tow slips", "current slip", "finished slips", "fax slip", "fax slips"],
-		"description": "The numbered paper form for one job. It lists the vehicle, where to find it and what the county owes. Open SLIP to read it and file the finished form at the office fax.",
-	},
-	"tractor_trailer": {
-		"title": "Tractor-trailer", "aliases": ["tractor trailer", "semi", "semitrailer", "semi trailer"],
-		"description": "The tractor is the powered front part with the driver’s cab. It pulls the long box behind it, the trailer. They turn at the hitch just behind the cab.",
-	},
 	"trailer_tandem": {
 		"title": "Trailer tandem", "aliases": ["trailer tandem", "tandem wheels", "tandem"],
 		"description": "The two axles set close together near the back of the trailer. Look for two rows of wheels. Fasten the second cable to the trailer frame just ahead of them to pull the trailer straight.",
 	},
 	"tree_strap": {
-		"title": "Tree strap", "aliases": ["tree strap", "webbing"],
+		"title": "Tree strap", "aliases": ["tree strap"],
 		"description": "A wide tan band that wraps around a tree by the gate. It holds the pulley at the trunk. Carry the free hook through the opening to the car so the cable clears the fence.",
 	},
 	"turnout": {
 		"title": "Turnout", "aliases": ["turnout"],
 		"description": "A space where the shoulder widens so a vehicle can pull off the road. Look along the side dispatch named for a break in the tree line or a patch of open ground.",
-	},
-	"vin": {
-		"title": "VIN", "aliases": ["vin", "vehicle identification"],
-		"description": "The vehicle identification number is a string of letters and digits unique to the car. Look under VEHICLE IDENTIFICATION on the tow slip to match the number with the car’s paperwork.",
 	},
 	"wheel_chocks": {
 		"title": "Wheel chocks", "aliases": ["wheel chocks", "wheel chock", "chocks", "chock", "chocked"],
@@ -266,10 +210,6 @@ const ENTRIES := {
 	"windrow": {
 		"title": "Windrow", "aliases": ["windrow", "windrows", "berm"],
 		"description": "A long ridge of snow left by the plow, often across a driveway or along the road edge. Look for a raised bank with the stuck vehicle resting against or across it.",
-	},
-	"wrecker": {
-		"title": "Wrecker", "aliases": ["wrecker"],
-		"description": "Your tow truck with the lifting arm and cable on the back. Walk to the yellow WINCH panel above the left rear wheels to take the cable and work the towing gear.",
 	},
 }
 
