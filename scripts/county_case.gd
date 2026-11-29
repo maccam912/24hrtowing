@@ -102,8 +102,11 @@ static func matches_memo(id: String, sheet: String) -> bool:
 func chapter() -> String:
 	return ORDER[stage] if stage < ORDER.size() else ""
 
+func slips_until_lead() -> int:
+	return maxi(0,GAPS[stage]-ordinary_since) if stage < ORDER.size() else 0
+
 func due() -> bool:
-	return stage < ORDER.size() and ordinary_since >= GAPS[stage]
+	return stage < ORDER.size() and slips_until_lead() == 0
 
 func reminder_level() -> int:
 	if calls_past_lead >= 5 or lead_drive_seconds >= 600:

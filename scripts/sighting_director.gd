@@ -42,6 +42,9 @@ var last_filed := -1
 var delay := 0.0
 var landing_retry := 0.0
 
+func finale_finished() -> bool:
+	return once.has("story_set_down") and active != "set_down" and not credits_due
+
 static func tier(filed: int, stage: int) -> int:
 	if filed < 2: return 0
 	if filed >= 40 or stage >= 6: return 4

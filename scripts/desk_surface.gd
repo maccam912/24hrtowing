@@ -28,6 +28,7 @@ const TOP_ROW_Y := 16.0
 const TOP_ROW_HEIGHT := 94.0
 const COMPASS_WIDTH := 92.0
 const COMPASS_GAP := 9.0
+const PAUSE_STATUS_HEIGHT := 62
 
 var desk
 var docs := Documents.new()
@@ -323,7 +324,9 @@ func _menu() -> void:
 	var width := minf(730, space-52)
 	var touch: bool = desk.is_touch_mode()
 	var height := 506 if touch else 452
-	if desk.page == "guidance":
+	if desk.page == "pause":
+		height += PAUSE_STATUS_HEIGHT
+	elif desk.page == "guidance":
 		height = mini(568,floori(dim.y-32))
 	var p := Rect2((space-width)*0.5,(dim.y-height)*0.5,width,height)
 	switch_face(p.grow(9),Color("#533f32"))
@@ -338,21 +341,26 @@ func _menu() -> void:
 	rule(x,y+67,width-56,OXBLOOD)
 	match desk.page:
 		"pause":
+			var status_rect := Rect2(x,y+81,width-56,56)
+			draw_rect(status_rect,Color("#d7cfb1"))
+			text(status_rect.position+Vector2(13,21),str(drawn.get("story_status","")).to_upper(),MONO,16,OXBLOOD)
+			fitted(Rect2(x+13,y+103,width-82,31),str(drawn.get("story_next","")),subtle,23,INK,HORIZONTAL_ALIGNMENT_LEFT)
+			var first_row := y+91+PAUSE_STATUS_HEIGHT
 			var row := 88 if touch else 68
 			var button_height := 78 if touch else 52
 			if drawn.get("in_cab",false) and drawn.get("truck_stopped",false):
 				var resume_width := (width-68)*.58
-				button("close",Rect2(x,y+91,resume_width,button_height),"Return to work",true)
-				button("cab_heat",Rect2(x+resume_width+12,y+91,width-68-resume_width,button_height),"Heater & window")
+				button("close",Rect2(x,first_row,resume_width,button_height),"Return to work",true)
+				button("cab_heat",Rect2(x+resume_width+12,first_row,width-68-resume_width,button_height),"Heater & window")
 			else:
-				button("close",Rect2(x,y+91,width-56,button_height),"Return to work",true)
+				button("close",Rect2(x,first_row,width-56,button_height),"Return to work",true)
 			var half := (width-56-12)*0.5
-			button("guidance", Rect2(x,y+91+row,half,button_height),"Directions & next action")
-			button("glossary", Rect2(x+half+12,y+91+row,half,button_height),"Glossary" if touch else "Glossary [F1]")
-			button("help", Rect2(x,y+91+row*2,half,button_height),"Operator guide")
-			button("yard_recovery", Rect2(x+half+12,y+91+row*2,half,button_height),"Stuck? Recover to yard")
-			button("options", Rect2(x,y+109+row*3,half,button_height),"Cab settings")
-			button("title", Rect2(x+half+12,y+109+row*3,half,button_height),"Title screen")
+			button("guidance", Rect2(x,first_row+row,half,button_height),"Directions & next action")
+			button("glossary", Rect2(x+half+12,first_row+row,half,button_height),"Glossary" if touch else "Glossary [F1]")
+			button("help", Rect2(x,first_row+row*2,half,button_height),"Operator guide")
+			button("yard_recovery", Rect2(x+half+12,first_row+row*2,half,button_height),"Stuck? Recover to yard")
+			button("options", Rect2(x,first_row+row*3+18,half,button_height),"Cab settings")
+			button("title", Rect2(x+half+12,first_row+row*3+18,half,button_height),"Title screen")
 		"yard_recovery":
 			var charge := ShopAccount.YARD_RECOVERY_PRICE
 			text(Vector2(x,y+105),"COUNTY GARAGE   /   WRECKER CALL",MONO,15,BLUE)

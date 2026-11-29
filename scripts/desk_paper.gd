@@ -253,6 +253,7 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 	var offer: Dictionary = s.get("offer",{})
 	var available: bool = s.get("mode","") == "available"
 	c.text(Vector2(x,ry),"ON ROTATION    /    SLIP %d" % int(offer.get("number",1001)) if available else "LAST RECEIVED",c.MONO,13,Color("#b9c1ad"))
+	c.text(Vector2(x,ry),str(s.get("story_status","")).to_upper(),c.MONO,16,c.AMBER,w,HORIZONTAL_ALIGNMENT_RIGHT)
 	var lead: String = s.get("case_lead","")
 	var case_lock := str(s.get("case_lock",""))
 	if available and not case_lock.is_empty():

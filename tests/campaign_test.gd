@@ -19,15 +19,19 @@ func run() -> void:
 		check(game.campaign.chapter() == id, "next chapter " + id)
 		for n in INTERVALS[i]:
 			check(not game.campaign.due() and game._radio_contact().is_empty(), "no early lead for %s on ordinary slip %d" % [id, n+1])
+			if n == INTERVALS[i]-1:
+				check(game.state.story_next.begins_with("File 1 more regular job slip at"), "one more filed job unlocks the next lead")
 			file_rotation()
 			if id == "commission" and n == 1:
 				check_legacy_progress()
 		check(game.campaign.due() and game.Campaign.LEADS[id] in game.faxes.back(), "case lead arrives on its scheduled fax for " + id)
+		check(game.state.story_next == "A case lead is waiting. Check the cab radio.", "the story status directs the operator to the waiting lead")
 		if id == "bridge":
 			var lead_fax: String = game.faxes.back()
 			file_rotation()
 			check(game.campaign.chapter() == id and game.campaign.ordinary_since == INTERVALS[i], "deferred lead stays on the same chapter")
 			check(game.faxes.has(lead_fax) and not game.Campaign.LEADS[id] in game.faxes.back(), "deferred lead is archived once")
+			check(game.state.story_next == "A case lead is waiting. Check the cab radio.", "taking an extra rotation call leaves the story lead waiting")
 		await process_frame
 		if failures:
 			break
@@ -54,6 +58,8 @@ func run() -> void:
 		check("Lot 3" in game.faxes.back() and game.slips.back().vin == game.Dispatch.Legacy.JOBS.angie.vin, "final fax and Angie's original identity on file")
 		resume_shift()
 		await process_frame
+		check(game.state.story_status == "Story in progress" and "regular call" in game.state.story_next,
+			"after filing the last case, the log points to an ordinary drive for the ending")
 		check(game.campaign.released and not game.held and "RELEASE" in game.filed_card, "released custody survives the ending")
 		check(game.state.pencil_notes.has(game.Casework.NOTES.car_ring) and game.state.pencil_notes.has(game.Casework.NOTES.angie_consent), "field evidence remains in the plat")
 		check(game._radio_contact().is_empty() and not game.county.survey_pickup.visible, "settled case stays closed")
@@ -175,6 +181,7 @@ func file_unit() -> void:
 	fit_equipment("snatch_block")
 	use_contact("take_case")
 	check(game.job.kind == "hold" and game.job.get("heavy_recovery", false),"deputy issued a heavy custody order")
+	check("Directions & next action" in game.state.story_next, "the first custody ticket is an active case")
 	inspect_at("sign",rig.get_witness_position())
 	game.desk.dismiss()
 	inspect_at("tripod",game.county.hold_tripod_point())
@@ -212,6 +219,7 @@ func file_farm() -> void:
 	for id: String in ["house","farm_ring"]:
 		inspect_at(id,game.county.story_point(id))
 	use_contact("report_farm")
+	check(game.state.story_next == "File your completed case slip at the yard fax.", "a reported field visit still needs its story slip filed")
 	file_at_office()
 
 func follow_detail(id: String) -> void:

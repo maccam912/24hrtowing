@@ -750,7 +750,24 @@ func _check_lead_reminder(elapsed: float) -> void:
 	save()
 
 func case_due() -> bool:
-	return campaign.due() and not pending_slips.any(func(slip): return slip.get("case_id") == campaign.chapter())
+	return campaign.due() and not _case_slip_pending(campaign.chapter())
+
+func _case_slip_pending(chapter: String) -> bool:
+	return pending_slips.any(func(slip): return slip.get("case_id") == chapter)
+
+func _story_next_step() -> String:
+	var chapter := campaign.chapter()
+	if chapter.is_empty():
+		return "Case slips filed. Drive toward the pickup on a regular call."
+	var on_case := _current_case_id() == chapter
+	if _case_slip_pending(chapter) or (on_case and mode in ["return","invoice"] and _filing_blocker().is_empty()):
+		return "File your completed case slip at the yard fax."
+	if on_case or survey.tracked_lead == chapter:
+		return "See Directions & next action to follow the case."
+	var remaining := campaign.slips_until_lead()
+	if remaining > 0:
+		return "File %d more regular job %s at the yard fax for the next lead." % [remaining,"slip" if remaining == 1 else "slips"]
+	return "A case lead is waiting. Check the cab radio."
 
 func _can_track_lead() -> bool:
 	if not case_due():
@@ -1478,6 +1495,13 @@ func _read_book() -> void:
 	desk.show_document("field",state)
 	save()
 
+func _current_case_id() -> String:
+	if job.get("kind") == "hold":
+		return "unit"
+	if job.get("id") == "n5104":
+		return "farm"
+	return job.get("case_id","")
+
 func _current_slip() -> Dictionary:
 	var slip := Dispatch.issue_slip(job,dispatch_odo,pickup_odo,drop_odo,seconds_worked,drop_time if not drop_time.is_empty() else clock(),campaign.released)
 	if job.has("sheriff_order"):
@@ -1486,11 +1510,7 @@ func _current_slip() -> Dictionary:
 		slip.custody_fee = 20
 		slip.pay += slip.custody_fee
 		slip.receipt = "%s   /   WEST HOLD 2\n%s · %s\nReceived from %s by Brandt at %s.\nArrived %s  /  ODO %.1f. Chain secured %s." % [job.sheriff_order,job.vehicle,job.plate,job.pickup_signature,job.custody_start,drop_time,drop_odo,west_orders.current.secured]
-	var case_id: String = job.get("case_id","")
-	if job.kind == "hold":
-		case_id = "unit"
-	elif job.get("id") == "n5104":
-		case_id = "farm"
+	var case_id := _current_case_id()
 	if not case_id.is_empty():
 		slip.case_id = case_id
 	if job.has("receipt"):
@@ -2073,6 +2093,9 @@ func _refresh() -> void:
 	state["tracked_lead"] = survey.tracked_lead
 	state["lead_label"] = casework.lead_label()
 	state["case_chapter"] = campaign.chapter()
+	var story_complete := campaign.chapter().is_empty() and sightings.finale_finished()
+	state["story_status"] = "Story complete" if story_complete else "Story in progress"
+	state["story_next"] = "Regular dispatch jobs are still available." if story_complete else _story_next_step()
 	state["favor_point"] = favor_point
 	state["favor_available"] = state.can_track_lead and not casework.lead_site().is_empty()
 	if site == "inspect_sighting" and not desk.is_touch_mode() and state.feedback.is_empty():

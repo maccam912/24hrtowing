@@ -75,6 +75,8 @@ func run() -> void:
 	if game.sightings.active != "set_down":
 		finish()
 		return
+	game._refresh()
+	check(game.state.story_status == "Story in progress", "the descent is still part of the story")
 	var car_vin: String = game.sightings.scene.actor.get_meta("vin")
 	var airborne := snapshot()
 	game._recover_to_yard()
@@ -106,6 +108,8 @@ func run() -> void:
 	if not game.finale.active:
 		finish()
 		return
+	game._refresh()
+	check(game.state.story_status == "Story in progress", "the story stays open while the credits are playing")
 	var shoulder: Vector3 = game.sightings.shoulder
 	var sedan: Node3D = game.sightings.scene.remnants.shoulder_car.get_node("RoadCar")
 	check(sedan.global_position.is_equal_approx(shoulder), "the parked sedan stays at its touchdown height")
@@ -128,6 +132,7 @@ func run() -> void:
 	key_press(KEY_ESCAPE)
 	check(not game.finale.active and driving_camera() and game.desk.page.is_empty(), "Escape skips directly back to the cab")
 	check(game.rig.driving_view == view and game.job.vin == ticket and game.rig.is_stopped(), "skipping restores the selected driving view and leaves the active tow safely stopped")
+	check(game.state.story_status == "Story complete", "skipping credits completes the story indicator")
 	var after_skip: Dictionary = game.saved_data.duplicate(true)
 
 	start_shift(in_film)
@@ -143,6 +148,7 @@ func run() -> void:
 	for frame in 480:
 		game._physics_process(STEP)
 	check(not game.finale.active and driving_camera() and game.rig.driving_view == view, "the film returns to the chosen view automatically")
+	check(game.state.story_status == "Story complete", "letting credits finish completes the story indicator")
 
 	check(not bool(game.saved_data.sightings.get("credits_due", true)), "automatic completion saves the finished credits")
 	check(not bool(after_skip.sightings.get("credits_due", true)), "skipping writes a completed credits checkpoint")
@@ -150,6 +156,7 @@ func run() -> void:
 	start_shift(after_skip)
 	game._physics_process(STEP)
 	check(not game.finale.active and driving_camera() and game.job.vin == ticket, "the completed credits stay closed across Continue")
+	check(game.state.story_status == "Story complete", "a save with a finished finale keeps the story complete without a credits flag")
 	key_press(KEY_C)
 	check(game.rig.driving_view != view, "the camera switch works again after credits")
 	game._recovered(game.job.kind)

@@ -75,6 +75,8 @@ func run() -> void:
 	check_text(game.subtitle, true)
 	key(KEY_ESCAPE)
 	await redraw()
+	check_text("STORY IN PROGRESS", true)
+	check_text("File 5 more regular job slips at the yard fax for the next lead.", true)
 	for i in surface.key_choices().size():
 		key(KEY_TAB)
 		if surface.hover == "guidance":
@@ -94,6 +96,7 @@ func run() -> void:
 	await redraw()
 	check(game.desk.page == "radio" and game.job.is_empty(), "R opens the transceiver without taking a contract")
 	check_text("Report a sighting", true)
+	check_text("STORY IN PROGRESS", true)
 	key(KEY_ENTER)
 	await redraw()
 	check(game.rig.beacon_target.is_equal_approx(game.rig.job_site), "Accepting an ordinary job selects its pickup for proximity guidance")
@@ -110,6 +113,7 @@ func run() -> void:
 		root.push_input(contact, true)
 	await redraw()
 	await tap("pause")
+	check_text("STORY IN PROGRESS", true)
 	await tap("guidance")
 	check_text(route, true)
 	check_text(procedure, true)
