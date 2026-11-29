@@ -44,7 +44,6 @@ func paint(c, p: Rect2, page: String, s: Dictionary) -> void:
 		"custody": _custody(c,p,s)
 		"field": _field(c,p,s)
 		"parts": _parts(c,p,s)
-		"coffee": _coffee(c,p,s)
 		"bulk_pump", "reserve_transfer": _bulk_pump(c,p,s,page == "reserve_transfer")
 		"cab_heat": CabHeater.draw_panel(c,p,s)
 		"checked_tape": _mirror_tape(c,p,s.get("checked_tape",{}))
@@ -838,32 +837,6 @@ func glance(c, p: Rect2, page: String, s: Dictionary) -> void:
 		_entry(c,Rect2(x,p.position.y+24,p.size.x-24,46),"SERVICE LOCATION",str(job.get("location","—")))
 		c.multiline(Vector2(x,p.position.y+97),note,c.HAND,19,FORM_BLUE,p.size.x-24,2)
 
-func _coffee(c, p: Rect2, s: Dictionary) -> void:
-	c.sheet(p,ORIGINAL)
-	_header(c,p,"ESKER FUEL & FOOD   /   NIGHT COUNTER","Counter check","CUSTOMER COPY",c.print_face)
-	var x := p.position.x+34
-	var w := p.size.x-68
-	c.text(Vector2(x,p.position.y+145),"QTY      DESCRIPTION",c.MONO,15,FADED)
-	c.text(Vector2(x,p.position.y+145),"AMOUNT",c.MONO,15,FADED,w,HORIZONTAL_ALIGNMENT_RIGHT)
-	c.rule(x,p.position.y+161,w,LINE)
-	c.text(Vector2(x,p.position.y+202)," 1       Coffee, to go",c.MONO,23,PAPER_INK)
-	c.text(Vector2(x,p.position.y+202),"$%.2f" % ShopAccount.COFFEE_PRICE,c.MONO,23,PAPER_INK,w,HORIZONTAL_ALIGNMENT_RIGHT)
-	c.rule(x,p.position.y+224,w,LINE)
-	var cash := float(s.get("paid",0))
-	var buy: bool = s.get("at_counter",false) and cash >= ShopAccount.COFFEE_PRICE and float(s.get("coffee_left",0)) <= 0
-	var status := "Warm hands and a brisker walk for two minutes outdoors."
-	if float(s.get("coffee_left",0)) > 0:
-		status = "Coffee left for %d seconds of outdoor work." % ceili(s.coffee_left)
-	elif cash < ShopAccount.COFFEE_PRICE:
-		status = "Cash on hand  $%.2f   ·   A cup costs 75¢." % cash
-	c.fitted(Rect2(x,p.position.y+232,w,54),status,c.HAND,26,FORM_BLUE,HORIZONTAL_ALIGNMENT_LEFT)
-	var key := Rect2(x,p.end.y-116,(w-12)*.5,80)
-	if buy:
-		c.button("buy_coffee",key,"Buy coffee  ·  75¢",true)
-	key.position.x += key.size.x+12
-	if s.get("at_counter",false):
-		c.button("talk_mai",key,"Ask about the lot lights" if s.get("mai_lot",false) else "Talk to Mai")
-
 func _mirror_tape(c, p: Rect2, mark: Dictionary) -> void:
 	var strip := Rect2(p.position+Vector2(34,103),Vector2(p.size.x-68,245))
 	# The knot holds a torn, doubled strip. Leave the actual vehicle visible behind it.
@@ -1077,10 +1050,7 @@ func _parts(c, p: Rect2, s: Dictionary) -> void:
 		var location := "At Brandt yard office"
 		_equipment_card(c,left,"buy_yard_pump","Bulk-tank pump","Meter your own diesel beside the storage stalls.",ShopAccount.PRICES.yard_pump,
 			"Install pump","Installed" if s.get("yard_pump",false) else "",money,can_fit,location)
-		_equipment_card(c,right,"buy_coffee_maker","Shop coffeemaker","Free hot coffee. Walk and carry line faster for two minutes outdoors.",ShopAccount.PRICES.coffee_maker,
-			"Install brewer","Installed" if s.get("coffee_maker",false) else "",money,can_fit,location)
-		left.position.y += size.y+8
-		_equipment_card(c,left,"buy_west_lot","West storage lot","Twelve more stalls. Keep the $12 storage fee on incoming tows.",ShopAccount.PRICES.west_lot,
+		_equipment_card(c,right,"buy_west_lot","West storage lot","Twelve more stalls. Keep the $12 storage fee on incoming tows.",ShopAccount.PRICES.west_lot,
 			"Extend fence","Installed" if s.get("west_lot",false) else "",money,can_fit,location)
 		right.position.y += size.y+8
 		var gate := "Installed" if s.get("west_hold",false) else ("" if s.get("west_lot",false) else "Extend west lot first")
@@ -1202,13 +1172,6 @@ func _shop_card(c, r: Rect2, id: String, title: String, price: String, descripti
 				c.draw_line(at,at+Vector2(15,29),FORM_BLUE,1,true)
 				c.draw_line(at+Vector2(15,0),at+Vector2(0,29),FORM_BLUE,1,true)
 			c.draw_rect(sketch.grow(-6),PAPER_INK,false,2)
-		"buy_coffee_maker":
-			var m := sketch.get_center()
-			c.draw_rect(Rect2(m-Vector2(16,19),Vector2(32,8)),PAPER_INK,false,2)
-			c.draw_rect(Rect2(m-Vector2(16,11),Vector2(6,28)),PAPER_INK,false,2)
-			c.rule(m.x-17,m.y+18,37,PAPER_INK,3)
-			c.draw_arc(m+Vector2(3,5),10,deg_to_rad(-42),deg_to_rad(222),20,FORM_BLUE,2,true)
-			c.draw_arc(m+Vector2(14,4),4,deg_to_rad(-90),deg_to_rad(90),10,PAPER_INK,2,true)
 		"buy_scanner":
 			c.draw_rect(sketch.grow(-5),PAPER_INK,false,2)
 			c.draw_rect(Rect2(sketch.position+Vector2(10,13),Vector2(30,13)),FORM_BLUE,false,1.8)

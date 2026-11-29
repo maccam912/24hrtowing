@@ -12,7 +12,6 @@ const RECEIPTS := {
 	"west_hold":"West Hold 2 ready. Sheriff’s order book is under the metal hood beside its chain.",
 	"west_lot":"West gate open. Twelve numbered storage spaces on the back lot.",
 	"yard_pump":"Meter and hose fitted to the bulk tank by storage.",
-	"coffee_maker":"Coffee’s on at the bench inside the office.",
 	"mirrors":"Heater elements fitted to both mirrors.",
 	"lamps":"Driving bar and pillar spot fitted. Aim the spot by looking.",
 	"chains":"Drive-axle chains fitted.",

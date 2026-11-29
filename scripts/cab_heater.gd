@@ -23,9 +23,6 @@ func advance(rig, dt: float) -> void:
 		rig.warmth = minf(1,rig.warmth+dt*.014)
 	else:
 		var cooling := lerpf(-.0017,.017,maxf(rig.sighting_calm,warm_lane*.65))
-		if rig.coffee_left > 0:
-			rig.coffee_left = maxf(0,rig.coffee_left-dt)
-			cooling = maxf(0,cooling)
 		rig.warmth = clampf(rig.warmth+dt*cooling,0,1)
 	if rig.warmth > .32:
 		warned = false

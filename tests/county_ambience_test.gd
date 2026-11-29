@@ -18,14 +18,14 @@ func run() -> void:
 	rig = game.rig
 	var sources: Dictionary = game.ambience.sources
 	for id: String in sources:
-		if game.ambience.activity.has(id): continue
 		var loop: AudioStreamWAV = sources[id].stream
 		check(loop.loop_mode == AudioStreamWAV.LOOP_FORWARD and loop.get_length() > 7.9, "the " + id + " source loops from an offline sample")
 
 	walk_listen(game.FAX)
-	check(sources.office.volume_db > -20. and sources.brewer.volume_db < -70., "the fluorescent pair hums at the fax before the shop has a brewer")
-	walk_listen(game.county.Fittings.COFFEE)
-	check(sources.office.volume_db > -53., "the same fixture can be heard faintly at the office bench")
+	var fax_level: float = sources.office.volume_db
+	check(fax_level > -20., "the fluorescent pair hums at the fax")
+	walk_listen(game.county.Sites.OFFICE_TUBES+Vector3.RIGHT*5)
+	check(sources.office.volume_db > -53. and sources.office.volume_db < fax_level, "the fixture is fainter at the other end of the office")
 	walk_listen(game.county.Sites.OFFICE_DOOR+Vector3.FORWARD*4)
 	check(sources.office.volume_db < -68., "the fluorescent hum falls away across the yard")
 	walk_listen(Vector3(92,0,421))

@@ -120,10 +120,8 @@ var engine_rpm := IDLE_RPM
 var engine_load := 0.0
 var odo:=START_ODO
 var fuel:=.84
-const HOT_COFFEE_SECONDS := 120.0
 var warmth:=1.0
 var climate := preload("res://scripts/cab_heater.gd").new()
-var coffee_left := 0.0
 var spot_on := false
 var wear:=0.0
 var ground_spring:=0.0
@@ -716,8 +714,6 @@ func _walk(move:Vector2, dt:float) -> void:
 	var dir:=Vector3(move.x,0,move.y).rotated(Vector3.UP,camera_yaw)
 	var start:=foot
 	var pace := 3.0 if phase == "cable" else 3.55
-	if coffee_left > 0.0 and (not world or not world.has_method("is_heated_shelter") or not world.is_heated_shelter(foot)):
-		pace *= 1.25
 	var dest := foot+dir.limit_length(1)*dt*pace
 	var local:=truck.to_local(dest)
 	var tail := (lerpf(6.43,9.22,rollback_deck.extension) if rollback_active else 4.22)
@@ -1986,7 +1982,7 @@ func unpack_point(a:Variant,fallback:Vector3)->Vector3:
 	return fallback
 
 func save_state() -> Dictionary:
-	var d:={"truck":pack_point(truck.position),"heading":heading,"yaw":camera_yaw,"pitch":camera_pitch,"cab":in_cab,"foot":pack_point(foot),"odo":odo,"fuel":fuel,"warmth":warmth,"coffee_left":coffee_left,"cab_heat":climate.save_state(),"spot_on":spot_on,"mirror_ice":body.mirror_ice.duplicate(),"wear":wear,"phase":phase,"kind":kind,"loaded":loaded,"site":pack_point(job_site),"site_yaw":job_yaw,"line_end":line_end,"free_line":free_line,"chains":tire_chains}
+	var d:={"truck":pack_point(truck.position),"heading":heading,"yaw":camera_yaw,"pitch":camera_pitch,"cab":in_cab,"foot":pack_point(foot),"odo":odo,"fuel":fuel,"warmth":warmth,"cab_heat":climate.save_state(),"spot_on":spot_on,"mirror_ice":body.mirror_ice.duplicate(),"wear":wear,"phase":phase,"kind":kind,"loaded":loaded,"site":pack_point(job_site),"site_yaw":job_yaw,"line_end":line_end,"free_line":free_line,"chains":tire_chains}
 	d["driving_view"] = driving_view
 	d["snow_tracks"] = [truck_tracks.snapshot(),tow_tracks.snapshot()]
 	if berm: d.berm = berm.save_state()
@@ -2074,7 +2070,6 @@ func restore_state(d:Dictionary) -> void:
 	warmth=d.get("warmth",1.0)
 	climate.restore(d.get("cab_heat",{}))
 	body.move_driver_window(climate.cracked,3.)
-	coffee_left = clampf(d.get("coffee_left",0.0),0,HOT_COFFEE_SECONDS)
 	spot_on = d.get("spot_on",false)
 	var ice: Array = d.get("mirror_ice",[])
 	for i in body.mirror_glass.size():

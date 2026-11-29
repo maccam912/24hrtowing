@@ -3,14 +3,11 @@ extends "res://scripts/county_sites.gd"
 ## Brandt meter a partial fill on the storage side of the yard.
 const NOZZLE := Vector3(-10.6,1.23,-79.6)
 const REGISTER := Vector3(-56.8,1.10,-73.6)
-const COFFEE := Vector3(-33.8,1.16,-35.33)
 
-func assemble(dispenser: bool, brewer: bool) -> void:
+func assemble(dispenser: bool) -> void:
 	_register_desk()
 	if dispenser:
 		_metered_hose()
-	if brewer:
-		_coffee_shelf()
 
 func _metered_hose() -> void:
 	origin = Vector3(NOZZLE.x,0,NOZZLE.z)
@@ -29,33 +26,6 @@ func _metered_hose() -> void:
 	for side: float in [-1.0,1.0]:
 		cyl(side*1.48,.50,.05,.14,1.0,"oxide")
 		cyl(side*1.48,.77,.05,.148,.12,"white")
-
-func _coffee_shelf() -> void:
-	origin = Vector3(COFFEE.x,0,COFFEE.z)
-	b(0,.91,0,2.22,.12,.78,"wood")
-	draw.solid_box(p(0,.49,0),Vector3(2.22,.98,.78))
-	for x: float in [-.9,.9]:
-		for z: float in [-.27,.27]:
-			b(x,.43,z,.09,.86,.09,"post")
-	b(0,1.01,0,.70,.10,.52,"dark")
-	b(0,1.31,.18,.69,.55,.17,"silver")
-	b(0,1.61,0,.72,.17,.51,"dark")
-	# Water passes from the upper reservoir through the basket into the carafe.
-	b(-.22,1.61,-.26,.063,.037,.016,"red")
-	cyl(0,1.48,-.08,.29,.13,"black")
-	b(.19,1.51,-.08,.16,.033,.055,"dark")
-	cyl(0,1.06,-.08,.42,.035,"black")
-	draw.add("mound",p(0,1.19,-.08),Vector3(.40,.24,.40),"shop_glass")
-	draw.add("mound",p(0,1.17,-.08),Vector3(.365,.17,.365),"coffee")
-	cyl(0,1.244,-.08,.275,.016,"coffee")
-	cyl(0,1.30,-.08,.24,.065,"shop_glass")
-	cyl(0,1.346,-.08,.274,.032,"black")
-	beam(Vector3(-.112,1.34,-.08),Vector3(-.169,1.368,-.08),.052,.078,"black")
-	beam(Vector3(.19,1.28,-.08),Vector3(.28,1.22,-.08),.045,.045,"oxide")
-	beam(Vector3(.28,1.22,-.08),Vector3(.20,1.10,-.08),.045,.045,"oxide")
-	for i in range(4):
-		cyl(.58,1.04+i*.031,-.06,.15,.15,"cream")
-	placard(Vector3(.02,.76,-.42),"SHOP COFFEE",1.49,.25,PI,"green")
 
 const WEST_LOT := Rect2(-99,-86,38,52)
 const WEST_STALLS := 12

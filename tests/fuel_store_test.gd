@@ -8,7 +8,7 @@ func run() -> void:
 	rig = game.rig
 	game._action("interact")
 	await physics_frame
-	var counter: Vector3 = game.county.coffee_counter_point()
+	var counter: Vector3 = game.county.mai_counter_point()
 	var entrance: Vector3 = game.county.fuel_door.global_position
 	var clerk: Node3D = game.county.county_model.get_node("MaiXiong")
 	check(clerk.visible and clerk.get_node("AnimationPlayer").current_animation == "idle","Mai is at the counter")
@@ -21,7 +21,7 @@ func run() -> void:
 		await walk_past_door(counter+Vector3.FORWARD*.85)
 		check(game.county.inside_fuel_store(rig.foot),"walk in from either diesel pump")
 		face(counter)
-		check(game.is_facing(counter,2.5),"the posted coffee counter is within reach")
+		check(game.is_facing(counter,2.5),"Mai’s service counter is within reach")
 		var eye: Vector3 = rig.get_camera().global_position
 		check(rig.cast_ray(eye,clerk.global_position+Vector3.UP*1.60).is_empty(),"cashier visible above the service counter")
 		# The collision at waist height keeps the clerk's side of the register private.
@@ -36,7 +36,7 @@ func run() -> void:
 	check(not game.county.inside_fuel_store(counter+Vector3.UP*5),"roof is outside the heated room")
 	game.free()
 	if not failures:
-		print("CHECKS PASSED — diesel pump to coffee counter, automatic entrance, shelter and clerk")
+		print("CHECKS PASSED — diesel pump to service counter, automatic entrance, shelter and clerk")
 	quit(int(failures > 0))
 
 func walk_past_door(target: Vector3) -> void:

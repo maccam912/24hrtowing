@@ -545,7 +545,7 @@ func _action(id: String) -> void:
 				if speaker.begins_with("SCANNER  /  "): sub_time = 0
 				save()
 		"tank_main","tank_reserve": nozzle.select_tank(self,id)
-		"buy_rollback","buy_aux_tank","buy_reserve_fuel","buy_second_winch","buy_west_hold","buy_west_lot","buy_yard_pump","buy_coffee_maker","buy_mirrors","buy_lamps","buy_chains","buy_snatch_block","buy_scanner","service_winch","buy_fuel":
+		"buy_rollback","buy_aux_tank","buy_reserve_fuel","buy_second_winch","buy_west_hold","buy_west_lot","buy_yard_pump","buy_mirrors","buy_lamps","buy_chains","buy_snatch_block","buy_scanner","service_winch","buy_fuel":
 			if parts.purchase(self,id):
 				if id in ["buy_fuel","buy_reserve_fuel"]:
 					audio.rig_effect("lift")
@@ -553,23 +553,6 @@ func _action(id: String) -> void:
 					audio.rig_effect("ratchet")
 				else:
 					audio.effect("fax")
-				save()
-		"buy_coffee":
-			if desk.page == "coffee" and _at_counter() and rig.coffee_left <= 0 and account.buy_coffee():
-				rig.warmth = 1.0
-				rig.coffee_left = Rig.HOT_COFFEE_SECONDS
-				desk.dismiss()
-				speak("MAI","Seventy-five cents. Keeps your hands warm and puts a little spring in your step out there.")
-				save()
-		"talk_mai":
-			if desk.page == "coffee" and _at_counter():
-				desk.dismiss()
-				if sightings.seen.has("streetlights_out") and not mai_lot_heard:
-					mai_lot_heard = true
-					say("mai_lot")
-				else:
-					var lines := ["Leave the truck out front. I'll hear the county radio from here.","Milk truck came through before the plow tonight. Took his coffee with him.","The pot with the orange handle is decaf. Nobody touches that one on nights."]
-					speak("MAI",lines[completed % lines.size()])
 				save()
 		"roadside_fuel":
 			if fuel_can.request(self):
@@ -620,9 +603,6 @@ func _save_soon(dt: float) -> void:
 	save_timer += dt
 	if save_timer >= 1.0: save()
 
-func _at_counter() -> bool:
-	return not rig.in_cab and county.inside_fuel_store(rig.foot) and is_facing(county.coffee_counter_point(),2.5)
-
 func truck_in_yard() -> bool:
 	var at: Vector3 = rig.get_truck_position()
 	return rig.is_stopped() and county.yard_contains(Vector2(at.x,at.z))
@@ -649,8 +629,7 @@ func fit_equipment() -> void:
 	rig.body.fit_lamps(account.owns("lamps"))
 	var extend_lot: bool = account.owns("west_lot")
 	var moved_fence: bool = county.west_lot_open != extend_lot
-	county.fit_yard(account.owns("yard_pump"),account.owns("coffee_maker"),extend_lot,account.owns("west_hold"))
-	ambience.set_brewer(county.yard_brewer)
+	county.fit_yard(account.owns("yard_pump"),extend_lot,account.owns("west_hold"))
 	sync_west_bay()
 	if moved_fence:
 		_display_storage()
@@ -1106,8 +1085,6 @@ func _site_action() -> String:
 		return "impound_register"
 	if DieselNozzle.at_yard_nozzle(self):
 		return "bulk_pump"
-	if county.yard_brewer and County.Sites.inside_office(rig.foot) and is_facing(County.Fittings.COFFEE,2.7):
-		return "yard_coffee"
 	if held and is_facing(county.bay_latch_point(),2.7):
 		return "unlock" if bay_locked else "lock"
 	if held and not bay_locked and is_instance_valid(held_pickup):
@@ -1118,8 +1095,8 @@ func _site_action() -> String:
 			return "field"
 	if is_facing(County.Dryhouse.grower_position(county),3.1):
 		return "grower"
-	if _at_counter():
-		return "coffee"
+	if county.inside_fuel_store(rig.foot) and is_facing(county.mai_counter_point(),2.5):
+		return "mai"
 	if is_facing(PUMP_ISLANDS[0],4.5) or is_facing(PUMP_ISLANDS[1],4.5):
 		return "fuel"
 	if rig.action_id() in ["","enter"] and rig.wipeable_mirror() >= 0:
@@ -1286,17 +1263,13 @@ func _interact() -> void:
 		"reserve_valve":
 			_refresh()
 			desk.show_document("reserve_transfer",state)
-		"yard_coffee":
-			if rig.coffee_left > 0:
-				show_message("BRANDT","Still hot. About %d seconds of work left in this cup." % ceili(rig.coffee_left))
+		"mai":
+			if sightings.seen.has("streetlights_out") and not mai_lot_heard:
+				mai_lot_heard = true
+				say("mai_lot")
 			else:
-				rig.warmth = 1.0
-				rig.coffee_left = Rig.HOT_COFFEE_SECONDS
-				ambience.pour_coffee()
-				show_message("BRANDT","Fresh cup. Keeps my hands warm and my feet moving out on the line.")
-		"coffee":
-			_refresh()
-			desk.show_document("coffee",state)
+				var lines := ["Leave the truck out front. I'll hear the county radio from here.","Milk truck came through before the plow tonight. Took his coffee with him.","The pot with the orange handle is decaf. Nobody touches that one on nights."]
+				speak("MAI",lines[completed % lines.size()])
 		"fuel":
 			if account.owns("aux_tank") and not rig.rollback_active: _open_nozzle(true)
 			else: _open_shop()
@@ -1824,7 +1797,9 @@ func _prompt(site: String = _site_action()) -> String:
 		return "Ask Roman Duda about County K"
 	if site == "let_out":
 		return "Let the passenger out at " + Rides.destination(job)
-	var words := {"checked_tape":"Read the deputy’s mirror tape","impound_register":"Open the impound register","storage_tag":"Read the yard tag","yard_coffee":"Pour a cup of shop coffee","bulk_pump":"Lift the bulk-tank nozzle","wipe_mirror":"Wipe the mirror glass","coffee":"Stop at Mai’s counter","inspect_sighting":"Take a closer look","unit":"Read the lettering on the pickup","rod":"Turn over the survey rod case","house":"Look through the open door","farm_ring":"Inspect the bare ring in the drive","lock":"Lock the evidence bay","unlock":"Unlock the evidence bay","tripod":"Collect the survey tripod","sign":"Sign Kowalski’s custody card","deputy":"Ask Kowalski about the lights","driver":"Speak to the driver","field":"Read Tou’s field book" if hold_door_open else "Open the pickup · field book","close_unit_door":"Shut Unit 38’s door","fuel":"Check the diesel pump","fax":"Fax finished paperwork" if _can_file_here() else "Open yard office · diesel, parts & fax"}
+	if site == "mai":
+		return "Ask Mai about the lot lights" if sightings.seen.has("streetlights_out") and not mai_lot_heard else "Talk to Mai"
+	var words := {"checked_tape":"Read the deputy’s mirror tape","impound_register":"Open the impound register","storage_tag":"Read the yard tag","bulk_pump":"Lift the bulk-tank nozzle","wipe_mirror":"Wipe the mirror glass","inspect_sighting":"Take a closer look","unit":"Read the lettering on the pickup","rod":"Turn over the survey rod case","house":"Look through the open door","farm_ring":"Inspect the bare ring in the drive","lock":"Lock the evidence bay","unlock":"Unlock the evidence bay","tripod":"Collect the survey tripod","sign":"Sign Kowalski’s custody card","deputy":"Ask Kowalski about the lights","driver":"Speak to the driver","field":"Read Tou’s field book" if hold_door_open else "Open the pickup · field book","close_unit_door":"Shut Unit 38’s door","fuel":"Check the diesel pump","fax":"Fax finished paperwork" if _can_file_here() else "Open yard office · diesel, parts & fax"}
 	if words.has(site):
 		return words[site]
 	return rig.context_text()
@@ -2049,11 +2024,10 @@ func _refresh() -> void:
 		"faxes":faxes,"fax_text":fax_text,"field_available":book_read,"custody_text":card,"deputy_callback":_deputy_callback(),"can_fax":_can_file_here(),
 		"plat_marks":plat_pencil.marks,"roads":county.map_roads(),"places":county.map_places(),"road_names":roads_driven,
 		"west_hold":account.owns("west_hold"),"west_lot":county.west_lot_open,"storage_tag":yard_card,"checked_tape":open_tape,
-		"yard_pump":county.yard_dispenser,"coffee_maker":county.yard_brewer,
+		"yard_pump":county.yard_dispenser,
 		"heavy_job_filed":heavy_job_filed,"second_winch":account.owns("second_winch"),
 		"reserve_offered":campaign.stage >= 1 or account.owns("aux_tank"),"aux_tank":account.owns("aux_tank") and not rig.rollback_active,
 		"reserve_pct":rig.reserve_fuel/Rig.Reserve.CAPACITY,"reserve_quote":account.fuel_quote(rig.reserve_fuel,INF,Rig.Reserve.CAPACITY),
-		"at_counter":site == "coffee","coffee_left":rig.coffee_left,"mai_lot":sightings.seen.has("streetlights_out") and not mai_lot_heard,
 		"at_office":at_office(),"at_pump":at_pump(),"can_order":at_office() and truck_in_yard(),
 		"can_refuel":can_refuel(),"fuel_quote":account.fuel_quote(s.fuel),"fuel_help":fuel_can.needed(self),
 		"fuel_eta":ceili(fuel_can.wait_left),

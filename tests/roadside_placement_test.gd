@@ -21,7 +21,7 @@ func clear_box(space: PhysicsDirectSpaceState3D, center: Vector3, size: Vector3,
 func run() -> void:
 	var county := County.new()
 	root.add_child(county)
-	county.fit_yard(false,false,true)
+	county.fit_yard(false,true)
 	await physics_frame
 	await physics_frame
 	var space := county.get_world_3d().direct_space_state

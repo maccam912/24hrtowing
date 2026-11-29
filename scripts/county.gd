@@ -80,7 +80,6 @@ var spindrift_shader: ShaderMaterial
 var wind_materials: Array[ShaderMaterial] = []
 var materials := {}
 var yard_dispenser := false
-var yard_brewer := false
 const PoolRepair := preload("res://scripts/pool_repair.gd")
 const WestBay := preload("res://scripts/west_hold_bay.gd")
 var west_bay: WestBay
@@ -159,11 +158,10 @@ func _queue_build() -> void:
 func yard_contains(point: Vector2) -> bool:
 	return YARD.has_point(point) or (west_lot_open and Fittings.WEST_LOT.has_point(point))
 
-func fit_yard(dispenser: bool, brewer: bool, west_lot := false, second_bay := false) -> void:
-	if dispenser == yard_dispenser and brewer == yard_brewer and west_lot == west_lot_open and second_bay == west_bay_fitted:
+func fit_yard(dispenser: bool, west_lot := false, second_bay := false) -> void:
+	if dispenser == yard_dispenser and west_lot == west_lot_open and second_bay == west_bay_fitted:
 		return
 	yard_dispenser = dispenser
-	yard_brewer = brewer
 	west_lot_open = west_lot
 	west_bay_fitted = second_bay and west_lot
 	_build_yard_fittings()
@@ -178,7 +176,7 @@ func _build_yard_fittings() -> void:
 	county_model.add_child(fittings_model)
 	var geometry := Batch.new(fittings_model,materials)
 	var fittings := Fittings.new(self,geometry)
-	fittings.assemble(yard_dispenser,yard_brewer)
+	fittings.assemble(yard_dispenser)
 	fittings.west_fence(west_lot_open)
 	geometry.finish()
 	if west_bay_fitted and not is_instance_valid(west_bay):
@@ -190,7 +188,7 @@ func _build_yard_fittings() -> void:
 		west_bay.queue_free()
 		west_bay = null
 
-func coffee_counter_point() -> Vector3:
+func mai_counter_point() -> Vector3:
 	return FuelStore.FORECOURT + FuelStore.COUNTER
 
 func inside_fuel_store(point: Vector3) -> bool:
@@ -486,7 +484,7 @@ func _make_materials() -> void:
 	for item: Array in [
 		["snow","d7dfe6","windpack"],["pavement","b2bcc5","salt_asphalt"],
 		["siding","d0b9b3","barn_siding"],["silver","abb7c0","galvanized"],
-		["cream","c2bfab"],["dark","34383a"],["wood","665449"],["brick","794a40"],["coffee","27170e"],
+		["cream","c2bfab"],["dark","34383a"],["wood","665449"],["brick","794a40"],
 		["oxide","773e35"],["green","245d4c"],["post","87999c"],["black","1e262b"],
 		["slush","8a97a4"],["stripe","a99875"],["glass","3e4d54"],
 		["lamp","ffac64","",0.82],["window","e6a46a","",0.43],["fluoro","dbe0db","",0.65],

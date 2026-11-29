@@ -6,7 +6,7 @@ const NW := Vector2(-199,-108)
 const SE := Vector2(147,109)
 const INDEX := [
 	["A","Cheese works","Boarded dock",Vector2(-164,-20)],
-	["B","Fuel & Food","Pumps and coffee",Vector2(-71,18)],
+	["B","Fuel & Food","Diesel · night counter",Vector2(-71,18)],
 	["C","Esker Tap","Lit blade · doors shut",Vector2(-30,20)],
 	["D","Feed co-op","Twin bins",Vector2(37,-23)],
 	["E","Fire hall","Hose tower · Tanker 2",Vector2(105,26)],

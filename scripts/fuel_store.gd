@@ -4,7 +4,6 @@ const Door = preload("res://scripts/fuel_store_door.gd")
 const FORECOURT := Vector3(-71,0,18)
 const ROOM := Rect2(-8.15,4.25,6.55,7.5)
 const COUNTER := Vector3(-5,1.05,9.05)
-const PRICE_SIGN := "COFFEE  75¢"
 
 static func inside(point: Vector3) -> bool:
 	var local := point - FORECOURT
@@ -54,7 +53,6 @@ func _store() -> void:
 	b(-4.86,1.055,9.44,6.55,.08,.99,"cream")
 	b(-4.86,.85,8.99,6.55,.09,.045,"green")
 	b(-4.86,.14,8.99,6.55,.18,.05,"dark")
-	placard(Vector3(-5.00,.67,8.97),PRICE_SIGN,1.84,.35,PI,"green")
 	_coffee_service()
 	_register()
 	_cooler()
@@ -116,7 +114,7 @@ func _register() -> void:
 	b(-3.72,1.20,9.49,.66,.21,.53,"dark")
 	b(-3.72,1.38,9.58,.55,.22,.30,"cream")
 	b(-3.72,1.53,9.68,.35,.17,.08,"black")
-	label(Vector3(-3.72,1.53,9.63),"0.75",.11,PI,Color("#b5d6aa"))
+	label(Vector3(-3.72,1.53,9.63),"0.00",.11,PI,Color("#b5d6aa"))
 	for i in 4:
 		for j in 3:
 			b(-3.92+i*.085,1.32,9.26+j*.069,.06,.035,.048,"cream")

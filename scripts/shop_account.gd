@@ -1,10 +1,9 @@
 extends RefCounted
 
 const OPENING_CASH := 35.0
-const PRICES := {"chains":95.0, "snatch_block":175.0, "scanner":65.0, "mirrors":55.0, "lamps":115.0, "yard_pump":145.0, "coffee_maker":39.0, "west_lot":245.0, "west_hold":185.0, "second_winch":340.0, "aux_tank":155.0, "rollback":640.0}
+const PRICES := {"chains":95.0, "snatch_block":175.0, "scanner":65.0, "mirrors":55.0, "lamps":115.0, "yard_pump":145.0, "west_lot":245.0, "west_hold":185.0, "second_winch":340.0, "aux_tank":155.0, "rollback":640.0}
 const REPAIR_PRICE := 24.0
 const YARD_RECOVERY_PRICE := 24.0
-const COFFEE_PRICE := 0.75
 const TANK_PRICE := 48.0
 const CAN_FILL := 0.20
 const CAN_PRICE := snappedf(TANK_PRICE * CAN_FILL * 2.0, 0.01)
@@ -59,9 +58,6 @@ func buy(id: String) -> bool:
 func pay_repair() -> bool:
 	return _spend(REPAIR_PRICE)
 
-func buy_coffee() -> bool:
-	return _spend(COFFEE_PRICE)
-
 func fuel_quote(fuel: float, budget := INF, capacity := 1.0) -> Dictionary:
 	var level := clampf(fuel, 0.0, capacity)
 	var fill_price := snappedf((capacity - level) * TANK_PRICE, 0.01)
@@ -89,13 +85,16 @@ func restore(save: Dictionary) -> void:
 	recovery_due = 0.0
 	if save.has("account"):
 		var account: Dictionary = save.account
-		cash = snappedf(float(account.cash), 0.01)
+		var saved_equipment: Dictionary = account.get("equipment", {})
+		# Refund the retired fitting. Only current equipment is carried to the next save.
+		var refund := 39.0 if saved_equipment.get("coffee_maker", false) else 0.0
+		cash = snappedf(float(account.cash) + refund, 0.01)
 		pending = snappedf(float(account.pending), 0.01)
 		earned = snappedf(float(account.earned), 0.01)
 		recovery_due = snappedf(float(account.get("recovery_due", 0.0)), 0.01)
 		fuel_due = snappedf(float(account.get("fuel_due", 0.0)), 0.01)
 		for id: String in PRICES:
-			if account.get("equipment", {}).get(id, false):
+			if saved_equipment.get(id, false):
 				equipment[id] = true
 		return
 	# The old paid figure was the till after expenses. Filed slips retain their

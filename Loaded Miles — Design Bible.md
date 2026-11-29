@@ -60,13 +60,13 @@ Most of the time you just run the loop. Strange things happen around it, and the
 4. **The scene.** Leave the cab. Set flares, read the tape, talk to whoever is there, then rig it: anchor, winch line, snatch block, wheel-lift or dollies.
 5. **Drive back.** After a ditch pull, the driver takes their car. Keep the slip on the clipboard and take the next call from the cab, or head back to the yard. With a car on the wheel-lift, braking takes longer and steering goes light. When someone needs a ride, you have company in the cab.
 6. **The yard.** Deliver any car on the hook to storage or the hold bay. The slip prints the odometer reading. Fax the finished slips to the county together.
-7. **Between calls.** Fuel, coffee at Esker Fuel & Food, upgrades from the parts catalog, or a drive out to something you saw.
+7. **Between calls.** Fuel, a word with Mai at Esker Fuel & Food, upgrades from the parts catalog, or a drive out to something you saw.
 
 ### Pressure
 
 | Meter | Drains when | Restored by | When it runs out |
 | --- | --- | --- | --- |
-| Warmth | You're outside the cab, the heater is off, a window is cracked | Cab heater, coffee, the heated bay | Frost creeps in at the screen's edges and rigging slows. You climb back in the cab; nobody dies |
+| Warmth | You're outside the cab, the heater is off, a window is cracked | Cab heater and heated buildings | Frost creeps in at the screen's edges and rigging slows. You climb back in the cab; nobody dies |
 | Fuel | Driving, idling, running the PTO for the boom and winch | Buy diesel at the yard office or Esker Fuel & Food from the first shift | Call Arlene from the stopped cab. A county plow brings a fifth of a tank for $19.20, double the pump price. Its 18-minute ETA counts down over 18 seconds of play. Accounts payable carries any shortfall as an IOU |
 | Wear | Hard hits, an overloaded winch, dragging a car on its belly | Parts at the yard | One system degrades, such as the light bar or the winch speed, until you fix it |
 
@@ -91,7 +91,7 @@ Brandt orders equipment at the yard office and fits it with the wrecker parked o
 | Second winch | Steady a jackknifed trailer on one drum while the other pulls the tractor. Deliver the whole combination to River Lanes | $340 after filing a heavy recovery and fitting the snatch block |
 | Boom controls | Lift a car down off a roof or out of the trees | First impossible recovery (Act 2) |
 | Auxiliary fuel tank | A reserve holds half a main tank. Buy the fuel at the yard or Esker and use the wrecker’s transfer hose in the field | $155 after filing the Unit 38 hold |
-| Yard fittings | Meter fuel at the bulk tank, get coffee at the office bench, or open twelve more stalls west of the original five. The register keeps the overflow carbons | Pump $145, coffeemaker $39, west fence $245 |
+| Yard fittings | Meter fuel at the bulk tank or open twelve more stalls west of the original five. The register keeps the overflow carbons | Pump $145, west fence $245 |
 | Second hold bay | Book a separate sheriff’s order in West Hold 2, lock the entrance chain and meet the deputy there to countersign the release | $185 after extending the west lot |
 | Rollback (second truck) | Slide the bed to the snow, draw a light car up its runners and strap both sides. A heavy order waits for the wrecker while Arlene finds work for the carrier | $640 after twelve filed slips. Exchange keys at the parked truck’s driver door |
 
@@ -353,7 +353,7 @@ Every event is listed with its ID, the tier it starts at and what it leaves behi
 | `duane_sits` | 2 | "Garage, I'm going to sit here a minute." | Scanner. Pairs with `plow_stopped` |
 | `bev_heifers` | 2 | "They've been standing like that since supper." | A Kolpack pull. Pairs with `cow_ring` |
 | `mai_lot` | 2 | "Lot lights went out at ten after two again." | Esker Fuel & Food. Pairs with `streetlights_out` |
-| `angie_sunburn` | 2 | "Third sunburn this week. In January." | Angie, on a pull or a coffee stop |
+| `angie_sunburn` | 2 | "Third sunburn this week. In January." | Angie, on a pull |
 | `summer_driver` | 3 | A driver in a T-shirt, sunburned on one side: "It was warm where I was." They ask for a ride | A passenger job to Esker Fuel & Food |
 
 ## Cast
@@ -368,7 +368,7 @@ The cast is small and almost everyone works nights. Most contact is by radio, fa
 | Sheriff Ron Siebert | Keeps the ban in place | Signatures on faxes, one radio call | Everything the county knows, including why he keeps sending you | Never more than one sentence at a time |
 | Doreen Pfaff | Clerk's office, accounts payable | Faxes only | How to bill for a car on a roof | Typed memos with underlines |
 | Duane Ruesch | County plow driver, 31 winters | Stuck plows, radio chatter | Every road by feel, and where the lights sit over his routes | Talks through the whole pull. His jokes slowly stop being jokes |
-| Mai Xiong | Night clerk at Esker Fuel & Food | Every coffee stop | When the lot lights go out, and who has stopped coming in. She keeps a tally of regulars on register tape | Quick and funny |
+| Mai Xiong | Night clerk at Esker Fuel & Food | At the counter | When the lot lights go out, and who has stopped coming in. She keeps a tally of regulars on register tape | Quick and funny |
 | Angie Kraemer | Night nurse at Tamarack Memorial; lives at N5420 Alder Cut, the last house before the swamp | An early generated ditch pull can introduce her. She treats the people who come back. She calls in Act 5 | What the people who come back look like | Practical and kind, a little calmer each time |
 | Gary and Bev Lindquist | Elderly dairy farmers on Kolpack Road | Gary goes in the ditch checking heifers, over and over | Bev: "The heifers have been standing like that since supper." | Comic, stubborn, unchanged |
 | The Hoffmanns | Dairy family at N5104 Kolpack | Never. Their empty house and their car | Nothing anyone can ask them | — |
@@ -459,7 +459,7 @@ The truck, wind, dispatch and the county scanner make up the soundtrack. Silence
 - **Scanner:** deputies, plow drivers and the county garage. This is where most overheard story comes from, including the sighting calls, and the upgrade adds channels.
 - **Outside the cab:** layered wind, snow hissing on your jacket, boots squeaking in cold snow, the dairy's vacuum pumps far off, the dam's roar. Sodium lights buzz. Its lights make no sound at all.
 - **The calm is quiet.** The wind stops, the dairy's vacuum pumps stop, the dogs stop. Only the diesel, the heater fan and your boots are left.
-- **The yard:** the fax machine's handshake before every document, fluorescent hum in the office, the bay furnace, the coffee maker.
+- **The yard:** the fax machine's handshake before every document, fluorescent hum in the office and the bay furnace.
 - **Dialogue.** Speaker-tagged subtitles carry dispatch calls, roadside conversations, scanner traffic and Tou’s ride home. A key-up click and squelch mark county transmissions.
 
 ## UI and typography
@@ -508,7 +508,7 @@ All of these are under the SIL Open Font License, so they're free to ship in a c
 
 The Hoffmann look-see and Unit 38 each have a named case. Arlene can also offer a paid check at the parish, the dam landing or the ginseng dryhouse. The operator can pass on the visit and take the waiting tow. The same county pays routine ditch pulls, checked-car hauls and passenger transfers between cases. A plow driver takes the wheel after a recovery. A milk hauler waits for the sealed truck at the dairy transfer pad. The trailer receiver looks for the last axle inside the posts at River Lanes.
 
-Brandt can read a checked car’s original date, badge and road at the driver’s mirror. Those details stay with the car if it moves and reach the impound copy. Fire numbers lead from an actual roadside plate to the owner’s parcel on the plat. The wrecker has working mirror heaters, a pillar spot, a blower and a crank window. Coffee and shelter matter on long jobs outside.
+Brandt can read a checked car’s original date, badge and road at the driver’s mirror. Those details stay with the car if it moves and reach the impound copy. Fire numbers lead from an actual roadside plate to the owner’s parcel on the plat. The wrecker has working mirror heaters, a pillar spot, a blower and a crank window. Heated shelter matters on long jobs outside.
 
 Highway 64 reaches the county garage three miles east of County FF. Bay 03 receives disabled county cars after Brandt checks which axle can roll. At Memorial an EMT wheels the cot through the night doors while her partner stays with the ambulance. In Esker, clearing a taped car off the fire apron gives the volunteers room to bring Tanker 2 outside.
 
