@@ -44,6 +44,7 @@ func run() -> void:
 	var snow_stock := snow_run()
 	require(snow_chained > snow_stock*1.24, "chains pull the truck through deep snow faster")
 	test_axle_steering()
+	test_hookup_position()
 	test_line()
 	test_double_line()
 	test_impossible_recoveries()
@@ -184,6 +185,45 @@ func operate(expected: String, at: Vector3) -> void:
 	aim_at(at)
 	require(rig.action_id()==expected,"operator can "+expected)
 	rig.interact()
+
+func test_hookup_position() -> void:
+	rig.end_job()
+	rig.stop_motion()
+	rig.set_spawn(Vector3.ZERO,PI)
+	rig.start_job("ditch",Vector3(0,0,16),0.)
+	stand_at(rig.car.position+Vector3.LEFT*2.)
+	operate("flare",rig.car.position)
+	stand_at(rig.panel_point())
+	operate("turn_wrecker",rig.panel_point())
+	require(rig.phase=="flared" and not rig.is_chocked(),"a nose-in wrecker can still reposition before taking the line")
+	# An older save may already have chocks down in this position.
+	rig.phase="cable"
+	rig.set_chocks()
+	stand_at(rig.eyelet_point(-1))
+	rig.update_highlight()
+	operate("stow_to_reposition",rig.eyelet_point(-1))
+	require(rig.phase=="cable" and not rig.highlight.visible,"an obstructed eye cannot accept a saved loose cable")
+	stand_at(rig.panel_point())
+	operate("restow",rig.panel_point())
+	require(not rig.is_chocked(),"stowing the saved cable frees the truck")
+	# Park off to one side, with the drum facing the car broadside. The
+	# straight line to either bumper would cut across the body.
+	rig.set_spawn(rig.car.position+Vector3.RIGHT*9,-PI/2)
+	stand_at(rig.panel_point())
+	operate("turn_wrecker",rig.panel_point())
+	rig.set_spawn(Vector3.ZERO)
+	stand_at(rig.panel_point())
+	operate("cable",rig.panel_point())
+	stand_at(rig.eyelet_point(1)+Vector3.BACK*.7)
+	rig.update_highlight()
+	require(rig.highlight.visible and rig.highlight.global_position.is_equal_approx(rig.eyelet_point(-1)),"walking to the far bumper leaves the near tow eye marked")
+	operate("other_bumper",rig.eyelet_point(1))
+	require(rig.phase=="cable","the shackle cannot be set through the casualty")
+	stand_at(rig.eyelet_point(-1)+Vector3.FORWARD*.7)
+	operate("attach",rig.eyelet_point(-1))
+	require(rig.phase=="rigged" and rig.line_end==-1,"a clear pull takes the near eye")
+	rig.end_job()
+	rig.in_cab=true
 
 func test_line() -> void:
 	rig.set_spawn(Vector3.ZERO)

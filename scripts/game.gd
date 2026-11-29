@@ -945,7 +945,15 @@ func _start_fieldwork() -> void:
 func _restart_on_recovery() -> bool:
 	return mode in ["fieldwork","haul"] or (job.get("case_id") == "ride" and not campaign.released)
 
+func _can_recover_to_yard() -> bool:
+	var truck: Vector3 = rig.get_truck_position()
+	var operator: Vector3 = rig.get_player_position()
+	return not county.inside_yard_gate(Vector2(truck.x,truck.z)) or not county.inside_yard_gate(Vector2(operator.x,operator.z))
+
 func _recover_to_yard() -> void:
+	if not _can_recover_to_yard():
+		desk.dismiss()
+		return
 	casework.leave_tower()
 	sightings.finish(self,true)
 	rig.recover_to_yard(SPAWN,-PI/2)
@@ -1090,6 +1098,9 @@ func _site_action() -> String:
 	for item: String in ["house","farm_ring"]:
 		if is_facing(county.story_point(item),3.2):
 			return item
+	# A driver standing by the bumper can share the tow eye's interaction area.
+	if rig.phase in ["cable","rigged"] and rig.action_id() in ["attach","unhook","winch"]:
+		return ""
 	if mode == "fieldwork" and job.get("kind") == "hold":
 		if not packed_tripod and is_facing(county.hold_tripod_point(),3.9):
 			return "tripod"
@@ -1550,6 +1561,21 @@ func _fax_count() -> int:
 func _can_file_here() -> bool:
 	return at_office() and _fax_count() > 0
 
+func _filing_directions(site: String) -> String:
+	if site == "fax":
+		return "Tap USE to fax the finished paperwork." if desk.is_touch_mode() else "Press E to fax the finished paperwork."
+	var at: Vector3 = rig.get_player_position()
+	if not county.inside_yard_gate(Vector2(at.x,at.z)):
+		var direction := "Return to Brandt’s yard. File the paperwork at the green desk inside OFFICE / FAX."
+		if mode == "available":
+			direction += " You can also take another call on the cab radio."
+		return direction
+	if rig.in_cab:
+		return "Park by the OFFICE / FAX sign and step out."
+	if County.Sites.inside_office(at):
+		return "Walk up to the green dispatch desk and face the fax machine."
+	return "Go through the OFFICE / FAX door to the fax on the green desk."
+
 func _file_invoice() -> void:
 	if not at_office():
 		return
@@ -1679,7 +1705,7 @@ func _procedure() -> String:
 	match mode:
 		"available":
 			if not pending_slips.is_empty():
-				return "Take the next call on the cab radio. Fax the finished slips next time you’re at the yard."
+				return "File finished slips at Brandt’s OFFICE / FAX desk, or take another call on the cab radio."
 			return "County dispatch is standing by. Answer on the cab radio."
 		"fieldwork":
 			if job.kind == "passenger":
@@ -1733,8 +1759,8 @@ func _contract_hint(site: String, tutorial_step: String, tutorial_available: boo
 			elif not slips.is_empty():
 				var number := int(slips.back().number)
 				title = "Slip %d filed" % number
-			if site == "fax" and not pending_slips.is_empty():
-				instruction = "Tap USE to fax the finished paperwork." if desk.is_touch_mode() else "Press E to fax the finished paperwork."
+			if not pending_slips.is_empty() and not rig.in_cab:
+				instruction = _filing_directions(site)
 			elif not case_lock().is_empty():
 				instruction = case_lock()
 			elif case_due() and not rig.in_cab:
@@ -1790,14 +1816,8 @@ func _contract_hint(site: String, tutorial_step: String, tutorial_available: boo
 				instruction = "Pull the wrecker clear of West Hold 2. Turn the key on the entrance chain from outside."
 			elif job.kind == "hold" and not bay_locked:
 				instruction = _chain_instruction()
-			elif site == "fax":
-				instruction = "Tap USE to file the slip." if desk.is_touch_mode() else "Press E to file the slip."
-			elif mode == "return":
-				instruction = "Return to Brandt’s yard. File the slip at the office fax."
-			elif rig.in_cab:
-				instruction = "Park by the OFFICE / FAX sign and get out."
 			else:
-				instruction = "Go through the OFFICE / FAX doorway. Look for the green dispatch desk."
+				instruction = _filing_directions(site)
 	return {"hint_title":title, "hint_action":instruction}
 
 func _prompt(site: String = _site_action()) -> String:
@@ -1919,7 +1939,7 @@ func _route_note(favor_site := "") -> Dictionary:
 		return _directions_to(target,_pickup_landmark(),"Route slip   /   %04d" % int(job.number),"",job.get("unmapped",false),marked)
 	if mode == "haul":
 		return _delivery_directions(p)
-	var in_yard: bool = county.yard_contains(p) and p.x < -4
+	var in_yard: bool = county.inside_yard_gate(p)
 	if mode == "available" and pending_slips.is_empty() and (in_yard or p.distance_to(RoadDirections.DRIVEWAY) < 90):
 		return {}
 	var title := "Office fax   /   Optional return" if mode == "available" else "Return   /   Office fax"
@@ -1955,7 +1975,7 @@ func _delivery_directions(p: Vector2) -> Dictionary:
 		"WEST HOLD 2": approach = "Go through the west gate to WEST HOLD 2."
 		"EVIDENCE HOLD": approach = "Bear left by the office to EVIDENCE HOLD."
 		_: approach = "Bear right inside the gate to STORAGE."
-	if county.yard_contains(p) and p.x < -4:
+	if county.inside_yard_gate(p):
 		return _local_directions(title,approach)
 	return _directions_to(RoadDirections.DRIVEWAY,"Brandt’s yard",title,approach)
 
@@ -1984,7 +2004,7 @@ func _directions_to(target: Vector2, landmark: String, title: String, approach :
 		rejoin = "Follow the stakes south to N5420."
 		p = Vector2(County.CaseSites.ALDER_X,casework.lead_point("last_cap").z)
 		heading = 180.0
-	elif county.yard_contains(p) and p.x < -4 and p.distance_to(target) > 10.0:
+	elif county.inside_yard_gate(p) and p.distance_to(target) > 10.0:
 		# The mapped driveway starts inside the gate. Keep the truck's real heading on it.
 		var driveway := Geometry2D.get_closest_point_to_segment(p,RoadDirections.DRIVEWAY,RoadDirections.JUNCTION)
 		if p.distance_to(driveway) > 6.0:
@@ -2049,7 +2069,7 @@ func _refresh() -> void:
 		"can_enter_cab":rig_action == "enter" and (not rig.is_chocked() or rig.fuel <= 0.0) and site.is_empty(),
 		"rig_action":rig_action if site.is_empty() else "",
 		"miles":s.odo,"trip":float(s.odo)-dispatch_odo if not job.is_empty() else 0.0,
-		"fuel":s.fuel,"tension":s.tension,"heading":["N","NE","E","SE","S","SW","W","NW"][bearing],
+		"fuel":s.fuel,"tension":s.tension,"drum_slipped":rig.slip_cooldown > 0.0,"heading":["N","NE","E","SE","S","SW","W","NW"][bearing],
 		"job":ticket,"slips":slips,"pending_slips":pending_slips,"fax_count":_fax_count(),"calls":calls,"can_radio":s.in_cab,"night_time":clock(),
 		"offer":_offered_rotation(),"tutorial_available":tutorial_available,"radio_contact":_radio_contact(),"sighting_reports":sightings.report_options(),"pending_case":not survey.pending_order().is_empty() or (case_due() and Campaign.DETAILS.has(campaign.chapter())),
 		"case_lead":_dispatch_lead_briefing(),
@@ -2081,6 +2101,7 @@ func _refresh() -> void:
 	state["wrecker_waiting"] = rig.rollback_active and not fleet.alternate_offer.is_empty()
 	var parcel := Addresses.readable(rig,county) if active and not desk.is_blocking() and casework.tower_height < 0.0 else ""
 	state["readable_fire_plate"] = Addresses.number(parcel) if not parcel.is_empty() else ""
+	state["license_plate"] = rig.readable_license_plate() if active and not desk.is_blocking() and not casework.glasses else ""
 	if desk.page=="west_custody" or site.begins_with("west_"):
 		state.merge(west_orders.view(self),true)
 	state["visit_offer"] = visit_offer if mode == "available" else {}
@@ -2127,12 +2148,17 @@ func _refresh() -> void:
 				state.feedback = "Hold WINCH to pull. Release if the needle reaches red." if touch_ui else "Hold Space to pull. Release if the needle reaches red."
 			elif work_note_time > 0.0 and mode == "fieldwork" and site.is_empty() and rig_action in ["","restow","unhook","enter"]:
 				state.feedback = state.progress
+			elif rig_action in ["turn_wrecker","other_bumper","stow_to_reposition"]:
+				state.feedback = nearby_prompt
 			elif not nearby_prompt.is_empty():
 				var key_verb := ("ENTER CAB" if state.can_enter_cab else "USE") if touch_ui else "E"
 				state.feedback = "%s  ·  %s" % [key_verb, nearby_prompt]
+		elif mode == "fieldwork" and rig.phase in ["scene","flared"] and rig.is_stopped() and rig.near_casualty(Rig.CABLE_REACH) and rig.needs_winch_position():
+			state.feedback = Rig.TURN_WRECKER
 		elif not touch_ui and rig.is_stopped():
 			if (mode == "fieldwork" and rig.phase == "scene" and rig.near_casualty(35.0)) or (mode == "haul" and rig.loaded and rig.truck.position.distance_to(rig.dropoff.center) < 12.0):
 				state.feedback = "E  ·  Step out of cab"
+	state["can_recover_to_yard"] = _can_recover_to_yard()
 	state["recovery_restarts_job"] = _restart_on_recovery()
 	state["scanner_available"] = PartsCounter.scanner_available(self)
 	state["scanner_fitted"] = account.owns("scanner")

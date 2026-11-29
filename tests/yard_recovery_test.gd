@@ -57,6 +57,30 @@ func check_haul_and_billing() -> void:
 	game._dropped()
 	var stored: Array = game.stored.duplicate(true)
 	pending = game.pending_slips.duplicate(true)
+	rig.in_cab = false
+	stand(game.FAX+Vector3.FORWARD,game.FAX)
+	game._refresh()
+	await tap_control("pause")
+	await process_frame
+	await process_frame
+	check(not game.desk.surface.key_choices().has("yard_recovery"), "the office does not offer recovery when the wrecker is already in the yard")
+	game.desk._activate("yard_recovery")
+	check(game.desk.page == "pause", "an in-yard recovery request cannot open confirmation")
+	await tap_control("close")
+	rig.set_spawn(Vector3(0,0,-60))
+	stand(game.FAX+Vector3.FORWARD,game.FAX)
+	game._refresh()
+	await tap_control("pause")
+	await tap_control("yard_recovery")
+	rig.set_spawn(game.SPAWN)
+	stand(game.FAX+Vector3.FORWARD,game.FAX)
+	await tap_control("confirm_yard_recovery")
+	check(game.desk.page == "pause" and not rig.in_cab and game.account.recovery_due == 19.0 and game.stored == stored and game.pending_slips == pending,
+		"stale confirmation cannot charge a second tow, move the operator or disturb a delivered car")
+	await tap_control("close")
+	# The gravel shoulder beside the fence is outside the yard too.
+	rig.set_spawn(Vector3(-5,0,-49))
+	stand(game.FAX+Vector3.FORWARD,game.FAX)
 	confirm_from_pause()
 	check(game.mode == "invoice" and game.stored == stored and game.pending_slips == pending, "recovery after a real delivery preserves its storage and paperwork")
 	rig.in_cab = false
@@ -155,6 +179,7 @@ func check_angie() -> void:
 	check(rig.phase == "flared", "operator can rig Angie's car after she has left")
 
 func confirm_from_pause() -> void:
+	game._refresh()
 	game.desk.toggle_pause()
 	game.desk._activate("yard_recovery")
 	game.desk._activate("confirm_yard_recovery")

@@ -56,7 +56,7 @@ func run() -> void:
 	var point: Vector3 = game.job.point
 	var yaw: float = game.job.angle
 	var forward := Vector3.FORWARD.rotated(Vector3.UP,yaw)
-	rig.set_spawn(point+forward*13,yaw)
+	rig.set_spawn(point-forward*13,yaw+PI)
 	point_at(point,rig.car.global_basis.x*2.4)
 	game._action("interact")
 	check(rig.phase=="scene" and not game.job.has("pickup_signature"),"the car stays put before roadside transfer")

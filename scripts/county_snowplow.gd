@@ -65,7 +65,7 @@ static func build(parent: Node3D) -> Node3D:
 	g.box(Vector3(0,.85,3.20),Vector3(1.91,.22,.13),DARK)
 	g.ring(Vector3(0,SIZE.y-.087,SIZE.z*1.016),.085,.144,Color("#caa559"),Vector3(PI/2,0,0))
 	g.box(Vector3(-.61,1.34,3.185),Vector3(.49,.22,.03),Color("#d9d8ba"))
-	Kit.label(truck,PLATE,Vector3(-.61,1.34,3.21),.079,DARK)
+	Kit.license_plate(truck,PLATE,Vector3(-.61,1.34,3.21),.079,DARK)
 	var vin_at := Vector3(-.42,2.08,-1.72)
 	g.box(vin_at,Vector3(.49,.066,.025),DARK)
 	Kit.label(truck,VIN,vin_at+Vector3.FORWARD*.018,.034,SNOW,Vector3(0,PI,0),"plex_mono")

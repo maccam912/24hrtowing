@@ -7,15 +7,6 @@ const SAMPLE_INTERVAL := 0.10
 const LOOK_TIME := 0.9
 const REPORT_WINDOW := 60.0
 
-# The player's wrecker is visual geometry without a physics body. The opaque
-# roof, hood and service body can hide a sightline even when the county ray is clear.
-const TRUCK_PANELS := [
-	AABB(Vector3(-1.05,3.16,-1.62),Vector3(2.1,.17,1.73)),
-	AABB(Vector3(-.96,1.04,-3.87),Vector3(1.92,.76,2.12)),
-	AABB(Vector3(-1.04,1.03,-1.73),Vector3(2.08,1.05,1.73)),
-	AABB(Vector3(-1.12,.83,.18),Vector3(2.24,.94,3.95)),
-]
-
 var pending := {}
 var filed := {}
 var inspected := {}
@@ -123,12 +114,7 @@ func _in_view(camera: Camera3D, at: Vector3, reach: float, game) -> bool:
 		return false
 	if camera == game.world_view.get_camera_3d() and game.desk.surface.covers_world_point((pixel-screen.position)/screen.size):
 		return false
-	var start: Vector3 = game.rig.body.to_local(eye)
-	var end: Vector3 = game.rig.body.to_local(at)
-	for panel: AABB in TRUCK_PANELS:
-		if panel.intersects_segment(start,end) != null: return false
-	var ray := PhysicsRayQueryParameters3D.create(eye,at,1)
-	return camera.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	return game.rig.clear_sightline(eye,at)
 
 func _visible(game, points: PackedVector3Array, reach: float, minimum := 1) -> bool:
 	var camera: Camera3D = game.world_view.get_camera_3d()

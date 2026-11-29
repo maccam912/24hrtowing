@@ -158,6 +158,10 @@ func _queue_build() -> void:
 func yard_contains(point: Vector2) -> bool:
 	return YARD.has_point(point) or (west_lot_open and Fittings.WEST_LOT.has_point(point))
 
+func inside_yard_gate(point: Vector2) -> bool:
+	# The packed yard surface extends beyond the fence to the County K roadbed.
+	return Sites.FENCED_YARD.has_point(point) or (west_lot_open and Fittings.WEST_LOT.has_point(point))
+
 func fit_yard(dispenser: bool, west_lot := false, second_bay := false) -> void:
 	if dispenser == yard_dispenser and west_lot == west_lot_open and second_bay == west_bay_fitted:
 		return

@@ -89,7 +89,7 @@ static func _ranges(c, body: Rect2) -> void:
 
 static func _entry(c, body: Rect2, footer: Rect2, id: String) -> void:
 	var description: String = Terms.ENTRIES[id].description
-	var illustrated := id in ["ground_block","snatch_block","tire_chains","winch","auxiliary_winch"]
+	var illustrated := id in ["ground_block","snatch_block","tire_chains","tow_eye","wheel_lift","winch","auxiliary_winch"]
 	var text_width := body.size.x*0.62 if illustrated else minf(body.size.x,680)
 	var px := 26
 	while px > 18 and c.print_face.get_multiline_string_size(description,HORIZONTAL_ALIGNMENT_LEFT,text_width,px).y > body.size.y-28:
@@ -99,6 +99,14 @@ static func _entry(c, body: Rect2, footer: Rect2, id: String) -> void:
 		var sketch := Rect2(body.position+Vector2(text_width+18,8),Vector2(body.size.x-text_width-18,body.size.y-38))
 		if id in ["ground_block","snatch_block"]:
 			_block_sketch(c,sketch,id=="ground_block")
+		elif id in ["tow_eye","wheel_lift"]:
+			var scale_factor := minf(sketch.size.x/220.0,1.22)
+			c.draw_set_transform(sketch.get_center()*c.unit,0,Vector2.ONE*c.unit*scale_factor)
+			if id == "tow_eye":
+				_bumper_sketch(c)
+			else:
+				_wheel_lift_sketch(c)
+			c.draw_set_transform(Vector2.ZERO,0,Vector2.ONE*c.unit)
 		else:
 			# Use the same ink drawings the operator sees in the parts catalog.
 			c.draw_set_transform(sketch.get_center()*c.unit,0,Vector2.ONE*c.unit*2.7)
@@ -108,6 +116,47 @@ static func _entry(c, body: Rect2, footer: Rect2, id: String) -> void:
 				c.docs._drum_illustration(c,Rect2())
 			c.draw_set_transform(Vector2.ZERO,0,Vector2.ONE*c.unit)
 	c.button("glossary_index",Rect2(footer.position,Vector2(174,footer.size.y)),"All terms")
+
+# Looking squarely at the front bumper, with the eye enlarged for identification.
+static func _bumper_sketch(c) -> void:
+	var hood := PackedVector2Array([Vector2(-90,-30),Vector2(-80,-51),Vector2(-51,-60),
+		Vector2(51,-60),Vector2(80,-51),Vector2(90,-30)])
+	c.draw_polyline(hood,c.INK,2.4,true)
+	c.draw_rect(Rect2(-89,-30,178,28),c.INK,false,2)
+	for x in [-84,53]:
+		c.draw_rect(Rect2(x,-26,31,12),c.BLUE,false,1.5)
+	for y in [-24,-20,-16]:
+		c.rule(-37,y,74,METAL,1)
+	for x in [-78,57]:
+		c.draw_rect(Rect2(x,4,21,23),METAL)
+	c.draw_rect(Rect2(-92,-3,184,12),METAL)
+	c.draw_rect(Rect2(-92,-3,184,12),c.INK,false,1.6)
+	c.draw_rect(Rect2(-17,-10,34,11),c.PAPER)
+	c.draw_rect(Rect2(-17,-10,34,11),c.INK,false,1.2)
+	c.draw_arc(Vector2(0,10),10,0,PI,20,c.OXBLOOD,4,true)
+	c.draw_line(Vector2(0,24),Vector2(-16,50),c.BLUE,1.5,true)
+	c.fitted(Rect2(-96,50,160,27),"Bumper eye",c.FIELD,21,c.BLUE)
+
+# Plan view from above the wrecker's rear, showing how the bars catch each tire.
+static func _wheel_lift_sketch(c) -> void:
+	c.fitted(Rect2(-100,-105,200,28),"Rear of wrecker",c.FIELD,19,c.BLUE)
+	c.draw_rect(Rect2(-54,-69,108,17),METAL)
+	c.draw_rect(Rect2(-54,-69,108,17),c.INK,false,2)
+	c.draw_rect(Rect2(-6,-52,12,57),METAL)
+	c.draw_rect(Rect2(-6,-52,12,57),c.INK,false,2)
+	c.draw_rect(Rect2(-64,-4,128,11),METAL)
+	c.draw_rect(Rect2(-64,-4,128,11),c.INK,false,2)
+	for side in [-1,1]:
+		var center_x: float = side*72
+		c.draw_rect(Rect2(center_x-11,-24,22,50),c.INK)
+		for y in range(-20,25,8):
+			c.rule(center_x-8,y,16,METAL,1.2)
+		var inner_x: float = center_x-side*17
+		var outer_x: float = center_x+side*18
+		c.draw_polyline(PackedVector2Array([Vector2(outer_x,-18),Vector2(inner_x,-18),
+			Vector2(inner_x,20),Vector2(outer_x,20)]),c.OXBLOOD,4,true)
+	c.draw_line(Vector2(86,23),Vector2(45,51),c.BLUE,1.5,true)
+	c.fitted(Rect2(-58,51,164,27),"Wheel cradle",c.FIELD,21,c.BLUE)
 
 # Side views of the two red pulley plates and the paired stakes used at a rollover.
 static func _block_sketch(c, r: Rect2, anchored: bool) -> void:

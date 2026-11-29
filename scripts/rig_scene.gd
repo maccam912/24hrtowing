@@ -20,6 +20,9 @@ const UTILITY_VARIANT := 4
 const SEDAN_SIZE := Vector3(.89,.46,2.12)
 const PICKUP_SIZE := Vector3(.99,.64,2.5)
 
+static func tow_eye(size: Vector3, end: int) -> Vector3:
+	return Vector3(0, size.y-.087, end*size.z*1.016)
+
 static func pickup_triangle(parent: Node3D, at: Vector3, yaw: float) -> Node3D:
 	var stand := K.joint(parent,at,"RoadsideTriangle")
 	stand.rotation.y = yaw
@@ -189,11 +192,13 @@ static func car(parent:Node3D, kind:String, variant:int, identity := {}, live_wh
 			g.box(Vector3(0,base+.435,1.46),Vector3(width*1.86,.115,.84),body,Vector3(.045,0,0))
 			g.box(Vector3(.04,base+.505,1.48),Vector3(width*1.62,.026,.71),SNOW,Vector3(.045,0,0))
 	g.box(Vector3(0,base+.21,-length*.99),Vector3(.63,.16,.058),BLACK)
-	for z in [-length,length]:
+	for end: int in [-1,1]:
+		var z := end*length
 		g.box(Vector3(0,base-.015,z),Vector3(width*1.96,.145,.093),STEEL)
-		g.box(Vector3(0,base+.115,z*1.016),Vector3(.36,.16,.03),Color("#d5d8ba"))
-		if not plate.is_empty():
-			K.label(p,plate,Vector3(0,base+.115,z*1.016+signf(z)*.018),.059,BLACK,Vector3(0,0 if z>0 else PI,0),"plex_mono")
+		g.ring(tow_eye(size,end),.051,.073,STEEL,Vector3(PI/2,0,0),"metal")
+		g.box(Vector3(0,base+.115,z*1.016),Vector3(.46,.18,.03),Color("#d5d8ba"))
+		var plate_face := Vector3(0,base+.115,z*1.016+end*.018)
+		K.license_plate(p,plate,plate_face,.078,BLACK,Vector3(0,0 if end>0 else PI,0),"plex_mono")
 	if not vin.is_empty():
 		var vin_strip := Vector3(-.38,base+.59,front_foot.z+.188*tan(windshield_tilt)-.009)
 		g.box(vin_strip,Vector3(.37,.054,.012),BLACK,Vector3(windshield_tilt,0,0))

@@ -60,7 +60,7 @@ func build(parent: Node3D, ticket: Dictionary) -> void:
 		g.box(Vector3(x,.57,3.0),Vector3(.40,.69,.072),BLACK)
 		for z:float in [FRONT_AXLE,REAR_AXLE-.53,REAR_AXLE+.53]:
 			g.truck_wheel(s,z,WHEEL_RADIUS,HALF_TRACK,0)
-	Kit.label(self,get_meta("plate"),Vector3(.05,1.01,-3.46),.082,CREAM,Vector3(0,PI,0))
+	Kit.license_plate(self,get_meta("plate"),Vector3(.05,1.01,-3.46),.082,CREAM,Vector3(0,PI,0))
 	g.finish()
 	trailer = Kit.joint(self,Vector3.ZERO,"FreightTrailer")
 	trailer.top_level = true

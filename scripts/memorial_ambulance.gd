@@ -75,7 +75,7 @@ static func vehicle(parent: Node3D) -> Node3D:
 		Kit.label(van,"TAMARACK",Vector3(side*1.162,2.50,1.67),.32,RED,Vector3(0,side*PI*.5,0))
 		Kit.label(van,"MEMORIAL EMS",Vector3(side*1.162,2.10,1.67),.25,TIRE,Vector3(0,side*PI*.5,0))
 		Kit.label(van,"214",Vector3(side*1.160,1.08,2.44),.21,TIRE,Vector3(0,side*PI*.5,0))
-	Kit.label(van,PLATE,Vector3(0,.80,3.36),.13,TIRE)
+	Kit.license_plate(van,PLATE,Vector3(0,.80,3.36),.13,TIRE)
 	g.finish()
 	return van
 

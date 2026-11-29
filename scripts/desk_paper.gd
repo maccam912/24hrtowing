@@ -518,6 +518,14 @@ func _fax(c, p: Rect2, s: Dictionary) -> void:
 	if sheets.size() > 1:
 		var next := "Read invoice" if page == sheets.size()-1 else "Read case memo"
 		c.button("fax_sheet",Rect2(p.end.x-222,p.position.y+8,190,80 if touch else 62),next)
+	var count := int(s.get("fax_count",0))
+	if count > 0:
+		var outbox := "OUTBOX   /   %d %s" % [count,"slip" if count == 1 else "slips"]
+		outbox += " ready to send" if s.get("can_fax",false) else " to file at the green desk inside Brandt’s OFFICE / FAX door"
+		var strip := Rect2(x,body_y-9,width,31)
+		c.draw_rect(strip,Color("#d3d8c8"))
+		c.fitted(strip.grow(-4),outbox,c.subtle,20,GREEN,HORIZONTAL_ALIGNMENT_LEFT)
+		body_y += 33
 	var body := sheets[page]
 	var trackable: bool = s.get("can_track_lead",false) and Campaign.matches_memo(s.get("case_chapter",""),body)
 	var font_size := 18
@@ -1207,8 +1215,16 @@ func _shop_card(c, r: Rect2, id: String, title: String, price: String, descripti
 		"service_winch","buy_second_winch": _drum_illustration(c,sketch)
 		"buy_aux_tank","buy_reserve_fuel","buy_fuel","buy_yard_pump": _diesel_illustration(c,sketch)
 		"buy_snatch_block": _block_illustration(c,sketch)
-	c.multiline(r.position+Vector2(90,56),description,c.print_face,16,PAPER_INK,r.size.x-102,2)
 	var strip := Rect2(r.position+Vector2(1,92),Vector2(r.size.x-2,33))
+	var copy_start := Vector2(sketch.end.x+8,r.position.y+34)
+	var copy := Rect2(copy_start,Vector2(r.end.x-inset,strip.position.y-2)-copy_start)
+	var px := 16
+	var height: float = c.print_face.get_multiline_string_size(description,HORIZONTAL_ALIGNMENT_LEFT,copy.size.x,px).y
+	while height > copy.size.y and px > 12:
+		px -= 1
+		height = c.print_face.get_multiline_string_size(description,HORIZONTAL_ALIGNMENT_LEFT,copy.size.x,px).y
+	var baseline: float = copy.get_center().y - height*0.5 + c.print_face.get_ascent(px)
+	c.multiline(Vector2(copy.position.x,baseline),description,c.print_face,px,PAPER_INK,copy.size.x)
 	c.draw_rect(strip,ink if enabled else Color("#d4d5c0"))
 	c.fitted(strip.grow_individual(-inset,0,-30,0),status,c.scaled,17,c.CREAM if enabled else GREEN,HORIZONTAL_ALIGNMENT_LEFT)
 	if enabled:

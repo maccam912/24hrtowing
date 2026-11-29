@@ -6,7 +6,6 @@ var seen := {}
 var current_id := ""
 var on_screen := false
 var _remaining := 0.0
-var _page := ""
 var _source := ""
 var _priority := ""
 var _matches: Array[String] = []
@@ -37,11 +36,6 @@ func advance(seconds: float) -> void:
 			mark_read(current_id)
 
 func select(page: String, source: String, priority: String = "") -> void:
-	# If the operator stows a cramped sheet, its unread note can unfold in the
-	# world view. A new nearby action still takes priority.
-	if page != _page and not page.is_empty():
-		reset_display()
-	_page = page
 	on_screen = false
 	if priority != _priority:
 		_priority = priority

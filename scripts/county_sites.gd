@@ -7,6 +7,7 @@ const OFFICE_DOOR := Vector3(-39.55,0,-42.2)
 const OFFICE_TUBES := Vector3(-39.3,2.95,-36.4)
 const FAX := Vector3(-40.2,1.07,-35.65)
 const YARD_EAST_FENCE := -7.4
+const FENCED_YARD := Rect2(-61,-86,YARD_EAST_FENCE+61,52)
 const YardDrop = preload("res://scripts/yard_drop.gd")
 var world
 var draw
@@ -311,7 +312,7 @@ func yard() -> void:
 	for zz: float in [-52.,-47.0]:
 		b(YARD_EAST_FENCE-.35,2.12,zz,.18,4.24,.18,"wood",true)
 	var sign_at := p(YARD_EAST_FENCE-.35,3.8,-49.5)
-	draw.box(sign_at,Vector3(6.5,2.17,.17),"oxide",false,Vector3(0,PI*.5,0))
+	draw.box(sign_at,Vector3(6.5,2.17,.17),"oxide",true,Vector3(0,PI*.5,0))
 	for direction: float in [-1.,1.]:
 		draw.add("quad",sign_at+Vector3.RIGHT*.093*direction,Vector3(6.5,2.17,1),"sign",Vector3(0,PI*.5*direction,0))
 	# Yard air compressor and a stack of salt-stained tires near the office.

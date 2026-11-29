@@ -57,11 +57,14 @@ static func instruction(game, site: String, action: String, rig_hint: String) ->
 		var destination := "sedan" if rig.phase == "scene" else "yellow WINCH panel"
 		return "%s and walk to the %s." % [exit_cab,destination]
 	match action:
+		"turn_wrecker","other_bumper","stow_to_reposition": return rig.context_text()
 		"flare": return "%s beside the sedan to set a road flare." % use
 		"too_far": return "Get back in the cab and park closer. The cable needs to reach the sedan."
 		"cable": return "%s at the yellow panel to chock the wheels and take the cable." % use
 		"attach": return "%s to hook the tow eye under the bumper." % use
-		"winch": return "Hold %s to reel the sedan in. Let go if the needle reaches red." % ("WINCH" if touch else "Space")
+		"winch":
+			if rig.slip_cooldown > 0.0: return rig_hint
+			return "Hold %s to reel the sedan in. Let go if the needle reaches red." % ("WINCH" if touch else "Space")
 		"lift": return "%s at the panel to raise the wheel-lift and strap the axle." % use
 	if rig.phase == "scene":
 		if game.truck_in_yard() and not rig.near_casualty(rig.CABLE_REACH):

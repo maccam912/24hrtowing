@@ -79,7 +79,7 @@ func run() -> void:
 			drive_to(Vector3(-7,0,-64))
 			drive_to(Vector3(0,0,-54))
 			drive_to(Vector3(0,0,site.z-16))
-			drive_to(Vector3(site.x*.36,0,site.z-12))
+			drive_to(Vector3(site.x*.20,0,site.z+18))
 			stop()
 			check(game._prompt().is_empty(),"stopping at the scene leaves the cab view clear")
 			check(rig.odo-game.dispatch_odo > 0.45,"actual drive to a generated County K pull counted empty miles")
@@ -128,9 +128,10 @@ func run() -> void:
 			stand_at_cab_door(-1.0)
 			game._action("interact")
 			check(not rig.in_cab and rig.car.is_visible_in_tree() and rig.phase=="cable","carrying the hook keeps the truck chocked and the casualty at the scene")
-		var hook_end:=1 if i==3 else -1
+		var hook_end: int = rig.nearest_eyelet()
 		var eye: Vector3 = rig.eyelet_point(hook_end)
 		stand(eye+rig.car.global_basis.z*hook_end*.9,eye)
+		check(game._site_action().is_empty() and rig.action_id()=="attach","facing the selected tow eye offers the hookup (got %s/%s)" % [game._site_action(),rig.action_id()])
 		game._action("interact")
 		check(rig.phase=="rigged","attached cable")
 		if i == 0:

@@ -12,6 +12,7 @@ func run() -> void:
 	game._action("play")
 	game._take_rotation()
 	rig = game.rig
+	rig.set_spawn(rig.car.position-rig.car.global_basis.z*15.,rig.car.rotation.y)
 	rig.in_cab = false
 	rig.phase = "cable"
 	var eye: Vector3 = rig.eyelet_point(-1)

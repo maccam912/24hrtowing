@@ -158,6 +158,11 @@ static func joint(p: Node3D, pos: Vector3, label := "") -> Node3D:
 	return n
 
 static var fonts := {}
+
+static func license_plate(parent: Node3D, number: String, pos: Vector3, height: float, ink: Color, rot := Vector3.ZERO, font_name := "overpass") -> void:
+	if not number.is_empty():
+		label(parent,number,pos,height,ink,rot,font_name).add_to_group(&"license_plates")
+
 static func label(p:Node3D, words:String, pos:Vector3, height:float, color:Color, rot := Vector3.ZERO, font_name := "overpass") -> Label3D:
 	var l := Label3D.new()
 	l.text = words

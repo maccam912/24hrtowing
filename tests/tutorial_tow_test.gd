@@ -50,6 +50,10 @@ func run() -> void:
 	expect_step("chock")
 	press_key(KEY_E)
 	expect_step("bumper nearest")
+	var far_eye: Vector3 = rig.eyelet_point(1)
+	stand(far_eye+rig.car.global_basis.z,far_eye)
+	expect_step("Walk around to the tow eye")
+	check(rig.action_id()=="other_bumper","the guided tow leads back around the sedan at the wrong bumper")
 	var eye: Vector3 = rig.eyelet_point(-1)
 	stand(eye-rig.car.global_basis.z,eye)
 	expect_step("hook the tow eye")
@@ -63,8 +67,35 @@ func run() -> void:
 	check(game.state.feedback.is_empty() and "left rear panel" in game.state.hint_action, "the lesson is still in the truck log with HUD prompts off")
 	game.action_prompts = "auto"
 	game.desk._touch_mode = true
-	stand(panel+outside,panel)
+	stand(panel+outside*2.64,panel)
 	expect_step("Hold WINCH")
+	await process_frame
+	await process_frame
+	var touch := InputEventScreenTouch.new()
+	for entry in game.desk.surface.hit_boxes:
+		if entry.id == "work":
+			touch.position = entry.rect.get_center() * game.desk.surface.unit
+	touch.pressed = true
+	root.push_input(touch,true)
+	game._physics_process(DT)
+	check(rig.working,"a touch at the outer edge of the panel starts the drum")
+	stand(rig.foot,rig.foot+outside)
+	game._physics_process(DT)
+	expect_step("Hold WINCH")
+	check(rig.working and game.state.work_available,"turning to watch the load keeps the held control and dial visible")
+	stand(panel+outside*3.1,panel)
+	game._physics_process(DT)
+	game._refresh()
+	check(not rig.working and not game.state.work_available,"walking out of reach stops the drum and clears WINCH")
+	touch.pressed = false
+	root.push_input(touch,true)
+	stand(panel+outside,panel)
+	rig.slip_cooldown = .5
+	expect_step("Release the winch")
+	check(game.state.drum_slipped and game.state.prompt == game.state.hint_action,"the panel, dial and lesson agree while the drum settles")
+	for tick in 32: rig.set_controls(Vector2.ZERO,Vector2.ZERO,false,false,DT)
+	expect_step("Hold WINCH")
+	check(not game.state.drum_slipped,"the dial clears after the drum settles")
 	for tick in 1800:
 		if rig.phase != "rigged": break
 		rig.set_controls(Vector2.ZERO,Vector2.ZERO,true,false,DT)

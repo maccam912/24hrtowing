@@ -147,12 +147,14 @@ func _select_glossary_term(id: String) -> void:
 	_refresh_glossary_controls()
 
 func _refresh_glossary_controls(focus := "") -> void:
+	term_notes.reset_display()
 	_clear_controls()
 	surface.hit_boxes.clear()
 	surface.hover = focus
 	surface.queue_redraw()
 
 func _change_page(id: String) -> void:
+	term_notes.reset_display()
 	page = id
 	pencil_open = false
 	fire_leaf = -1
@@ -403,7 +405,7 @@ func _activate(id: String) -> void:
 			surface.hit_boxes.clear()
 			surface.queue_redraw()
 		"yard_recovery":
-			if page == "pause":
+			if page == "pause" and state.get("can_recover_to_yard",false):
 				show_document(id,state)
 		"return_deputy_call","told_open","told_closed","cab_heat","blower_off","blower_low","blower_high","window_latch","confirm_yard_recovery","settings_anchors","settings_prompts":
 			action.emit(id)

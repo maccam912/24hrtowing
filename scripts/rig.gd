@@ -30,6 +30,9 @@ const Highway := preload("res://scripts/tamarack_highway.gd")
 const GAME_MILE := 400.0
 const CABLE_REACH := 37.0
 const ICE_LINE := 52.0
+const TURN_WRECKER := "Park with the rear winch facing the nearest bumper for a clear pull."
+const STOW_TO_REPOSITION := "Stow the cable at the yellow panel, then turn the rear winch toward the nearest bumper."
+const DRUM_SLIP_NOTE := "Cable slipped. Release the winch and let the drum settle."
 const WINCH_FUEL_PER_SECOND := 0.00013
 const DRY_RIG_HINT := "Out of diesel. Get in the cab and radio for a fuel can. The rigging can stay in place."
 const BOOM_REACH := 15.0
@@ -44,6 +47,13 @@ const GEAR_TOP_SPEEDS: Array[float] = [3.6, 6.4, 9.5, 12.6, 15.6, 19.2]
 const MAX_STEER_ANGLE := deg_to_rad(36.0)
 const START_ODO := 82146.2
 const CHASE_ELEVATION := 0.25
+# The wrecker's visible bodywork has no physics collider.
+const TRUCK_PANELS := [
+	AABB(Vector3(-1.05,3.16,-1.62),Vector3(2.1,.17,1.73)),
+	AABB(Vector3(-.96,1.04,-3.87),Vector3(1.92,.76,2.12)),
+	AABB(Vector3(-1.04,1.03,-1.73),Vector3(2.08,1.05,1.73)),
+	AABB(Vector3(-1.12,.83,.18),Vector3(2.24,.94,3.95)),
+]
 var world: Node3D
 var truck:Node3D
 var body:Node3D
@@ -824,6 +834,12 @@ func _update_chase() -> void:
 		offset = offset.normalized()*maxf(0.0,pivot.distance_to(hit.position)-0.35)
 	var at := pivot + offset
 	at.y = maxf(at.y,ground_height(at)+0.55)
+	# The high boom can clear a sign while the driver's view of the truck
+	# still passes through its face.
+	var obstruction := cast_ray(focus,at)
+	if not obstruction.is_empty():
+		var clearance := maxf(0.05,focus.distance_to(obstruction.position)-0.35)
+		at = focus + focus.direction_to(at)*clearance
 	eyes.global_position = at
 	eyes.look_at(focus,Vector3.UP)
 
@@ -1077,6 +1093,28 @@ func get_truck_position() -> Vector3:
 func get_camera() -> Camera3D:
 	return eyes
 
+func clear_sightline(from: Vector3, to: Vector3) -> bool:
+	var start := body.to_local(from)
+	var end := body.to_local(to)
+	for panel: AABB in TRUCK_PANELS:
+		if panel.intersects_segment(start,end) != null: return false
+	return cast_ray(from,to).is_empty()
+
+func readable_license_plate() -> String:
+	if in_cab: return ""
+	var best_alignment := 0.92
+	var number := ""
+	for plate: Label3D in get_tree().get_nodes_in_group(&"license_plates"):
+		var sight := plate.global_position-eyes.global_position
+		if sight.length_squared() > 8.5*8.5 or not plate.is_visible_in_tree(): continue
+		var direction := sight.normalized()
+		var alignment := direction.dot(-eyes.global_basis.z)
+		if alignment <= best_alignment or direction.dot(plate.global_basis.z) > -0.3: continue
+		if not clear_sightline(eyes.global_position,plate.global_position): continue
+		best_alignment = alignment
+		number = plate.text
+	return number
+
 func get_target_position() -> Vector3:
 	return car.global_position if car else Vector3.INF
 
@@ -1097,12 +1135,30 @@ func _hitch() -> Vector3:
 
 func eyelet_point(end:int) -> Vector3:
 	var size: Vector3 = car.get_meta("body_size")
-	return car.to_global(Vector3(0,size.y-.087,end*size.z*1.016))
+	return car.to_global(Scene.tow_eye(size,end))
+
+func _direct_hookup() -> bool:
+	return recovery_kind().is_empty() and not redirect and not _county_plow()
 
 func nearest_eyelet() -> int:
 	if tanker: return -1
 	if _county_plow(): return 1
-	return 1 if flat_distance(foot,eyelet_point(1))<flat_distance(foot,eyelet_point(-1)) else -1
+	var origin := drum_point() if _direct_hookup() else foot
+	return 1 if flat_distance(origin,eyelet_point(1))<flat_distance(origin,eyelet_point(-1)) else -1
+
+func _clear_direct_pull(end: int) -> bool:
+	var drum := drum_point()
+	if truck.to_local(eyelet_point(end)).z < truck.to_local(drum).z:
+		return false
+	# Follow the line out from the eye to the nearer flank. Allow shallow
+	# angled pulls that clear the rounded bumper corners.
+	var size: Vector3 = car.get_meta("body_size")
+	var local_drum := car.to_local(drum)
+	var flank := minf(1.0, size.x / maxf(absf(local_drum.x), .001))
+	return lerpf(Scene.tow_eye(size,end).z,local_drum.z,flank) * end >= size.z-.12
+
+func needs_winch_position() -> bool:
+	return car and _direct_hookup() and not _clear_direct_pull(nearest_eyelet())
 
 func _county_plow() -> bool:
 	return vehicle_identity.get("variant",-1) == Scene.Snowplow.VARIANT
@@ -1195,6 +1251,11 @@ func is_chocked() -> bool:
 func at_dry_rig_door() -> bool:
 	return not in_cab and fuel <= 0.0 and is_chocked() and at_door()
 
+func _in_panel_reach() -> bool:
+	# Take the controls while facing them. Keep hold while watching the load.
+	var at_controls := working or slip_cooldown > 0.0
+	return in_range(panel_point(),2.70 if at_controls else 2.65,not at_controls)
+
 func action_id() -> String:
 	if in_cab:
 		return "exit" if is_stopped() else ""
@@ -1202,7 +1263,7 @@ func action_id() -> String:
 		return "enter"
 	if kind=="passenger":
 		return "enter" if at_door() else ""
-	var panel_range:=in_range(panel_point(),2.65)
+	var panel_range := _in_panel_reach()
 	if berm:
 		var field_action := berm.action(self)
 		if not field_action.is_empty(): return field_action
@@ -1246,6 +1307,7 @@ func action_id() -> String:
 			if set_up.z > -nose-.6 or absf(set_up.x)>12.: return "milk_position" if tanker else "freight_position"
 		if boom_job() and not _clear_to_lower(): return "boom_space"
 		if not flowage and recovery_kind()=="ice" and (flat_distance(drum_point(),job_site)<22.0 or ground_height(truck.position)< -1.0): return "shore"
+		if needs_winch_position(): return "turn_wrecker"
 		return "need_block" if vehicle_identity.heavy_recovery and not snatch_block else "cable"
 	if phase=="cable":
 		if semi: return semi.cable_action(self,panel_range)
@@ -1254,8 +1316,16 @@ func action_id() -> String:
 		if _roll_job() and special_work<1.:
 			if in_range(side_eye(1.0 if second_line else -1.0),2.35): return "check_line" if second_line else "roll_hook"
 			return "restow" if panel_range else ""
-		if in_range(eyelet_point(nearest_eyelet()),2.45):
-			if flowage and drum_point().distance_to(eyelet_point(nearest_eyelet())) > Flowage.MAX_LINE: return "ice_short"
+		var end := nearest_eyelet()
+		if _direct_hookup():
+			if not _clear_direct_pull(end):
+				if panel_range: return "restow"
+				if near_casualty(5.): return "stow_to_reposition"
+				return "enter" if at_door() else ""
+			if flat_distance(foot,eyelet_point(-end)) < flat_distance(foot,eyelet_point(end)) and in_range(eyelet_point(-end),2.45):
+				return "other_bumper"
+		if in_range(eyelet_point(end),2.45):
+			if flowage and drum_point().distance_to(eyelet_point(end)) > Flowage.MAX_LINE: return "ice_short"
 			return "attach"
 		if _county_plow() and in_range(eyelet_point(-1),2.6): return "plow_blade"
 		if panel_range: return "restow"
@@ -1284,6 +1354,7 @@ func at_door() -> bool:
 
 func context_text() -> String:
 	var action:=action_id()
+	if action == "winch" and slip_cooldown > 0.0: return DRUM_SLIP_NOTE
 	if berm and action.begins_with("crib_"): return berm.prompt(action)
 	if redirect and action.begins_with("field_"): return redirect.prompt(action)
 	if axle_fault and action.begins_with("axle_"): return axle_fault.prompt(action)
@@ -1330,15 +1401,18 @@ func context_text() -> String:
 		return "Finish or stow the rigging before entering the cab."
 	if action == "haul":
 		return "Take the vehicle to %s" % dropoff.sign
+	if action == "turn_wrecker": return TURN_WRECKER
+	if action == "other_bumper": return "Walk around to the tow eye on the bumper facing the winch."
+	if action == "stow_to_reposition": return STOW_TO_REPOSITION
 	if action == "winch" and special_work < 1.0:
 		if semi: return "Hold WINCH to bring the trailer back in line"
 		if boom_job(): return "Hold WINCH to lift clear, swing out and lower"
 		if _roll_job(): return "Hold WINCH to roll upright against the check line"
-	var extra := {"boom_space":"Move toward the open road · leave room to swing the car clear", "shore":"Set the wrecker back on the bank · at least 22 m from the sedan",
+	var extra := {"boom_space":"Move toward the open road · leave room to swing the car clear", "shore":"Set the wrecker back on the bank · leave at least 75 ft to the sedan",
 		"sling":"Swing boom over the car and set the lifting sling", "roll_hook":"Shackle the direct line to the axle sling",
 		"check_line":"Attach the second line to the opposite sling"}
 	if extra.has(action): return extra[action]
-	if action=="too_far" and boom_job(): return "Bring rear of wrecker within 15 m of the car"
+	if action=="too_far" and boom_job(): return "Back the rear of the wrecker to about 40 ft from the car"
 	if action=="cable" and boom_job(): return "Chock wheels and unfold recovery boom"
 	if vehicle_identity.get("heavy_recovery",false):
 		if action == "plow_blade": return "Go around the blade to the rear recovery eye"
@@ -1352,6 +1426,7 @@ func context_text() -> String:
 	return prompts.get(action,"")
 
 func _hint() -> String:
+	if phase == "rigged" and slip_cooldown > 0.0: return DRUM_SLIP_NOTE
 	if not in_cab and is_chocked() and fuel <= 0.0:
 		return reserve_hint()
 	if roof:
@@ -1390,13 +1465,13 @@ func _hint() -> String:
 	if tree_recovery and phase == "rigged" and special_work < 1.:
 		return tree_recovery.instruction(self) + ". Use the wrecker’s side-panel levers."
 	if phase == "scene" and boom_job():
-		return "Back toward the car. Leave 9–15 m between the rear controls and the casualty so the boom can swing clear."
+		return "Back toward the car. Leave about 40 ft between the rear controls and the casualty so the boom can swing clear."
 	if flowage:
 		if phase in ["scene","flared"]: return flowage.setup_note()
 		if phase == "cable": return "Walk the hook to the sedan. The orange wraps mark every ten feet on the long cable."
 		if phase == "rigged" and not flowage.creep: return "Go back to the truck and shift the drum to creep."
 	if phase == "scene" and recovery_kind()=="ice":
-		return "Stay on the bank, 22–52 m from the car. Set a flare at the rear controls and run the cable onto the ice."
+		return "Stay on the bank, 75–170 ft from the car. Set a flare at the rear controls and run the cable onto the ice."
 	if _county_plow():
 		if phase == "scene":
 			return "Park on firm road behind the plow and set a flare. Duane needs a short pull back onto the crown."
@@ -1405,11 +1480,13 @@ func _hint() -> String:
 	if phase == "cable":
 		if boom_job() and special_work<1.: return "Set the lifting sling from the rear boom controls."
 		if _roll_job() and special_work<1.: return "Attach the second line on the opposite side." if second_line else "Carry the main hook to the axle sling at the far wheels."
+	if phase in ["flared","cable"] and _reaches() and needs_winch_position():
+		return STOW_TO_REPOSITION if phase == "cable" else TURN_WRECKER
 	match phase:
 		"scene":
 			if not in_cab and near_casualty(CABLE_REACH):
 				return "Walk to the disabled vehicle and set a road flare."
-			return "Park on the shoulder within 35 m. Step out at a standstill and set a flare beside the disabled vehicle."
+			return "Park on the shoulder with the rear winch facing the nearest bumper, within 115 ft. Step out and set a flare beside the disabled vehicle."
 		"flared": return "Take the cable at the yellow WINCH panel above the wrecker’s left rear wheels."
 		"cable": return "Carry the hook to the tow eye on the bumper nearest the wrecker."
 		"rigged": return "Hook set. Walk back to the wrecker’s left rear panel to winch."
@@ -1447,7 +1524,7 @@ func interact() -> void:
 		show_note("%d gallons   ·   Seal %s intact. Take the snatch block at the side panel." % [tanker.gallons,tanker.seal],6.)
 		sound_event.emit("ratchet")
 		return
-	if a in ["milk_position","milk_seal","milk_settle"]:
+	if a in ["milk_position","milk_seal","milk_settle","turn_wrecker","other_bumper","stow_to_reposition"]:
 		show_note(context_text(),4.)
 		return
 	if a=="freight_position":
@@ -1621,7 +1698,7 @@ func _winch(operate:bool,dt:float) -> void:
 	var prev_work:=working
 	slip_cooldown=maxf(0,slip_cooldown-dt)
 	var paying := rollback_active and rollback_deck.motion == "pay"
-	working=(phase=="rigged" or paying) and not in_cab and operate and fuel>0.0 and in_range(panel_point(),2.7,false) and slip_cooldown<=0
+	working=(phase=="rigged" or paying) and not in_cab and operate and fuel>0.0 and _in_panel_reach() and slip_cooldown<=0
 	if working and ((vehicle_identity.heavy_recovery and not snatch_block) or (semi and not second_winch)):
 		working = false
 	if working and cot_at_line(): working = false
@@ -1696,7 +1773,7 @@ func _winch(operate:bool,dt:float) -> void:
 	tension=move_toward(tension,resistance*clampf(taut/.34,0,1),dt*(.23+taut*.38))
 	if tension>=.99:
 		slip_cooldown=1.14
-		show_note("Cable slipped · let the drum settle",slip_cooldown)
+		show_note(DRUM_SLIP_NOTE,slip_cooldown)
 		free_line=cable_span+.38
 		tension=.60
 		wear=minf(1,wear+.012)
@@ -1731,7 +1808,7 @@ func _winch(operate:bool,dt:float) -> void:
 			if _county_plow():
 				show_note("Plow free · Duane's taking the route back.",6.0)
 			else:
-				show_note("Pull complete. Answer the next call from the cab. Fax this slip at the yard.",8.0)
+				show_note("Pull complete. File the slip at Brandt’s OFFICE / FAX, or take another call on the cab radio.",8.0)
 			if chocks: chocks.queue_free()
 			chocks=null
 			sound_event.emit("ratchet")
@@ -1949,6 +2026,9 @@ func update_highlight() -> void:
 	highlight.visible=not in_cab and assist and phase=="cable" and near_casualty(9)
 	if highlight.visible:
 		var e:=nearest_eyelet()
+		if _direct_hookup() and not _clear_direct_pull(e):
+			highlight.hide()
+			return
 		highlight.global_position=side_eye(1.0 if second_line else -1.0) if _roll_job() and special_work<1. else eyelet_point(e)
 		highlight.rotation=Vector3(PI/2,car.rotation.y,0)
 

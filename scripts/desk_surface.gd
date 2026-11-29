@@ -357,8 +357,10 @@ func _menu() -> void:
 			var half := (width-56-12)*0.5
 			button("guidance", Rect2(x,first_row+row,half,button_height),"Directions & next action")
 			button("glossary", Rect2(x+half+12,first_row+row,half,button_height),"Glossary" if touch else "Glossary [F1]")
-			button("help", Rect2(x,first_row+row*2,half,button_height),"Operator guide")
-			button("yard_recovery", Rect2(x+half+12,first_row+row*2,half,button_height),"Stuck? Recover to yard")
+			var can_recover: bool = drawn.get("can_recover_to_yard",false)
+			button("help", Rect2(x,first_row+row*2,half if can_recover else width-56,button_height),"Operator guide")
+			if can_recover:
+				button("yard_recovery", Rect2(x+half+12,first_row+row*2,half,button_height),"Stuck? Recover to yard")
 			button("options", Rect2(x,first_row+row*3+18,half,button_height),"Cab settings")
 			button("title", Rect2(x+half+12,first_row+row*3+18,half,button_height),"Title screen")
 		"yard_recovery":
@@ -595,6 +597,16 @@ func _hud() -> void:
 	if not drawn.get("in_cab",true):
 		draw_circle(dim*0.5,1.7,Color(0.08,0.11,0.13,0.70))
 		draw_circle(dim*0.5,1.0,Color(0.92,0.95,0.90,0.82))
+		var plate_number := str(drawn.get("license_plate",""))
+		if not plate_number.is_empty():
+			var right := dim.x-HUD_MARGIN
+			if desk.is_touch_mode(): right -= TOP_ROW_HEIGHT+THUMB_GAP
+			var tag := Rect2(right-144,TOP_ROW_Y,144,49)
+			hud_panels.append(tag)
+			draw_rect(tag,CREAM)
+			draw_rect(tag.grow(-2),INK,false,1.5)
+			fitted(Rect2(tag.position+Vector2(4,3),Vector2(136,15)),"LICENSE PLATE",MONO,12,INK)
+			fitted(Rect2(tag.position+Vector2(4,18),Vector2(136,27)),plate_number,MONO,22,DARK)
 	var feedback := str(drawn.get("feedback",""))
 	if not feedback.is_empty() and not desk.glance:
 		var line_width := minf(dim.x-180,580)
@@ -714,25 +726,25 @@ func _driving_view() -> void:
 	else:
 		camera_box = Rect2(right-165,16,165,37)
 		_dash_key(camera_box,"C","Switch to cab" if chase else "Switch to chase")
-	var compass := Rect2(camera_box.position.x-COMPASS_WIDTH-COMPASS_GAP,maxf(6, camera_box.get_center().y-(36 if chase else 20)),COMPASS_WIDTH,41)
+	var show_beacons: bool = not chase and drawn.get("beacons_active",false)
+	var compass := Rect2(camera_box.position.x-COMPASS_WIDTH-COMPASS_GAP,7,COMPASS_WIDTH,41)
 	if not desk.is_touch_mode() and not desk.glance:
 		var route_key := Rect2(compass.position.x-COMPASS_GAP-135,16,135,37)
 		_dash_key(route_key,"T","Directions")
 		hit("talk_in",route_key)
 	hud_panels.append(compass)
 	_dash_compass(compass)
-	if chase:
-		var meter := Rect2(compass.position.x,compass.end.y+1,92,49)
-		hud_panels.append(meter)
-		switch_face(meter,Color("#292d29"),true)
-		draw_rect(meter.grow(-4),Color("#151b18"))
-		fitted(Rect2(meter.position+Vector2(7,1),Vector2(42,29)),"%d" % roundi(absf(float(drawn.get("speed_mph",0)))),LCD,23,AMBER,HORIZONTAL_ALIGNMENT_RIGHT)
-		fitted(Rect2(meter.position+Vector2(53,2),Vector2(32,27)),"MPH",MONO,13,CREAM)
-		var tank := clampf(float(drawn.get("fuel",1.0)),0.0,1.0)
-		var fuel_ink := Color("#f79775") if tank <= 0.15 else AMBER
-		fitted(Rect2(meter.position+Vector2(6,28),Vector2(80,16)),"FUEL  %d%%" % ceili(tank*100.0),MONO,12,fuel_ink)
-	elif drawn.get("beacons_active",false):
-		var indicator := Rect2(compass.position.x,compass.end.y+1,compass.size.x,22)
+	var meter := Rect2(compass.position.x,compass.end.y+1,COMPASS_WIDTH,49)
+	hud_panels.append(meter)
+	switch_face(meter,Color("#292d29"),true)
+	draw_rect(meter.grow(-4),Color("#151b18"))
+	fitted(Rect2(meter.position+Vector2(7,1),Vector2(42,29)),"%d" % roundi(absf(float(drawn.get("speed_mph",0)))),LCD,23,AMBER,HORIZONTAL_ALIGNMENT_RIGHT)
+	fitted(Rect2(meter.position+Vector2(53,2),Vector2(32,27)),"MPH",MONO,13,CREAM)
+	var tank := clampf(float(drawn.get("fuel",1.0)),0.0,1.0)
+	var fuel_ink := Color("#f79775") if tank <= 0.15 else AMBER
+	fitted(Rect2(meter.position+Vector2(4,28),Vector2(84,17)),"FUEL %d%%" % ceili(tank*100.0),MONO,14,fuel_ink)
+	if show_beacons:
+		var indicator := Rect2(meter.position.x,meter.end.y+1,meter.size.x,20)
 		hud_panels.append(indicator)
 		switch_face(indicator,RUBBER)
 		fitted(indicator,"BEACONS",MONO,16,AMBER)
@@ -855,7 +867,7 @@ func _milk_load_dial(load_shift: Vector2) -> void:
 
 func _tension_dial() -> void:
 	var value := clampf(float(drawn.get("tension",0.0)),0,1)
-	var slipping := str(drawn.get("prompt","")).contains("slipped")
+	var slipping := bool(drawn.get("drum_slipped",false))
 	var face := Rect2(dim.x*.5 - 65,dim.y*.64,130,75)
 	hud_panels.append(face)
 	var pivot := Vector2(face.get_center().x,face.position.y+51)

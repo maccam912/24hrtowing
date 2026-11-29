@@ -91,7 +91,7 @@ func build(parent: Node3D, ticket: Dictionary) -> void:
 	g.box(Vector3(.54,.72,4.60),Vector3(.15,.042,.060),STEEL)
 	g.box(Vector3(.55,.61,4.60),Vector3(.04,.17,.03),Color("#de8a57"))
 	Kit.label(shell,"PUMP  /  SEAL "+seal,Vector3(.20,.89,4.59),.054,CREAM)
-	Kit.label(shell,str(get_meta("plate")),Vector3(-.34,.22,-4.66),.089,CREAM,Vector3(0,PI,0))
+	Kit.license_plate(shell,str(get_meta("plate")),Vector3(-.34,.22,-4.66),.089,CREAM,Vector3(0,PI,0))
 	for side:float in [-1,1]:
 		Kit.label(shell,"GRADE A   •   BULK MILK",Vector3(side*1.215,1.43,1.24),.17,GREEN,Vector3(0,side*PI/2,0))
 		g.box(Vector3(side*1.04,.14,4.43),Vector3(.27,.14,.06),Color("#ac4640"))

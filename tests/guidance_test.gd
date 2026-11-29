@@ -157,6 +157,7 @@ func run() -> void:
 	game.rig.set_spawn(game.rig.job_site + Vector3.BACK * 12.0)
 	key(KEY_T)
 	check_driving_directions(game.subtitle)
+	await check_pending_fax()
 	var field: Dictionary = game.Dispatch.impossible(3,"level_field_car",Vector3(367,0,180),"farm","Kolpack Rd","west hay strip","Follow Kolpack south.")
 	game.accept(field)
 	game.rig.set_spawn(Vector3(-100,0,0),-PI/2)
@@ -215,3 +216,45 @@ func run() -> void:
 	if not failed:
 		print("CHECKS PASSED — keyboard and touch pause guidance, route, recovery steps and nearby actions")
 	quit(int(failed))
+
+func check_pending_fax() -> void:
+	game._recovered("ditch")
+	game.rig.in_cab = false
+	game.rig.foot = game.rig.get_truck_position()
+	game._refresh()
+	await tap("pause")
+	await tap("guidance")
+	check_text("green desk inside OFFICE / FAX",true)
+	check_text("another call on the cab radio",true)
+	await tap("close")
+	await tap("close")
+	key(KEY_J)
+	await redraw()
+	await tap("fax")
+	check_text("OUTBOX   /   1 slip to file",true)
+	check_text("OFFICE / FAX",true)
+	check_text("TOW BAN",true)
+	check_text("Fax slip",false)
+	await tap("close")
+
+	game.rig.foot = game.County.Sites.OFFICE_DOOR + Vector3.FORWARD
+	game._refresh()
+	check("OFFICE / FAX door" in game.state.hint_action,"A returning operator can identify the correct yard doorway")
+	game.rig.foot = game.County.Sites.OFFICE_DOOR + Vector3.BACK
+	game._refresh()
+	check("face the fax machine" in game.state.hint_action,"Inside the office the hint identifies the desk")
+	game.rig.foot = game.FAX + Vector3.FORWARD
+	game.rig.update_eyes()
+	game._refresh()
+	check("Tap USE" in game.state.hint_action,"The last step names the physical fax control")
+	key(KEY_J)
+	await redraw()
+	await tap("fax")
+	check_text("OUTBOX   /   1 slip ready to send",true)
+	await tap("send_fax")
+	check_text("OUTBOX",false)
+	check_text("Slip 1001 filed",true)
+	check(game.pending_slips.is_empty(),"Sending from the outbox clears it")
+	await tap("close")
+	game.rig.in_cab = true
+	game._refresh()

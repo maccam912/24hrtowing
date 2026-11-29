@@ -123,13 +123,13 @@ func run() -> void:
 	# A ditch customer wants a straight pull, then drives home. Leave the
 	# carrier bed locked and use its rear roller for the return line.
 	rig.set_spawn(Vector3.ZERO)
-	rig.start_job("ditch",Vector3(2.8,0,16),.2,{"variant":6})
+	rig.start_job("ditch",Vector3(2.8,0,16),PI+.2,{"variant":6})
 	stand_at(rig.car.position+Vector3.RIGHT*1.85)
 	operate("flare",rig.car.position)
 	panel()
 	operate("cable",rig.panel_point())
 	var rear_eye: Vector3 = rig.eyelet_point(1)
-	stand_at(rear_eye+Vector3.BACK*.85)
+	stand_at(rear_eye+rig.car.global_basis.z*.85)
 	operate("attach",rear_eye)
 	panel()
 	tick(1200,true)
