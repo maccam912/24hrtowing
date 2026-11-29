@@ -2,6 +2,9 @@ extends Node3D
 ## Paid county checks are offered beside the current tow. Findings belong to the accepted ticket.
 const Sites := preload("res://scripts/county_sites.gd")
 const Dryhouse := preload("res://scripts/ginseng_dryhouse.gd")
+# Public boat ramp at the waterward edge of the River Road apron.
+const RAMP := Vector3(-447.4,0,-160.5)
+const RAIL_WIDTH := 6.4
 const CHECKS := {
 	"parish":{"title":"Parish warming room","road":"County K","location":"St. Hedwig’s","point":Vector3(9,0,73),
 		"dispatch":"The county garage has two stranded motorists warming up. Before I send them down to St. Hedwig's, can you find out if the side door is open?",
@@ -11,12 +14,12 @@ const CHECKS := {
 		"observations":["Chalk says WARM ROOM. Somebody added a fresh arrow toward the side entrance.","Two more? Send them. We've got four cots left and they can keep their bags with them."],
 		"speaker":"PARISH VOLUNTEER","report":"Report four open cots","ack":"Copy, four cots at St. Hedwig's. I'll tell the garage to send those two to the side door. Thanks for asking.",
 		"result":"Volunteer confirmed four open cots at the side entrance."},
-	"landing":{"title":"Dam landing barrier","road":"Highway 64","location":"Dam landing","point":Vector3(-443,0,-32),
-		"dispatch":"Somebody crossing the bridge saw stripes lying in the snow at the dam landing. Can you check whether the ice-closure barrier is still up?",
-		"directions":"Take sixty-four west. Before the bridge, turn north at DAM LANDING. Stop on the bank at the striped barrier.",
-		"steps":["Look at the striped barrier from the bank.","Lift the free end onto its catch. Stay on the shore."],
-		"actions":["Inspect the fallen ice barrier","Hang the gate on its catch"],"buttons":["INSPECT","HANG GATE"],
-		"observations":["Hinge is still together. Wind pushed the free end off its catch.","Pin’s seated. The orange stripes face the landing approach again."],
+	"landing":{"title":"Dam landing barrier","road":"Highway 64","location":"Dam landing","point":RAMP+Vector3.RIGHT*6.0,
+		"dispatch":"Dam tender saw orange stripes down in the snow. Can you check the boat ramp at the end of River Road?",
+		"directions":"Take sixty-four west. Before the bridge, turn north at DAM LANDING. Follow River Road to the end. The public boat ramp cuts left toward the ice.",
+		"steps":["Check the fallen rail in the snow between the ramp posts.","Lift the rail into both post brackets. Stay on the shore."],
+		"actions":["Inspect the fallen ice barrier","Lift the rail back into the brackets"],"buttons":["INSPECT","HANG GATE"],
+		"observations":["Both brackets are empty. The whole rail is face up in the snow.","Both pins are in. The rail blocks the boat ramp again."],
 		"speaker":"BRANDT","report":"Report the gate secured","ack":"Copy, barrier up at the landing. I'll pass that to the dam tender. The entrance stays closed.",
 		"result":"Closure gate rehung and pinned from the bank."},
 	"dryhouse":{"title":"Lights at the dryhouse","road":"County K","location":"Duda Ginseng","point":Vector3(13,0,-212),
@@ -34,7 +37,8 @@ var beacon: Node3D
 var glow: Node3D
 var clock := 0.0
 var flashing := false
-var gate_target := 0.0
+var gate_target := 0.0 # 0 is seated, 1 is down in the snow.
+var gate_down := 0.0
 var flashes_seen := 0
 var watching_lit := false
 
@@ -87,27 +91,43 @@ func setup(county) -> void:
 	s.placard(Vector3(0,1.22,.09),"WARM ROOM",1.24,.40,0,"green",true)
 	s.placard(Vector3(0,.81,.10),"SIDE DOOR  →",1.24,.35,0,"dark",true)
 
-	# The striped rail is hinged above the shoreline. Its handle stays on the dry bank.
+	# The public ramp turns west off the end of River Road, north of both ice recovery approaches.
 	var bankside := Node3D.new()
-	bankside.position = Vector3(-446.4,county.ground_height(-446.4,-35.5),-35.5)
-	bankside.rotation.y = -PI*.5
+	bankside.position = county.surface_point(RAMP)
+	bankside.rotation.y = PI*.5 # The warning faces east, toward approaching traffic.
 	add_child(bankside)
 	var posts = Sites.new(county,county.Batch.new(bankside,county.materials))
-	posts.b(-1.45,.62,0,.25,1.25,.26,"wood",true)
-	posts.b(1.55,.62,0,.23,1.25,.26,"wood",true)
-	posts.b(1.55,1.18,0,.32,.12,.20,"post")
+	# The rutted slip branches off River Road and follows the bank down to the ice.
+	var previous := PackedVector3Array()
+	for station in range(-11,10):
+		var cross_section := PackedVector3Array()
+		for side: float in [-3.55,3.55]:
+			var at: Vector3 = county.surface_point(bankside.to_global(Vector3(side,0,station)))
+			cross_section.append(bankside.to_local(at)+Vector3.UP*.035)
+		if not previous.is_empty():
+			posts.draw.quad(previous[0],previous[1],cross_section[1],cross_section[0],"road",
+				PackedVector2Array([Vector2(-3.55,station-1),Vector2(3.55,station-1),Vector2(3.55,station),Vector2(-3.55,station)]))
+		previous = cross_section
+	for side: float in [-1.,1.]:
+		posts.b(side*3.26,.67,0,.27,1.55,.32,"wood",true)
+		posts.b(side*3.26,.86,.17,.42,.13,.35,"post")
+		for z: float in [-2.35,2.85]:
+			posts.b(side*3.72,.48,z,.22,1.04,.22,"wood",true)
+		posts.b(side*3.72,.76,.25,.17,.20,5.42,"wood",true)
+		posts.draw.add("mound",Vector3(side*2.87,.06,.63),Vector3(1.91,.44,1.56),"snow")
+		posts.draw.add("mound",Vector3(side*3.94,.02,1.47),Vector3(1.56,.61,4.10),"snow")
 	posts.draw.finish()
 	gate = Node3D.new()
 	gate.name = "LandingClosureRail"
-	gate.position = Vector3(-1.45,1.16,0)
 	bankside.add_child(gate)
 	var rail = Sites.new(county,county.Batch.new(gate,county.materials))
-	rail.b(1.50,0,0,3.0,.22,.095,"cream")
-	for i in 7:
+	rail.b(0,0,0,RAIL_WIDTH+.23,.62,.13,"cream",true)
+	for i in 14:
 		for side: float in [-1.,1.]:
-			rail.draw.box(Vector3(.16+i*.43,0,.059*side),Vector3(.20,.23,.019),"oxide",false,Vector3(0,0,-.36))
-	rail.placard(Vector3(1.5,-.23,.068),"ICE CLOSED",1.32,.30,0,"oxide",true)
+			rail.draw.box(Vector3(-3.04+i*.47,0,.073*side),Vector3(.23,.56,.02),"oxide",false,Vector3(0,0,-.36))
+	rail.placard(Vector3(0,0,.10),"DANGER   •   KEEP OFF ICE",3.15,.47,0,"oxide")
 	rail.draw.finish()
+	_set_gate_pose(0.0)
 
 	# Twin flashes belong to the local thermostat, fixed to the real outside wall.
 	beacon = Node3D.new()
@@ -136,8 +156,8 @@ static func point(county, id: String, step: int) -> Vector3:
 			xz = Vector2(9.1,73.3) if step == 0 else Vector2(13.72,76.58)
 			height = 1.12 if step == 0 else 1.0
 		"landing":
-			xz = Vector2(-446.2,-35.5) if step == 0 else Vector2(-446.1,-34.18)
-			height = .53 if step == 0 else .73
+			xz = Vector2(RAMP.x+.80,RAMP.z+(0.0 if step == 0 else 2.36))
+			height = .29
 		"dryhouse":
 			if step == 1:
 				return Dryhouse.grower_position(county)+Vector3.UP
@@ -147,16 +167,21 @@ static func point(county, id: String, step: int) -> Vector3:
 func sync(ticket: Dictionary, snap := false) -> void:
 	var id := str(ticket.get("id","")) if ticket.get("kind") == "field_visit" else ""
 	flashing = id == "dryhouse"
-	if id == "landing":
-		gate_target = -.31 if int(ticket.get("visit_step",0)) < 2 else 0.0
+	gate_target = 1.0 if id == "landing" and int(ticket.get("visit_step",0)) < 2 else 0.0
 	if snap:
-		gate.rotation.z = gate_target
+		_set_gate_pose(gate_target)
 	if not flashing:
 		flashes_seen = 0
 		watching_lit = false
 
+func _set_gate_pose(down: float) -> void:
+	gate_down = down
+	gate.position = Vector3(0,lerpf(1.08,.125,down),lerpf(.18,.77,down))
+	gate.rotation.x = -PI*.49*down
+
 func advance(dt: float, game) -> void:
-	gate.rotation.z = move_toward(gate.rotation.z,gate_target,dt*.85)
+	if gate_down != gate_target:
+		_set_gate_pose(move_toward(gate_down,gate_target,dt*1.4))
 	if game.rig.get_player_position().distance_squared_to(beacon.global_position) > 115.*115.:
 		glow.hide()
 		flashes_seen = 0

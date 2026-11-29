@@ -505,7 +505,7 @@ func _sighting_choices(c, p: Rect2, reports: Array, button_height: int) -> void:
 	var x := p.position.x+34
 	var width := p.size.x-68
 	if reports.is_empty():
-		c.multiline(Vector2(x,p.position.y+178),"Nothing to call in yet. If something catches your eye, look at it for a moment, then check back here.",c.subtle,22,c.CREAM,width,3)
+		c.multiline(Vector2(x,p.position.y+178),"No fresh sightings. Get a good look, then call it in within a minute. You can also examine evidence on foot.",c.subtle,22,c.CREAM,width,3)
 		return
 	var pages := ceili(float(reports.size()) / SIGHTINGS_PER_PAGE)
 	var page := clampi(c.desk.sighting_page,0,pages-1)
@@ -906,12 +906,12 @@ func _coffee(c, p: Rect2, s: Dictionary) -> void:
 	c.rule(x,p.position.y+224,w,LINE)
 	var cash := float(s.get("paid",0))
 	var buy: bool = s.get("at_counter",false) and cash >= ShopAccount.COFFEE_PRICE and float(s.get("coffee_left",0)) <= 0
-	var status := "Cash on hand  $%.2f" % cash
+	var status := "Warm hands and a brisker walk for two minutes outdoors."
 	if float(s.get("coffee_left",0)) > 0:
-		status = "Your last cup is still warm."
+		status = "Coffee left for %d seconds of outdoor work." % ceili(s.coffee_left)
 	elif cash < ShopAccount.COFFEE_PRICE:
 		status = "Cash on hand  $%.2f   ·   A cup costs 75¢." % cash
-	c.text(Vector2(x,p.position.y+268),status,c.HAND,26,FORM_BLUE)
+	c.fitted(Rect2(x,p.position.y+232,w,54),status,c.HAND,26,FORM_BLUE,HORIZONTAL_ALIGNMENT_LEFT)
 	var key := Rect2(x,p.end.y-116,(w-12)*.5,80)
 	if buy:
 		c.button("buy_coffee",key,"Buy coffee  ·  75¢",true)
@@ -948,7 +948,11 @@ func _impound_register(c, p: Rect2, s: Dictionary) -> void:
 	c.sheet(p,ORIGINAL)
 	var x := p.position.x+35
 	var width := p.size.x-70
-	_header(c,p,"BRANDT TOWING & RECOVERY","Impound register","YARD COPY",c.MONO)
+	var capacity := int(s.get("impound_capacity",0))
+	var total := int(s.get("impound_total",0))
+	var occupancy := "%d/%d HERE" % [mini(total,capacity),capacity]
+	if total > capacity: occupancy += "  ·  %d OVERFLOW" % (total-capacity)
+	_header(c,p,"BRANDT TOWING & RECOVERY","Impound register",occupancy,c.MONO)
 	var rows: Array = s.get("impound_rows",[])
 	if rows.is_empty():
 		c.text(Vector2(x,p.position.y+182),"No vehicles received.",c.HAND,28,FORM_BLUE)
@@ -1128,10 +1132,10 @@ func _parts(c, p: Rect2, s: Dictionary) -> void:
 		var location := "At Brandt yard office"
 		_equipment_card(c,left,"buy_yard_pump","Bulk-tank pump","Meter your own diesel beside the storage stalls.",ShopAccount.PRICES.yard_pump,
 			"Install pump","Installed" if s.get("yard_pump",false) else "",money,can_fit,location)
-		_equipment_card(c,right,"buy_coffee_maker","Shop coffeemaker","Brew a cup at the office bench before heading out.",ShopAccount.PRICES.coffee_maker,
+		_equipment_card(c,right,"buy_coffee_maker","Shop coffeemaker","Free hot coffee. Walk and carry line faster for two minutes outdoors.",ShopAccount.PRICES.coffee_maker,
 			"Install brewer","Installed" if s.get("coffee_maker",false) else "",money,can_fit,location)
 		left.position.y += size.y+8
-		_equipment_card(c,left,"buy_west_lot","West storage lot","Open the gate to twelve more impound spaces.",ShopAccount.PRICES.west_lot,
+		_equipment_card(c,left,"buy_west_lot","West storage lot","Twelve more stalls. Keep the $12 storage fee on incoming tows.",ShopAccount.PRICES.west_lot,
 			"Extend fence","Installed" if s.get("west_lot",false) else "",money,can_fit,location)
 		right.position.y += size.y+8
 		var gate := "Installed" if s.get("west_hold",false) else ("" if s.get("west_lot",false) else "Extend west lot first")

@@ -66,7 +66,7 @@ void vertex() {
 		density = 0.;
 	}
 	if (point.x > 440.8 && point.x < 449.2 && point.y > 321.0 && point.y < 331.1) { density = 0.; }
-	if (inside_fuel_store(point)) { density = 0.; }
+	if (inside_fuel_store(point) || inside_office(point)) { density = 0.; }
 	filaments = seed - storm_time * 2.4;
 	density *= falling_snow_at(point);
 	VERTEX = (VIEW_MATRIX * vec4(particle, 1.)).xyz;

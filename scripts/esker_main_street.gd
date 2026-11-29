@@ -139,10 +139,8 @@ func _fire_hall() -> void:
 	placard(Vector3(-7.43,11.68,9.17),"E.F.D.",3.53,1.01,PI,"oxide")
 	# The sign projects toward Main. The big white letters face traffic on both approaches.
 	site(95.5,8.5)
-	for z: float in [-1.55,1.55]: b(0,1.93,z,.17,3.86,.17,"post")
-	for side: float in [-1,1]:
-		placard(Vector3(side*.08,3.20,0),"FIRE",3.76,1.24,side*PI*.5,"oxide")
-		_painted_board(Vector3(side*.08,2.14,0),"ESKER  •  VOL.",3.76,.74,side*PI*.5)
+	for z: float in [-1.55,1.55]: footing(0,z,3.37,.17,.17,"post",true)
+	enamel_board(Vector3(0,2.90,0),5.34,PI*.5,"esker_fire",true)
 	site(HALL.x,HALL.y)
 	lamp(12,-2.7,5.8,true)
 	b(3.42,5.47,10.70,3.41,.11,.47,"fluoro")

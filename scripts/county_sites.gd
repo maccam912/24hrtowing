@@ -1,7 +1,10 @@
 extends RefCounted
 ## County architecture is built in site-local coordinates, then baked in culling cells.
 const SignMount = preload("res://scripts/sign_mount.gd")
-const OFFICE_TUBES := Vector3(-40.70,2.54,-37.91)
+const OFFICE_FLOOR := Rect2(-42.0,-42.2,10.0,7.7)
+const OFFICE_DOOR := Vector3(-39.55,0,-42.2)
+const OFFICE_TUBES := Vector3(-39.3,2.95,-36.4)
+const FAX := Vector3(-40.2,1.07,-35.65)
 const YARD_EAST_FENCE := -7.4
 const YardDrop = preload("res://scripts/yard_drop.gd")
 var world
@@ -63,11 +66,20 @@ func placard(at: Vector3, words: String, width: float, height: float, yaw: float
 	if both:
 		label(at-front*.054,words,font_height,yaw+PI,Color("#ece9d5"))
 
+func enamel_board(at: Vector3, width: float, yaw: float, artwork: String, both := false) -> void:
+	var angle := Vector3(0,yaw,0)
+	var front := Vector3.BACK.rotated(Vector3.UP,yaw)
+	var face := Vector3(width,width/3.,1)
+	draw.box(origin+at,Vector3(width,face.y,.12),"dark",false,angle)
+	draw.add("quad",origin+at+front*.066,face,artwork,angle)
+	if both:
+		draw.add("quad",origin+at-front*.066,face,artwork,Vector3(0,yaw+PI,0))
+
 func lamp(x: float,z: float, height := 6.0, actual := true, street_fixture := false) -> void:
 	var previous_origin := origin
 	origin.y = world.surface_point(p(x,0,z)).y
 	world.lamp_locations.sodium.append(p(x+.88,height-.07,z))
-	cyl(x,height*.5,z,.18,height,"wood")
+	cyl(x,height*.5,z,.18,height,"wood",true)
 	beam(Vector3(x,height-.2,z),Vector3(x+.85,height+.08,z),.09,.09,"post")
 	b(x+.88,height+.06,z,.9,.18,.46,"dark")
 	var bulb_draw = draw
@@ -103,7 +115,7 @@ func lamp(x: float,z: float, height := 6.0, actual := true, street_fixture := fa
 
 func street_sign(x: float,z: float, first: String, second: String) -> void:
 	site(x,z,world.ground_height(x,world.resolve_point(Vector3(0,0,z)).z))
-	cyl(0,1.8,0,.12,3.6,"post")
+	cyl(0,1.8,0,.12,3.6,"post",true)
 	var mount := SignMount.new()
 	mount.county = world
 	mount.position = origin + Vector3.UP * 3.10
@@ -116,7 +128,7 @@ func street_sign(x: float,z: float, first: String, second: String) -> void:
 
 func address(x: float,z:float, text: String, yaw: float) -> void:
 	site(x,z,world.ground_height(x,world.resolve_point(Vector3(0,0,z)).z))
-	b(0,.69,0,.11,1.38,.13,"wood")
+	b(0,.69,0,.11,1.38,.13,"wood",true)
 	placard(Vector3(0,1.3,0),text,1.24,.43,yaw,"green",true)
 
 func roof(x: float,y: float,z: float,w: float,h: float,d: float,mat := "snow") -> void:
@@ -218,10 +230,11 @@ func fence(a: Vector3, end: Vector3, height: float, mesh_fence := true, solid :=
 				draw.quad(previous,previous+up,foot+up,foot,"wire",PackedVector2Array([Vector2(left,0),Vector2(left,height),Vector2(right,height),Vector2(right,0)]))
 			else:
 				draw.beam(previous+Vector3.UP*.5,foot+Vector3.UP*.5,.035,.035,"post")
+			if solid:
+				var span := foot-previous
+				var tilt := atan2(span.y,Vector2(span.x,span.z).length())
+				draw.solid_box((previous+foot+up)*.5,Vector3(span.length(),height,.14),Vector3(0,-atan2(span.z,span.x),tilt))
 		previous = foot
-	if solid:
-		var middle := origin+(a+end)*.5+Vector3.UP*height*.44
-		draw.solid_box(middle,Vector3(length,height*.90,.16),Vector3(0,-atan2(end.z-a.z,end.x-a.x),0))
 
 func yard() -> void:
 	site(0,0)
@@ -257,42 +270,7 @@ func yard() -> void:
 	placard(Vector3(-50.7,5.42,-51.5),YardDrop.EVIDENCE.sign,7.4,.92,PI,"black")
 	placard(Vector3(-41.75,5.42,-44.8),YardDrop.EVIDENCE.sign,6.8,.92,PI*.5,"black")
 	placard(Vector3(-57.2,1.45,-84.9),"STORAGE",4.2,.67,0,"dark")
-	# Office window and sheltered fax counter face the yard. The fax interaction
-	# stands under a deep porch overhang at (-40,-39), with no wall blocking reach.
-	b(-38,1.82,-35.45,8,3.64,4.4,"silver",true)
-	b(-38,3.77,-35.45,8.5,.26,4.85,"snow")
-	b(-38.6,3.18,-38.65,6.8,.16,2.15,"silver")
-	b(-38.6,3.31,-38.65,6.95,.12,2.25,"snow")
-	for px: float in [-41.8,-35.4]:
-		b(px,1.56,-39.55,.14,3.12,.14,"post",true)
-	window(Vector3(-38.8,2.08,-37.72),2.5,1.30,PI)
-	b(OFFICE_TUBES.x,OFFICE_TUBES.y+.071,OFFICE_TUBES.z,1.14,.11,.26,"silver")
-	for z:float in [-.061,.018]:
-		b(OFFICE_TUBES.x,OFFICE_TUBES.y,OFFICE_TUBES.z+z,1.04,.045,.046,"fluoro")
-	b(-40.5,.81,-38.16,1.42,.18,.72,"wood")
-	for xx: float in [-41.05,-40.0]:
-		b(xx,.40,-38.1,.12,.80,.12,"dark")
-	b(-40.5,1.02,-38.14,.83,.27,.53,"cream")
-	b(-40.5,1.19,-37.97,.59,.28,.12,"white")
-	b(-40.5,1.17,-38.17,.54,.024,.045,"black")
-	b(-40.46,1.08,-38.45,.37,.018,.24,"white")
-	b(-40.78,1.19,-38.14,.105,.065,.36,"dark")
-	for zz:float in [-38.30,-38.01]:
-		b(-40.78,1.19,zz,.15,.10,.13,"black")
-	b(-40.39,1.18,-38.08,.20,.033,.080,"green")
-	for row in 3:
-		for col in 3:
-			b(-40.55+col*.070,1.17,-38.22-row*.04,.046,.021,.025,"dark")
-	b(-35.8,1.25,-37.74,1.2,2.5,.1,"green")
-	b(-35.4,.96,-37.82,.17,.053,.07,"post")
-	placard(Vector3(-38.1,3.03,-37.79),"OFFICE   /   FAX",4.2,.52,PI,"black")
-	# The yard's bulk tank feeds a metered hose beside the service counter.
-	b(-38.6,.73,-38.1,.71,1.46,.49,"oxide")
-	b(-38.6,1.33,-38.37,.57,.35,.07,"cream")
-	beam(Vector3(-38.17,1.14,-38.25),Vector3(-37.89,.34,-38.28),.075,.075,"black")
-	beam(Vector3(-37.89,.34,-38.28),Vector3(-37.69,.50,-38.29),.075,.075,"black")
-	beam(Vector3(-37.69,.50,-38.29),Vector3(-37.93,.98,-38.26),.075,.075,"black")
-	placard(Vector3(-38.1,2.53,-37.88),"PARTS  •  DIESEL",4.2,.46,PI,"green")
+	yard_office()
 	# Shop equipment sits just inside the fence outside the drop and parking lanes.
 	for i in 5:
 		var cx := -11.3-i*.77
@@ -303,12 +281,13 @@ func yard() -> void:
 	b(-13.5,.49,-81.5,.36,.85,.60,"wood")
 	b(-11.8,.49,-81.5,.36,.85,.60,"wood")
 	draw.add("cylinder",p(-12.7,1.04,-81.5),Vector3(1.28,2.64,1.28),"cream",Vector3(0,0,PI*.5))
+	draw.solid_box(p(-12.7,1.02,-81.5),Vector3(3.06,1.28,1.20))
 	for xx:float in [-14.02,-11.38]:
 		draw.add("mound",p(xx,1.04,-81.5),Vector3(.52,1.27,1.27),"cream")
 	b(-12.0,1.73,-81.5,.38,.18,.33,"oxide")
 	# Weathered porcelain yard sign, backs visible from either approach.
 	for zz: float in [-52.,-47.0]:
-		b(YARD_EAST_FENCE-.35,2.12,zz,.18,4.24,.18,"wood")
+		b(YARD_EAST_FENCE-.35,2.12,zz,.18,4.24,.18,"wood",true)
 	var sign_at := p(YARD_EAST_FENCE-.35,3.8,-49.5)
 	draw.box(sign_at,Vector3(6.5,2.17,.17),"oxide",false,Vector3(0,PI*.5,0))
 	for direction: float in [-1.,1.]:
@@ -318,21 +297,82 @@ func yard() -> void:
 	for j in 3:
 		cyl(-30,.22+j*.31,-36.6,.89,.29,"black")
 
+static func inside_office(point: Vector3) -> bool:
+	return point.y >= -.3 and point.y < 3.16 and OFFICE_FLOOR.has_point(Vector2(point.x,point.z))
+
+func yard_office() -> void:
+	# The level floor and open personnel door face the path from the bay latch.
+	var floor_center := OFFICE_FLOOR.get_center()
+	b(floor_center.x,.025,floor_center.y,OFFICE_FLOOR.size.x,.05,OFFICE_FLOOR.size.y,"wood")
+	b(floor_center.x,3.26,floor_center.y,10.45,.19,8.16,"cream",true)
+	b(floor_center.x,3.43,floor_center.y,10.55,.20,8.25,"snow")
+	for x: float in [OFFICE_FLOOR.position.x, OFFICE_FLOOR.end.x]:
+		b(x,1.58,floor_center.y,.19,3.16,7.7,"silver",true)
+	b(floor_center.x,1.58,OFFICE_FLOOR.end.y,10.0,3.16,.18,"cream",true)
+	b(floor_center.x,1.18,OFFICE_FLOOR.end.y-.10,9.85,.14,.04,"green")
+	b(-41.38,1.58,OFFICE_DOOR.z,1.24,3.16,.20,"silver",true)
+	b(-35.18,.52,OFFICE_DOOR.z,6.36,1.04,.20,"green",true)
+	b(-35.18,2.76,OFFICE_DOOR.z,6.36,.80,.20,"silver",true)
+	b(-35.18,1.70,OFFICE_DOOR.z,6.36,1.32,.08,"shop_glass",true)
+	for x: float in [-38.36,-36.25,-34.13,-32.0]:
+		b(x,1.70,OFFICE_DOOR.z,.10,1.37,.22,"cream")
+	b(OFFICE_DOOR.x,2.89,OFFICE_DOOR.z,2.42,.58,.22,"silver",true)
+	# The door is clipped open against the left jamb during the shift.
+	b(-40.77,1.28,-41.58,.10,2.54,1.20,"green",true)
+	b(-40.68,1.02,-41.10,.10,.07,.22,"brass")
+	b(OFFICE_DOOR.x,.057,-41.38,2.14,.05,1.49,"dark")
+	placard(Vector3(-39.4,2.91,-42.34),"OFFICE  /  FAX",3.70,.52,PI,"black")
+	placard(Vector3(-35.16,2.84,-42.34),"PARTS  •  DIESEL",4.12,.51,PI,"green")
+	b(OFFICE_TUBES.x,OFFICE_TUBES.y+.10,OFFICE_TUBES.z,1.85,.13,.35,"silver")
+	for z: float in [-.083,.083]:
+		b(OFFICE_TUBES.x,OFFICE_TUBES.y,OFFICE_TUBES.z+z,1.73,.052,.054,"fluoro")
+	var light := OmniLight3D.new()
+	light.position = OFFICE_TUBES+Vector3.DOWN*.36
+	light.light_color = Color("#ffedd2")
+	light.light_energy = 1.7
+	light.omni_attenuation = .94
+	light.omni_range = 8.0
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 26
+	light.distance_fade_length = 12
+	draw.parent.add_child(light)
+	b(-40.23,.47,-35.48,2.01,.92,1.03,"green",true)
+	b(-40.23,.96,-35.52,2.17,.11,1.13,"wood")
+	b(FAX.x,1.13,FAX.z,.83,.24,.53,"cream")
+	b(FAX.x,1.31,FAX.z+.18,.59,.28,.06,"white")
+	b(FAX.x,1.25,FAX.z-.04,.53,.025,.06,"black")
+	b(FAX.x+.04,1.045,FAX.z-.36,.36,.02,.30,"white")
+	b(FAX.x-.29,1.28,FAX.z,.10,.07,.36,"dark")
+	for z: float in [-.16,.16]:
+		b(FAX.x-.29,1.29,FAX.z+z,.15,.10,.12,"black")
+	b(FAX.x+.13,1.264,FAX.z+.055,.20,.032,.08,"green")
+	for row in 3:
+		for col in 3:
+			b(FAX.x-.08+col*.07,1.26,FAX.z-.09-row*.044,.05,.021,.029,"dark")
+	placard(Vector3(-40.2,1.85,-34.65),"DISPATCH FAX",1.61,.30,PI,"green")
+	# Labeled drawers and the parts catalog share the wall with the fax.
+	b(-37.96,.80,-35.02,.84,1.6,.71,"green",true)
+	for i in 3:
+		var y := .33+i*.46
+		b(-37.96,y,-35.40,.73,.41,.06,"post")
+		b(-37.96,y+.05,-35.445,.20,.045,.045,"dark")
+	b(-39.48,1.04,-35.73,.31,.045,.43,"oxide")
+	b(-39.48,1.07,-35.70,.23,.006,.21,"cream")
+	# A separate hose cabinet stays outside the office.
+	b(-32.73,.70,-42.53,.82,1.40,.42,"oxide",true)
+	b(-32.73,1.11,-42.76,.63,.33,.05,"cream")
+	beam(Vector3(-32.27,.96,-42.58),Vector3(-32.11,.31,-42.80),.08,.08,"black")
+	beam(Vector3(-32.11,.31,-42.80),Vector3(-32.45,.98,-42.79),.08,.08,"black")
+
 func storage_pad() -> void:
 	site(YardDrop.STORAGE.center.x, YardDrop.STORAGE.center.z)
 	var sign_at := Vector3(0, 2.35, -7.8)
 	var yaw := 1.08 # Face the open gate on County K.
 	var basis := Basis(Vector3.UP, yaw)
-	var rotation := Vector3(0, yaw, 0)
 	for side: float in [-1.0, 1.0]:
 		var leg := sign_at + basis.x * side * 1.75
 		b(leg.x, 1.15, leg.z, .14, 2.3, .14, "post", true)
-	draw.box(origin + sign_at, Vector3(4.8, 1.05, .14), "black", false, rotation)
-	var lettering := label(sign_at + basis.z * .085, YardDrop.STORAGE.sign, .92, yaw, Color("#ece9d5"))
-	var bold := FontVariation.new()
-	bold.base_font = world.county_font
-	bold.variation_opentype = {"weight": 740}
-	lettering.font = bold
+	enamel_board(sign_at,5.4,yaw,"brandt_impound",true)
 
 func drop_guide() -> void:
 	# Light the assigned bay and leave both ends open for the wrecker.
@@ -394,6 +434,7 @@ func esker() -> void:
 	for x:float in [-3.1,3.1]:
 		for z:float in [-3.1,3.1]:
 			beam(Vector3(x,0,z),Vector3(x*.69,37,z*.69),.27,.28,"post")
+			draw.solid_box(p(x*.980,2.25,z*.980),Vector3(.29,4.50,.30))
 		beam(Vector3(x,2,-3.1),Vector3(x*.83,10,2.65),.12,.12,"post")
 		beam(Vector3(x,2,3.1),Vector3(x*.83,10,-2.65),.12,.12,"post")
 	cyl(0,38.1,0,8.7,5.0,"silver")
@@ -430,15 +471,16 @@ func esker() -> void:
 	site(-30,14)
 	b(0,2.35,7,11.5,4.7,9,"oxide",true)
 	b(0,4.85,7,12,.30,9.5,"snow")
-	placard(Vector3(0,3.8,2.42),"ESKER TAP",7.8,.91,PI,"black")
+	enamel_board(Vector3(0,3.74,2.36),5.50,PI,"esker_tap")
 	for xx:float in [-3.4,3.4]:
 		window(Vector3(xx,2.0,2.44),2.1,1.3,PI,false)
 	b(0,1.35,2.42,1.5,2.70,.16,"dark")
 	for xx:float in [-134.,-98.,62.,105.]:
 		house(xx, 32 if xx<0 else -50)
 	site(0,0)
-	for x:float in [-118,-38,25,94]:
-		lamp(x,7.4 if x<0 else -7.4,6.3,true,true)
+	# The co-op lamp stands behind the westbound delivery pocket.
+	for at: Vector2 in [Vector2(-118,7.4),Vector2(-38,7.4),Vector2(22,-14.2),Vector2(94,-7.4)]:
+		lamp(at.x,at.y,6.3,true,true)
 
 func river_and_seat() -> void:
 	site(0,0)
@@ -495,6 +537,13 @@ func river_and_seat() -> void:
 	b(0,9.7,0,30.5,.55,13.6,"snow")
 	placard(Vector3(0,5.5,6.7),"TAMARACK COUNTY",15,1.15,0,"black")
 	lamp(-12,9,6.3)
+	# The county seal faces drivers coming east from Esker.
+	site(901,-12,world.ground_height(901,-12))
+	var yaw := -.82
+	for side: float in [-1.,1.]:
+		var leg := Vector3(side*1.72,0,0).rotated(Vector3.UP,yaw)
+		footing(leg.x,leg.z,2.22,.17,.17,"post",true)
+	enamel_board(Vector3(0,2.07,0),4.85,yaw,"tamarack_offices",true)
 	site(905,44)
 	for i in 3:
 		var a := Vector3(cos(i*TAU/3.)*3.5,0,sin(i*TAU/3.)*3.5)
@@ -508,7 +557,7 @@ func river_and_seat() -> void:
 			beam(ray*width*.5+Vector3.UP*y,other*width*.47+Vector3.UP*(y+3.3),.09,.09,"post")
 	cyl(0,61,0,1.2,.9,"red")
 
-func spruce_at(x: float, z: float, solid: bool) -> void:
+func spruce_at(x: float, z: float) -> void:
 	# Leave the surveyor's foot trail, the driveway and the new road passable.
 	if z >= -489 and z <= -408 and absf(x-lerpf(318.5,331.0,clampf((-413.0-z)/70.0,0,1))) < 2.6:
 		return
@@ -526,8 +575,8 @@ func spruce_at(x: float, z: float, solid: bool) -> void:
 	if world.Town.APRON.grow(10).has_point(Vector2(x,z)) or world.Town.CHEESE_YARD.grow(3).has_point(Vector2(x,z)) or world.Town.ZION_YARD.grow(1).has_point(Vector2(x,z)):
 		return
 	draw.spruce(origin, height, yaw)
-	if solid:
-		draw.solid_box(p(0,1.5,0),Vector3(.34,3,.34))
+	var trunk := clampf(height*.038,.25,.55)
+	draw.solid_box(p(0,1.5,0),Vector3(trunk,3.,trunk))
 
 func grove_at(x: float,z: float,number: int,radius: float) -> void:
 	for i in number:
@@ -538,7 +587,7 @@ func grove_at(x: float,z: float,number: int,radius: float) -> void:
 		var road_distance: float = world.road_distance(xx,real_z,false)
 		if road_distance < 15 or Rect2(-142,-98,200,199).has_point(Vector2(xx,zz)):
 			continue
-		spruce_at(xx,zz,road_distance < 55 and i%2 == 0)
+		spruce_at(xx,zz)
 
 func shelterbelts() -> void:
 	# Loose rows along the backs of the yard and fields give the gusts a
@@ -559,7 +608,7 @@ func shelterbelts() -> void:
 		for i in steps:
 			var at := start.lerp(end, float(i)/steps)
 			at += Vector2(rng.randf_range(-3.7,3.7),rng.randf_range(-3.7,3.7))
-			spruce_at(at.x,at.y,true)
+			spruce_at(at.x,at.y)
 
 func rural_grid() -> void:
 	house(431,246)
@@ -581,10 +630,10 @@ func rural_grid() -> void:
 	for row:Array in [[13,185,152],[13,490,230],[414,267,92],[789,438,155],[-13,-378,189],[413,490,117]]:
 		site(row[0],row[1])
 		if row[0]==414 and row[1]==267:
-			fence(Vector3.ZERO,Vector3(0,0,63),1.17,false)
-			fence(Vector3(0,0,75),Vector3(0,0,row[2]),1.17,false)
+			fence(Vector3.ZERO,Vector3(0,0,63),1.17,false,true)
+			fence(Vector3(0,0,75),Vector3(0,0,row[2]),1.17,false,true)
 		else:
-			fence(Vector3.ZERO,Vector3(0,0,row[2]),1.17,false)
+			fence(Vector3.ZERO,Vector3(0,0,row[2]),1.17,false,true)
 	for row in 15:
 		var z := -251. + row*5.
 		for column in 6:
@@ -679,9 +728,10 @@ func road_furniture() -> void:
 	for end_point:Array in [[-635,0,PI*.5],[world.East.CLOSURE_X,0,PI*.5],[455,-400,PI*.5],[-180,-400,PI*.5],[0,-420,0.],[-608,-280,0.],[-608,350,0.]]:
 		site(end_point[0],end_point[1])
 		placard(Vector3(0,1.4,0),"ROAD CLOSED",5.6,.7,end_point[2],"oxide",true)
+		draw.solid_box(origin+Vector3.UP*1.4,Vector3(5.6,.7,.10),Vector3(0,end_point[2],0))
 		for s:float in [-1.,1.]:
 			var offset := Basis(Vector3.UP,end_point[2])*Vector3(2.15*s,0,0)
-			b(offset.x,.74,offset.z,.19,1.49,.19,"wood")
+			b(offset.x,.74,offset.z,.19,1.49,.19,"wood",true)
 	site(0,0)
 
 func bare_ring(center: Vector3, radius: float) -> void:

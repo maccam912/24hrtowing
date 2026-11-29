@@ -404,7 +404,7 @@ func _recovery_levers() -> void:
 	if drawn.get("roof_slew",false):
 		keys = "↑  HOIST    ←  SLEW OUT    ↓  LOWER" if desk.is_touch_mode() else "W  HOIST    A  SLEW OUT    S  LOWER"
 	if drawn.has("drum_instruction"):
-		keys = "←  CHECK    ↑  MAIN    ↓  PAY OUT" if desk.is_touch_mode() else "A  CHECK    W  MAIN    S  PAY OUT"
+		keys = "↑/↓ MAIN IN/OUT    ←/→ CHECK IN/OUT" if desk.is_touch_mode() else "W/S MAIN IN/OUT    A/D CHECK IN/OUT"
 	fitted(Rect2(rect.position+Vector2(8,34),Vector2(width-16,27)),keys,MONO,15,AMBER)
 	hud_panels.append(rect)
 

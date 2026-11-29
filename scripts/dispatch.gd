@@ -433,7 +433,7 @@ static func issue_slip(job: Dictionary, start: float, pickup: float, drop: float
 	var hookup := 0 if look_only else 16
 	var winch := 0 if look_only else maxi(1, ceili(seconds / 60.0)) * 6
 	var storage := 12 if towed else 0
-	if job.has("wheel_fault") or job.get("recovery") in ["semi","milk"]:
+	if job.get("county_overflow",false) or job.has("wheel_fault") or job.get("recovery") in ["semi","milk"]:
 		storage = 0
 	var heavy_fee := HEAVY_FEE if job.get("heavy_recovery", false) else 0
 	var rate_fee := float(job.get("rate_fee",0.0)) if revised_rates else 0.0
@@ -443,6 +443,8 @@ static func issue_slip(job: Dictionary, start: float, pickup: float, drop: float
 		"start_odo":start, "pickup_odo":pickup, "drop_odo":drop, "loaded":mile,
 		"schedule":job.get("schedule",0.0), "call_out":38, "hookup":hookup, "winch":winch,
 		"storage":storage, "heavy_fee":heavy_fee, "pay":snappedf(pay,.01), "time":clock}
+	if job.get("county_overflow",false):
+		slip.county_overflow = true
 	if job.has("field_berm"):
 		slip.field_berm = job.field_berm
 		slip.handling = job.get("handling","")

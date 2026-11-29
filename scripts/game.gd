@@ -26,7 +26,7 @@ const WORLD_RASTER_HEIGHT := 288
 const SPAWN := Vector3(-27,0,-64)
 const TITLE_CAMERA_OFFSET := Vector3(-10.5,2.65,-7.0)
 const BAY: Vector3 = YardDrop.EVIDENCE.center
-const FAX := Vector3(-40,0,-39)
+const FAX := County.Sites.FAX
 const PUMP := Vector3(-71,0,18)
 const PUMP_ISLANDS := [PUMP + Vector3(-3.7,0,-2), PUMP + Vector3(3.7,0,-2)]
 const PARKING := [Vector3(-56,0,-80),Vector3(-49,0,-80),Vector3(-35,0,-80),Vector3(-27,0,-80),Vector3(-19,0,-80)]
@@ -108,6 +108,7 @@ var save_timer := 0.0
 var ui_timer := 0.0
 var direction_timer := 0.0
 var road_directions := RoadDirections.new()
+var pickup_triangle: Node3D
 var plow_heard := false
 var grower_visits := 0
 var visits := CountyVisits.new()
@@ -295,6 +296,8 @@ func _physics_process(dt: float) -> void:
 			_survey()
 			_check_lead_reminder(direction_timer)
 			direction_timer = 0.0
+	elif active and not finale.active and desk.page not in ["pause","guidance"]:
+		sightings.observations.age_reports(dt)
 	if at_heater:
 		rig.set_controls(Vector2.ZERO,Vector2.ZERO,false,true,dt)
 	if playing or at_heater:
@@ -312,12 +315,12 @@ func _physics_process(dt: float) -> void:
 		scanner.advance(dt,self)
 	broadcast.advance(dt,self)
 	var player_at: Vector3 = rig.get_player_position()
-	var in_store: bool = not rig.in_cab and county.inside_fuel_store(player_at)
+	var indoors: bool = not rig.in_cab and county.indoors(player_at)
 	var playing_shift: bool = active and not desk.is_title()
 	if playing:
 		county.fire_bay.advance(job.get("site") == "fire_hall" and mode == "haul",rig,dt)
-	county.follow_camera(world_view.get_camera_3d().global_position,rig.in_cab and playing_shift,in_store)
-	ambience.mix(player_at,rig.in_cab,in_store,audio.calm,playing_shift,dt,desk.is_blocking())
+	county.follow_camera(world_view.get_camera_3d().global_position,rig.in_cab and playing_shift,indoors)
+	ambience.mix(player_at,rig.in_cab,indoors,audio.calm,playing_shift,dt,desk.is_blocking())
 	if active and not desk.is_title() and desk.page not in ["pause", "guidance"]:
 		if sub_time > 0.0:
 			sub_time = maxf(.05 if audio.cue_busy() else 0.0,sub_time-dt)
@@ -326,7 +329,7 @@ func _physics_process(dt: float) -> void:
 	if ui_timer >= 0.10 or rig.is_stopped() != state.truck_stopped:
 		ui_timer = 0.0
 		_refresh()
-	audio.mix_truck(rig.get_status(),playing_shift,playing,dt,county.storm_gust,in_store,player_at.distance_to(rig.get_truck_position()))
+	audio.mix_truck(rig.get_status(),playing_shift,playing,dt,county.storm_gust,indoors,player_at.distance_to(rig.get_truck_position()))
 	if not desk.is_touch_mode() and DisplayServer.get_name() != "headless":
 		var capture := Input.MOUSE_MODE_CAPTURED if playing else Input.MOUSE_MODE_VISIBLE
 		if Input.mouse_mode != capture:
@@ -560,7 +563,7 @@ func _action(id: String) -> void:
 				rig.warmth = 1.0
 				rig.coffee_left = Rig.HOT_COFFEE_SECONDS
 				desk.dismiss()
-				speak("MAI","Seventy-five cents. Here, take the lid. It'll stay warm on the way out.")
+				speak("MAI","Seventy-five cents. Keeps your hands warm and puts a little spring in your step out there.")
 				save()
 		"talk_mai":
 			if desk.page == "coffee" and _at_counter():
@@ -606,7 +609,7 @@ func _advance_shift_clock(dt: float) -> void:
 	fuel_can.advance(self,dt)
 
 func at_office() -> bool:
-	return not rig.in_cab and _near(FAX,4.4)
+	return not rig.in_cab and County.Sites.inside_office(rig.foot) and _near(FAX,2.9)
 
 func at_pump() -> bool:
 	return not rig.in_cab and (_near(PUMP_ISLANDS[0],4.5) or _near(PUMP_ISLANDS[1],4.5))
@@ -935,6 +938,7 @@ func _start_fieldwork() -> void:
 		rig.start_job(job.kind,county.resolve_point(job.point),job.angle,job)
 	else:
 		rig.end_job()
+	_place_pickup_triangle()
 	sync_survey_scene()
 	visits.sync(job)
 
@@ -992,8 +996,48 @@ func sync_survey_scene() -> void:
 	county.set_tripod_collected(held or packed_tripod or campaign.released)
 	county.set_rod_case_read(survey.notes.has("rod"))
 
+func _place_pickup_triangle() -> void:
+	if is_instance_valid(pickup_triangle):
+		pickup_triangle.hide()
+		pickup_triangle.queue_free()
+	pickup_triangle = null
+	if mode != "fieldwork" or rig.phase != "scene" or job.has("case_id") or job.get("kind") not in ["ditch","hazard","passenger"]:
+		return
+	var car := Vector2(rig.job_site.x,rig.job_site.z)
+	var road := current_road_map().nearest_section(car)
+	if road.is_empty(): return
+	var outward: Vector2 = car-road.point
+	if outward.length() < 7.7: return
+	var edge: Vector2 = road.point+outward.normalized()*5.2
+	var axis: Vector2 = road.section.b-road.section.a
+	pickup_triangle = Rig.Scene.pickup_triangle(world,county.surface_point(Vector3(edge.x,0,edge.y)),atan2(axis.x,axis.y))
+
+func _pickup_talk_in() -> String:
+	if rig.phase != "scene" or not is_instance_valid(pickup_triangle): return ""
+	var edge := pickup_triangle.global_position
+	if rig.flat_distance(rig.get_player_position(),edge) > 65.: return ""
+	var offset := Vector2(rig.job_site.x-edge.x,rig.job_site.z-edge.z)
+	var direction := RoadDirections.cardinal(offset)
+	var feet := maxi(5,roundi(offset.length()*3.28084/5.)*5)
+	var where := str({"tree":" up in the trees","roof":" on the roof","ice":" out on the ice"}.get(job.get("recovery",""),""))
+	return "Look for the red triangle on the %s shoulder. The car is about %d feet beyond it%s." % [direction,feet,where]
+
+func _arrival_talk_in() -> void:
+	if mode != "fieldwork" or not rig.in_cab or sub_time > 0.0 or not survey.tracked_lead.is_empty(): return
+	if rig.phase == "passenger" and not job.get("rider_called_turn",false):
+		var words := Rides.local_approach(job,rig.get_truck_position())
+		if not words.is_empty():
+			job.rider_called_turn = true
+			speak("DRIVER",words)
+	elif rig.phase == "scene" and not job.get("called_shoulder",false):
+		var words := _pickup_talk_in()
+		if not words.is_empty():
+			job.called_shoulder = true
+			speak("DISPATCH",words)
+
 func _survey() -> void:
 	var pos: Vector3 = rig.get_truck_position()
+	_arrival_talk_in()
 	if received_pool_car and pos.distance_to(received_pool_car.global_position)>190 and not _near(received_pool_car.global_position,190):
 		_set_pool_receipt({})
 	if received_freight and pos.distance_to(received_freight.global_position)>190 and not _near(received_freight.global_position,190):
@@ -1065,13 +1109,13 @@ func _site_action() -> String:
 	# The panel and doors can sit within reach of the fax, chain or field book.
 	if rig.action_id() == "drop" or (held and _near(BAY,16.0) and rig.action_id() == "enter"):
 		return ""
-	if is_facing(FAX,4.4):
+	if at_office() and is_facing(FAX,2.9):
 		return "fax"
 	if is_facing(County.Fittings.REGISTER,2.6):
 		return "impound_register"
 	if DieselNozzle.at_yard_nozzle(self):
 		return "bulk_pump"
-	if county.yard_brewer and is_facing(County.Fittings.COFFEE,2.7):
+	if county.yard_brewer and County.Sites.inside_office(rig.foot) and is_facing(County.Fittings.COFFEE,2.7):
 		return "yard_coffee"
 	if held and is_facing(county.bay_latch_point(),2.7):
 		return "unlock" if bay_locked else "lock"
@@ -1142,14 +1186,13 @@ func _interact() -> void:
 		"inspect_sighting":
 			var note := sightings.observations.inspectable(self,sightings)
 			if not note.is_empty():
-				sightings.observations.remember(note)
-				sightings.observations.mark_inspected(note.key)
+				sightings.observations.remember(note,true)
 				show_message("BRANDT",sightings.Reports.inspection(note.kind))
 				save()
 		"unit","rod","house","farm_ring":
 			survey.record(site,rig.odo)
 			if site == "farm_ring":
-				sightings.observations.remember({"key":site,"kind":site})
+				sightings.observations.remember({"key":site,"kind":site},true)
 			if site in ["house","farm_ring"]:
 				finish_favor("farm")
 			if site == "rod":
@@ -1237,7 +1280,7 @@ func _interact() -> void:
 				open_tape.plate = strip.get_meta("plate","")
 				var note := sightings.observations.inspectable(self,sightings)
 				if note.get("kind") == "roadside_tape":
-					sightings.observations.remember(note)
+					sightings.observations.remember(note,true)
 				_refresh()
 				desk.show_document("checked_tape",state)
 				save()
@@ -1254,12 +1297,12 @@ func _interact() -> void:
 			desk.show_document("reserve_transfer",state)
 		"yard_coffee":
 			if rig.coffee_left > 0:
-				show_message("BRANDT","Still have coffee in my cup.")
+				show_message("BRANDT","Still hot. About %d seconds of work left in this cup." % ceili(rig.coffee_left))
 			else:
 				rig.warmth = 1.0
 				rig.coffee_left = Rig.HOT_COFFEE_SECONDS
 				ambience.pour_coffee()
-				show_message("BRANDT","Fresh cup for the road.")
+				show_message("BRANDT","Fresh cup. Keeps my hands warm and my feet moving out on the line.")
 		"coffee":
 			_refresh()
 			desk.show_document("coffee",state)
@@ -1378,10 +1421,15 @@ func _dropped() -> void:
 		filed_card = _custody_record()
 		sync_survey_scene()
 	else:
+		job.county_overflow = stored.size() >= _yard_capacity()
 		stored.append({"number":job.number,"route":job.route,"variant":job.get("variant",2),"plate":job.plate,"vin":job.vin,
 			"heavy_recovery":job.get("heavy_recovery",false),"vehicle":job.get("vehicle",""),"location":job.get("location",""),"time":drop_time,
 			"checked_tape":Rig.Scene.Tape.imprint(job),"untaped":job.get("untaped",false)})
-		rig.show_note("Vehicle logged into storage stall %d. File the slip at the office fax." % stored.size(),5.0)
+		var record := _storage_tag(stored.size()-1)
+		if job.county_overflow:
+			rig.show_note("Yard full. County overflow takes this car and its $12 storage fee.",7.0)
+		else:
+			rig.show_note("%s · %d of %d stalls occupied. File the slip at the office fax." % [record.stall,stored.size(),_yard_capacity()],6.0)
 	rig.end_job()
 	_display_storage()
 	save()
@@ -1392,6 +1440,9 @@ func turn_storage_north() -> void:
 			stored[i] = {"route":stored[i]}
 		stored[i].turned_north = true
 	_display_storage()
+
+func _yard_capacity() -> int:
+	return PARKING.size()+(County.Fittings.WEST_STALLS if county.west_lot_open else 0)
 
 func _display_storage() -> void:
 	held_pickup = null
@@ -1405,8 +1456,7 @@ func _display_storage() -> void:
 		if not hold_door_open:
 			Rig.Scene.close_driver_door(held_pickup)
 		physical_cars.append(held_pickup)
-	var capacity := PARKING.size()+(County.Fittings.WEST_STALLS if county.west_lot_open else 0)
-	for i in mini(stored.size(),capacity):
+	for i in mini(stored.size(),_yard_capacity()):
 		var entry: Dictionary = stored[i] if stored[i] is Dictionary else {"route":stored[i]}
 		var facing := 0.0 if entry.get("turned_north",false) or int(entry.get("number",i)) % 2 == 0 else PI
 		var stall: Vector3 = PARKING[i] if i < PARKING.size() else County.Fittings.west_stall(i-PARKING.size())
@@ -1414,6 +1464,9 @@ func _display_storage() -> void:
 		ticket["yard_tag"] = str(entry.get("number","YARD"))
 		var car = rig.store_vehicle(entry.route,stall,facing,ticket)
 		if car is Node3D:
+			var size: Vector3 = car.get_meta("body_size")
+			var shape = County.Batch.new(car,county.materials)
+			shape.solid_box(Vector3(0,.80,0),Vector3(size.x*2,1.35,size.z*2))
 			car.set_meta("storage_row",i)
 			physical_cars.append(car)
 
@@ -1555,6 +1608,8 @@ func _file_slip(slip: Dictionary) -> void:
 	elif case_id == "farm":
 		survey.farm_order = "filed"
 	fax_text = "TO  BRANDT TOWING & RECOVERY\nRE  SERVICE SLIP %04d\n\nReceived for county review.\nCall-out  $%d    Hookup  $%d\nWinch  $%d    Storage  $%d\nLoaded  %.1f mi @ $3.25" % [slip.number,slip.call_out,slip.hookup,slip.winch,slip.storage,slip.loaded]
+	if slip.get("county_overflow",false):
+		fax_text += "\nYard full at intake. Storage payable to county overflow."
 	if slip.kind == "field_visit":
 		fax_text += "\nFinding   "+str(slip.finding)
 	if slip.has("sheriff_order"):
@@ -1584,9 +1639,6 @@ func _file_slip(slip: Dictionary) -> void:
 			fax_text += "\nLess county fuel can   $%.2f" % (prior_fuel_due-account.fuel_due)
 		if prior_recovery_due > account.recovery_due:
 			fax_text += "\nLess yard recovery   $%.2f" % (prior_recovery_due-account.recovery_due)
-		# A later tow may already be parked when an earlier invoice settles the batch.
-		stored = stored.filter(func(car): return car is Dictionary and car.get("number",0) > slip.number)
-		_display_storage()
 	if slip.has("receipt"):
 		fax_text += "\f" + str(slip.receipt)
 	if not lead.is_empty():
@@ -1638,6 +1690,8 @@ func _procedure() -> String:
 		"fieldwork":
 			if job.kind == "passenger":
 				if rig.phase == "passenger":
+					var approach := Rides.local_approach(job,rig.get_truck_position())
+					if not approach.is_empty(): return approach
 					return Rides.approach(job) + " At a full stop, use the door to let the passenger out."
 				if rig.phase == "boarding":
 					return "Keep the truck stopped while the driver walks to the passenger door."
@@ -1659,7 +1713,7 @@ func _procedure() -> String:
 		"invoice":
 			if job.get("kind") == "hold" and not bay_locked:
 				return _chain_instruction()
-			return "Walk to the office fax at the yard door. File the tow slip."
+			return "Go inside the yard office and fax the tow slip."
 	return ""
 
 func _contract_hint(site: String) -> Dictionary:
@@ -1745,7 +1799,7 @@ func _contract_hint(site: String) -> Dictionary:
 			elif rig.in_cab:
 				instruction = "Park by the OFFICE / FAX sign and get out."
 			else:
-				instruction = "Walk to the fax under the OFFICE / FAX sign."
+				instruction = "Go through the OFFICE / FAX doorway. Look for the green dispatch desk."
 	return {"hint_title":title, "hint_action":instruction}
 
 func _prompt(site: String = _site_action()) -> String:
@@ -1828,6 +1882,9 @@ func _road_note() -> Dictionary:
 	var identity := "%s, plate %s." % [job.vehicle,job.plate]
 	if job.kind == "passenger":
 		identity += " %s is waiting by the car." % Rides.rider(job).person
+	var nearby := _pickup_talk_in()
+	if not nearby.is_empty():
+		return {"title":"Pickup   /   %s" % job.location,"instruction":nearby + " " + identity}
 	if note.is_empty():
 		return {"title":"Pickup   /   %s" % job.location,"instruction":identity}
 	note.instruction += " " + identity
@@ -1877,6 +1934,9 @@ func _route_note(favor_site := "") -> Dictionary:
 			var drop := Rides.target(job)
 			target = Vector2(drop.x,drop.z)
 			landmark = Rides.destination(job)
+			var approach := Rides.local_approach(job,at)
+			if not approach.is_empty():
+				return {"title":"Passenger   /   " + landmark,"instruction":approach}
 	if not favor_site.is_empty() or (mode == "fieldwork" and not job.is_empty()):
 		if p.distance_to(target) < 23.0:
 			return {}
@@ -1896,6 +1956,8 @@ func _route_note(favor_site := "") -> Dictionary:
 	return note
 
 func _refresh() -> void:
+	if is_instance_valid(pickup_triangle):
+		pickup_triangle.visible = mode == "fieldwork" and rig.phase == "scene"
 	var s: Dictionary = rig.get_status()
 	var ticket := job.duplicate()
 	if not job.is_empty() and (not pickup_time.is_empty() or mode in ["haul","return","invoice"]):
@@ -1975,6 +2037,8 @@ func _refresh() -> void:
 	if site == "visit_stop" and not desk.is_touch_mode():
 		state.feedback = "E   "+_prompt(site)
 	state["passenger_drop"] = site == "let_out"
+	if rig.in_cab and mode == "fieldwork" and rig.phase == "passenger" and Rides.at_drop(job,rig.get_truck_position()) and not rig.is_stopped() and state.feedback.is_empty():
+		state.feedback = "Passenger drop  ·  Stop anywhere here"
 	state["tower_height"] = casework.tower_height
 	state.merge(rig.recovery_view(),true)
 	state["tower_top"] = casework.tower_height == County.CaseSites.TANK_PLATFORM
@@ -2031,7 +2095,7 @@ func save() -> void:
 	if not active or not rig:
 		return
 	save_timer = 0
-	saved_data = {"completed":completed,"declined_visit":declined_visit,"mode":mode,"rig":rig.save_state(),"slips":slips,"pending_slips":pending_slips,
+	saved_data = {"version":Ledger.VERSION,"completed":completed,"declined_visit":declined_visit,"mode":mode,"rig":rig.save_state(),"slips":slips,"pending_slips":pending_slips,
 		"fire_bay":{"lift":county.fire_bay.lift,"travel":county.fire_bay.travel},
 		"received_pool":pool_receipt,
 		"received_freight":received_freight.delivery_record() if received_freight else {},
@@ -2127,6 +2191,7 @@ func _restore(saved: Dictionary) -> void:
 	sync_survey_scene()
 	visits.sync(job,true)
 	rig.restore_state(rig_state)
+	_place_pickup_triangle()
 	_prepare_offers()
 	if account.owns("rollback"):
 		if fleet.parked.is_empty(): fleet.receive(rig)

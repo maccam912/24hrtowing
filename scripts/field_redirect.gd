@@ -7,7 +7,7 @@ const SITES := [
 	{"road_x":400., "gate_z":490., "opening":-1., "road":"Kolpack Rd","landmark":"north hay gate","site":"kolpack_pasture",
 	 "directions":"Follow Kolpack south across Hendricks. Look on the left where the west end of the hay lane meets the road."}
 ]
-const ANCHORS := [Vector2(7.6,12.),Vector2(9.9,16.8)]
+const ANCHORS := [Vector2(6.7,15.2),Vector2(9.9,16.8)]
 const FENCE_X := 13.
 const EYE_HEIGHT := .84
 const BLOCK_CLEARANCE := 2.6

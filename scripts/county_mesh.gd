@@ -1,6 +1,8 @@
 extends RefCounted
 ## Groups static props by 96 m cells. Godot can cull a farm or a grove as a unit.
 const CELL := 96.0
+# Layer 1 also includes terrain. The truck body sweeps against solid fixtures only.
+const OBSTACLE_LAYER := 4
 const Spruce = preload("res://scripts/spruce_mesh.gd")
 var parent: Node3D
 var materials: Dictionary
@@ -69,6 +71,7 @@ func solid_box(p: Vector3, size: Vector3, angle := Vector3.ZERO) -> void:
 	var key := _cell(p)
 	if not collision_bins.has(key):
 		var body := StaticBody3D.new()
+		body.set_collision_layer_value(OBSTACLE_LAYER,true)
 		parent.add_child(body)
 		collision_bins[key] = body
 	var shape := BoxShape3D.new()

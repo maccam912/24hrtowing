@@ -5,6 +5,7 @@ extends RefCounted
 
 const Dispatch := preload("res://scripts/dispatch.gd")
 const Campaign := preload("res://scripts/county_case.gd")
+const Visits := preload("res://scripts/county_visits.gd")
 
 ## Steps that need only the saved data. Returns an upgraded copy.
 static func before_restore(save: Dictionary, lines: Dictionary) -> Dictionary:
@@ -22,7 +23,41 @@ static func before_restore(save: Dictionary, lines: Dictionary) -> Dictionary:
 		_plat_positions(s.rig)
 		for departure: Dictionary in s.rig.get("departures",[]):
 			_plat_positions(departure)
+	if int(s.get("version",0)) < 6:
+		_restore_paid_impounds(s)
+		if ticket.get("kind") == "field_visit" and ticket.get("id") == "landing":
+			var landing: Dictionary = Visits.CHECKS.landing
+			ticket.merge(Dispatch.pack({"point":landing.point,"directions":landing.directions,"dispatch":landing.dispatch}),true)
 	return s
+
+## Batch payments in older shifts removed the cars on all settled invoices.
+## Those invoices are still in dispatch order and identify the original intake.
+static func _restore_paid_impounds(s: Dictionary) -> void:
+	var slips: Array = s.get("slips",[])
+	var paid_count := slips.size() - slips.size()%3
+	if paid_count == 0: return
+	var known := {}
+	for car in s.get("stored",[]):
+		if car is Dictionary: known[int(car.get("number",0))] = true
+	var recovered := []
+	for i in paid_count:
+		var slip: Dictionary = slips[i]
+		if slip.get("kind") != "hazard" or int(slip.get("storage",0)) <= 0 or slip.has("sheriff_order"):
+			continue
+		var number := int(slip.get("number",0))
+		if number <= 0 or known.has(number): continue
+		var tag := {}
+		for field in ["number","vehicle","vin","plate","location","time","checked_tape"]:
+			if slip.has(field): tag[field] = slip[field]
+		tag.route = Dispatch._site_on_slip(slip)
+		tag.heavy_recovery = float(slip.get("heavy_fee",0.0)) > 0
+		var variant := Dispatch.VEHICLES.find(slip.get("vehicle",""))
+		if variant >= 0: tag.variant = variant
+		elif slip.get("case_id") == "angie": tag.variant = 0
+		recovered.append(tag)
+		known[number] = true
+	if not recovered.is_empty():
+		s.stored = recovered + s.get("stored",[])
 
 static func _plat_positions(snapshot: Dictionary) -> void:
 	for key in ["truck","foot","site","car","witness","flare"]:

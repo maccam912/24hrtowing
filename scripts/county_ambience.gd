@@ -39,7 +39,7 @@ func set_brewer(fitted: bool) -> void:
 func pour_coffee() -> void:
 	if brewer_fitted: activity.pour = 0.
 
-func mix(at: Vector3, in_cab: bool, in_store: bool, calm: float, active: bool, dt: float, paperwork_open := false) -> void:
+func mix(at: Vector3, in_cab: bool, inside: bool, calm: float, active: bool, dt: float, paperwork_open := false) -> void:
 	for id: String in SITES:
 		var site: Dictionary = SITES[id]
 		var speaker: AudioStreamPlayer3D = sources[id]
@@ -57,9 +57,9 @@ func mix(at: Vector3, in_cab: bool, in_store: bool, calm: float, active: bool, d
 		var distance := at.distance_to(site.point)
 		if playing and distance < float(site.reach):
 			gain = db_to_linear(site.db) * (1. - smoothstep(site.near,site.reach,distance))
-			if id == "cooler":
-				if not in_store: gain *= .12
-			elif in_cab or in_store:
+			if id in ["cooler","office","brewer","pour"]:
+				if not inside: gain *= .12
+			elif in_cab or inside:
 				gain *= .20 if in_cab else .08
 			if paperwork_open and id in ["office","yard"]:
 				gain *= .38

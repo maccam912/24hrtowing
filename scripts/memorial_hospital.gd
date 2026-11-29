@@ -1,7 +1,7 @@
 extends "res://scripts/county_sites.gd"
 ## The passenger loop is off Highway 64, just west of the county offices.
 const LOT := Rect2(822,4,62,43)
-const DROP := Rect2(829,14,48,10)
+const DROP := Rect2(823,6.5,60,18.5)
 const CURB := Vector3(852,0,19)
 const DOOR := Vector3(853,0,27)
 

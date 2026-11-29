@@ -3,7 +3,7 @@ extends "res://scripts/county_sites.gd"
 ## Brandt meter a partial fill on the storage side of the yard.
 const NOZZLE := Vector3(-10.6,1.23,-79.6)
 const REGISTER := Vector3(-56.8,1.10,-73.6)
-const COFFEE := Vector3(-29.6,1.16,-41.2)
+const COFFEE := Vector3(-33.8,1.16,-35.33)
 
 func assemble(dispenser: bool, brewer: bool) -> void:
 	_register_desk()
@@ -32,7 +32,8 @@ func _metered_hose() -> void:
 
 func _coffee_shelf() -> void:
 	origin = Vector3(COFFEE.x,0,COFFEE.z)
-	b(0,.91,0,2.22,.12,.78,"wood",true)
+	b(0,.91,0,2.22,.12,.78,"wood")
+	draw.solid_box(p(0,.49,0),Vector3(2.22,.98,.78))
 	for x: float in [-.9,.9]:
 		for z: float in [-.27,.27]:
 			b(x,.43,z,.09,.86,.09,"post")

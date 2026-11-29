@@ -82,7 +82,7 @@ func route_points(start: Dictionary, end: Dictionary) -> PackedVector2Array:
 			unique.append(point)
 	return unique
 
-static func _cardinal(direction: Vector2) -> String:
+static func cardinal(direction: Vector2) -> String:
 	return ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"][posmod(roundi(rad_to_deg(atan2(direction.x, -direction.y)) / 45.0), 8)]
 
 static func _turn(incoming: Vector2, outgoing: Vector2) -> String:
@@ -106,19 +106,19 @@ func cue(position: Vector2, heading_degrees: float, destination: Vector2, landma
 			return _cue("That's off my sheet. Watch the fire plates for %s." % landmark)
 		return _cue("%s is missing from my plat. Watch the fire plates along %s." % [landmark, road])
 	if position.distance_to(start.point) > 10.0:
-		return _cue("%s lies %s of you. Get back to the road." % [road, _cardinal(position.direction_to(start.point))])
+		return _cue("%s lies %s of you. Get back to the road." % [road, cardinal(position.direction_to(start.point))])
 	var path := route_points(start, end)
 	if path.size() < 2:
 		return _cue("Watch both shoulders for %s." % landmark)
 	var direction := path[0].direction_to(path[1])
 	var street := _street(path[0], path[1])
 	if forward.dot(direction) < -0.62:
-		return _cue("When clear, turn around. Head %s on %s." % [_cardinal(direction), street], "around")
+		return _cue("When clear, turn around. Head %s on %s." % [cardinal(direction), street], "around")
 	if absf(forward.cross(direction)) > 0.72:
 		var turn := _turn(forward, direction)
 		if street == GATE:
 			return _cue("Turn %s at the Brandt sign into the yard." % turn, turn)
-		return _cue("Turn %s onto %s, heading %s." % [turn, street, _cardinal(direction)], turn)
+		return _cue("Turn %s onto %s, heading %s." % [turn, street, cardinal(direction)], turn)
 	for i in range(1, path.size()-1):
 		var outgoing := path[i].direction_to(path[i+1])
 		if direction.dot(outgoing) > 0.95:
@@ -126,14 +126,14 @@ func cue(position: Vector2, heading_degrees: float, destination: Vector2, landma
 		var next := _street(path[i], path[i+1])
 		var turn := _turn(direction, outgoing)
 		if street == GATE:
-			return _cue("At the yard gate, turn %s onto %s. Head %s." % [turn, next, _cardinal(outgoing)], turn)
+			return _cue("At the yard gate, turn %s onto %s. Head %s." % [turn, next, cardinal(outgoing)], turn)
 		if path[0].distance_to(path[i]) > 75.0:
-			return _cue("Stay %s on %s. Next %s at %s." % [_cardinal(direction), street, turn, "the Brandt sign" if next == GATE else next], "ahead")
+			return _cue("Stay %s on %s. Next %s at %s." % [cardinal(direction), street, turn, "the Brandt sign" if next == GATE else next], "ahead")
 		if next == GATE:
 			return _cue("Turn %s at the Brandt sign into the yard." % turn, turn)
 		var corner := " at the co-op" if path[i].distance_to(Vector2.ZERO) < 1 else ""
-		return _cue("Turn %s%s onto %s, heading %s." % [turn, corner, next, _cardinal(outgoing)], turn)
+		return _cue("Turn %s%s onto %s, heading %s." % [turn, corner, next, cardinal(outgoing)], turn)
 	var offset: Vector2 = destination - end.point
 	if position.distance_to(end.point) < 60.0 and offset.length() > 2:
 		return _cue("Slow for %s. Check the %s shoulder." % [landmark, _turn(direction, offset.normalized())])
-	return _cue("Head %s on %s. Watch for %s." % [_cardinal(direction), street, landmark], "ahead")
+	return _cue("Head %s on %s. Watch for %s." % [cardinal(direction), street, landmark], "ahead")

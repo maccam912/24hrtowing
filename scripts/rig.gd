@@ -10,6 +10,8 @@ const WestBay := preload("res://scripts/west_hold_bay.gd")
 const Rollback := preload("res://scripts/rollback_deck.gd")
 const Flowage := preload("res://scripts/flowage_pull.gd")
 const Rollover := preload("res://scripts/rollover.gd")
+const WinchedLoad := preload("res://scripts/winched_load.gd")
+var winched_load: WinchedLoad
 const Levers := preload("res://scripts/recovery_levers.gd")
 const Roof := preload("res://scripts/coop_roof.gd")
 const TreeRecovery := preload("res://scripts/tree_recovery.gd")
@@ -68,6 +70,7 @@ var flash_time:=0.0
 var rollback_active := false
 var rollback_deck: Rollback
 var flowage: Flowage
+var roll_geometry: Rollover
 var rollover: Rollover
 var active_levers: Levers:
 	get:
@@ -151,6 +154,8 @@ var dropoff: Dictionary:
 		if vehicle_identity.has("sheriff_order"): return WestBay.DROP
 		if tanker: return Dairy.DROP
 		return RiverLanes.DROP if semi else YardDrop.for_vehicle(kind)
+var bumper_shape := BoxShape3D.new()
+var bumper_query := PhysicsShapeQueryParameters3D.new()
 var ground_period:=0.0
 var ground_targets:=Vector3.ZERO
 var tire_contacts := PackedFloat32Array([0.,0.,0.,0.,0.,0.])
@@ -176,6 +181,10 @@ var info_timer:=0.0
 var _ready_to_run:=false
 
 func setup(county:Node3D) -> void:
+	bumper_shape.size = Vector3(2.34,1.14,.18)
+	bumper_query.shape = bumper_shape
+	bumper_query.collision_mask = 1 << (preload("res://scripts/county_mesh.gd").OBSTACLE_LAYER-1)
+	bumper_query.margin = .025
 	if _ready_to_run:
 		return
 	world=county
@@ -441,6 +450,13 @@ func _obstructed(a:Vector3,displacement:Vector3) -> bool:
 func truck_obstacle(step:Vector3, turn:float) -> bool:
 	if step.is_zero_approx(): return false
 	for z in [-4.06,6.43 if rollback_active else 4.22]:
+		# A thin pole can pass between both corner rays. Sweep the entire bumper
+		# through its travel, including its sideways arc around the tandem.
+		var offset := truck.global_basis.z*float(z)
+		bumper_query.transform = Transform3D(truck.global_basis.rotated(Vector3.UP,turn*.5),truck.global_position+offset+Vector3.UP*.98)
+		bumper_query.motion = step+offset.rotated(Vector3.UP,turn)-offset
+		var clearance := get_world_3d().direct_space_state.cast_motion(bumper_query)
+		if clearance[0] < 1.: return true
 		for x in [-1.12,1.12]:
 			var corner:Vector3=truck.global_basis*Vector3(x,.91,z)
 			var sweep:=step+corner.rotated(Vector3.UP,turn)-corner
@@ -699,7 +715,10 @@ func _walk(move:Vector2, dt:float) -> void:
 	if roof and roof.step(self,move,dt): return
 	var dir:=Vector3(move.x,0,move.y).rotated(Vector3.UP,camera_yaw)
 	var start:=foot
-	var dest:=foot+dir.limit_length(1)*dt*(3.55 if phase!="cable" else 3.0)
+	var pace := 3.0 if phase == "cable" else 3.55
+	if coffee_left > 0.0 and (not world or not world.has_method("is_heated_shelter") or not world.is_heated_shelter(foot)):
+		pace *= 1.25
+	var dest := foot+dir.limit_length(1)*dt*pace
 	var local:=truck.to_local(dest)
 	var tail := (lerpf(6.43,9.22,rollback_deck.extension) if rollback_active else 4.22)
 	if absf(local.x)<1.34 and local.z<tail and local.z> -4.11:
@@ -734,7 +753,7 @@ func _walk(move:Vector2, dt:float) -> void:
 		_leave_bootprint(foot - start)
 
 func _leave_bootprint(delta: Vector3) -> void:
-	if not world or not ("materials" in world) or not world.materials.has("bootprint") or (world.has_method("inside_fuel_store") and world.inside_fuel_store(foot)):
+	if not world or not ("materials" in world) or not world.materials.has("bootprint") or (world.has_method("indoors") and world.indoors(foot)):
 		return
 	var flat := Vector3(delta.x, 0.0, delta.z)
 	if flat.length_squared() < 0.0001:
@@ -874,7 +893,7 @@ func start_job(job_kind:String,target:Vector3,yaw:float,ticket := {},initial_pha
 		vehicle_identity.checked_tape = ticket.checked_tape
 	if kind == "hold":
 		vehicle_identity.open_door = true
-	car=Scene.car(self,kind,variant,vehicle_identity,kind in ["hazard","hold"])
+	car=Scene.car(self,kind,variant,vehicle_identity,kind in ["hazard","hold","ditch"])
 	road_wheels = car.get_node_or_null("RoadWheels") as Scene.RoadWheels
 	semi = car as Semi
 	tanker = car as Tanker
@@ -904,7 +923,10 @@ func start_job(job_kind:String,target:Vector3,yaw:float,ticket := {},initial_pha
 				berm.pack_truck(self)
 			elif vehicle_identity.has("wheel_fault"):
 				WheelFault.settle_on_shoulder(car,ground_height)
+			elif road_wheels and kind == "ditch":
+				WheelFault.settle_on_shoulder(car,ground_height)
 			elif kind == "hazard" and not vehicle_identity.get("running",false):
+				if road_wheels: WheelFault.settle_on_shoulder(car,ground_height)
 				VehicleDrifts.place(car, ground_height)
 			elif _county_plow():
 				var nose := car.to_global(Vector3.FORWARD*3.4)
@@ -920,7 +942,10 @@ func start_job(job_kind:String,target:Vector3,yaw:float,ticket := {},initial_pha
 		axle_fault = WheelFault.new(vehicle_identity)
 		if phase in ["scene","flared","cable","rigged"]: axle_fault.drag_mark(self)
 	if recovery_kind() == "tree": tree_recovery = TreeRecovery.new()
-	if _roll_job() and vehicle_identity.get("two_drum_roll",false): rollover = Rollover.new()
+	if _roll_job():
+		roll_geometry = Rollover.new()
+		roll_geometry.setup(self)
+		if vehicle_identity.get("two_drum_roll",false): rollover = roll_geometry
 	set_car_lamps("running" if _running_car() else "hazard")
 	if kind in ["ditch","hold","passenger"] or semi or tanker or vehicle_identity.has("sheriff_order"):
 		witness=Scene.person(self,kind=="hold" or vehicle_identity.has("sheriff_order"),vehicle_identity.driver_variant)
@@ -960,6 +985,8 @@ func send_cot_inside() -> bool:
 	return true
 
 func end_job() -> void:
+	if winched_load: winched_load.queue_free()
+	winched_load = null
 	lift_blend = 1.0
 	if berm: berm.dispose()
 	berm = null
@@ -972,6 +999,8 @@ func end_job() -> void:
 	tree_recovery = null
 	if flowage and is_instance_valid(flowage.markers): flowage.markers.queue_free()
 	flowage = null
+	if roll_geometry and roll_geometry.ground_block: roll_geometry.ground_block.queue_free()
+	roll_geometry = null
 	rollover = null
 	boarding_walk = null
 	# The customer keeps the same car and driver when the radio assigns a new scene.
@@ -1016,7 +1045,8 @@ func end_job() -> void:
 func store_vehicle(job_kind:String,point:Vector3,yaw:float,ticket := {}) -> Node3D:
 	var variant:=int(ticket.get("variant",3 if job_kind in ["bridge","river"] else 2))
 	var model_kind:="hold" if job_kind=="hold" else "hazard"
-	var stored:=Scene.car(self,model_kind,variant,ticket)
+	var waiting: bool = ticket.get("kind","")=="hazard" and not ticket.has("yard_tag")
+	var stored:=Scene.car(self,model_kind,variant,ticket,waiting)
 	stored.position=Vector3(point.x,ground_height(point),point.z)
 	stored.rotation.y=yaw
 	if ticket.has("field_berm"):
@@ -1024,6 +1054,8 @@ func store_vehicle(job_kind:String,point:Vector3,yaw:float,ticket := {}) -> Node
 	elif ticket.has("wheel_fault"):
 		WheelFault.settle_on_shoulder(stored,ground_height)
 	elif model_kind == "hazard":
+		if waiting and not ticket.get("running",false) and stored.has_node("RoadWheels"):
+			WheelFault.settle_on_shoulder(stored,ground_height)
 		VehicleDrifts.place(stored, ground_height)
 	return stored
 
@@ -1129,11 +1161,7 @@ func _running_car() -> bool:
 	return kind == "hold" or not recovery_kind().is_empty() or vehicle_identity.get("running",false)
 
 func side_eye(side: float) -> Vector3:
-	# Two slings cradle the casualty from opposite sides. Both chains reach
-	# the snow, including when the rear axle is high above the shoulder.
-	var point := car.position + Vector3.RIGHT.rotated(Vector3.UP,car.rotation.y)*side
-	point.y = ground_height(point)+.62
-	return point
+	return roll_geometry.sling_tail(self,side)
 
 func in_range(at:Vector3,dist:float, require_facing:=true) -> bool:
 	var offset:=at-eyes.global_position
@@ -1202,7 +1230,7 @@ func action_id() -> String:
 	if rollover:
 		var nearby := rollover.action(self,panel_range)
 		if not nearby.is_empty(): return nearby
-		if phase == "cable" and second_line and not rollover.fetched: return ""
+		if phase == "cable" and special_work<1. and second_line and not rollover.fetched: return ""
 	if tree_recovery:
 		var nearby := tree_recovery.action(self,panel_range)
 		if not nearby.is_empty(): return nearby
@@ -1225,9 +1253,9 @@ func action_id() -> String:
 		return "need_block" if vehicle_identity.heavy_recovery and not snatch_block else "cable"
 	if phase=="cable":
 		if semi: return semi.cable_action(self,panel_range)
-		if boom_job() and panel_range: return "sling"
-		if tree_recovery: return ""
-		if _roll_job():
+		if boom_job() and special_work<1. and panel_range: return "sling"
+		if tree_recovery and special_work<1.: return ""
+		if _roll_job() and special_work<1.:
 			if in_range(side_eye(1.0 if second_line else -1.0),2.35): return "check_line" if second_line else "roll_hook"
 			return "restow" if panel_range else ""
 		if in_range(eyelet_point(nearest_eyelet()),2.45):
@@ -1239,7 +1267,7 @@ func action_id() -> String:
 		if panel_range and cot_at_line(): return "ems_wait"
 		if panel_range: return "winch"
 		if semi and semi.rigging=="both": return "enter" if at_door() else ""
-		if not boom_job() and not _roll_job() and in_range(eyelet_point(line_end),1.8): return "unhook"
+		if (special_work>=1. or (not boom_job() and not _roll_job())) and in_range(eyelet_point(line_end),1.8): return "unhook"
 	if phase=="at_lift":
 		if kind=="hold" and in_range(car.position+Vector3.UP*.35,3.3): return "dollies"
 		if kind!="hold" and panel_range: return "lift"
@@ -1289,7 +1317,8 @@ func context_text() -> String:
 				if flowage.lip and not flowage.seated: return "Release WINCH while the tires settle on the bank"
 	if rollover:
 		match action:
-			"roll_fetch": return "Take the check hook off the auxiliary drum"
+			"roll_position": return "Face the rear drum toward the hood or trunk so the high axle can tip." if recovery_kind()=="nose" else "Park beside the doors. An end-on pull drags the roof instead of rolling it."
+			"roll_fetch": return "Fetch the second hook reeved through the ground block"
 			"roll_levers": return "Take the two drum levers" if fuel > 0. else reserve_hint()
 			"roll_leave": return "Let go of the drum levers"
 			"roll_clear": return "Unpin the check hook from the far side"
@@ -1310,7 +1339,7 @@ func context_text() -> String:
 		if boom_job(): return "Hold WINCH to lift clear, swing out and lower"
 		if _roll_job(): return "Hold WINCH to roll upright against the check line"
 	var extra := {"boom_space":"Move toward the open road · leave room to swing the car clear", "shore":"Set the wrecker back on the bank · at least 22 m from the sedan",
-		"sling":"Swing boom over the car and set the lifting sling", "roll_hook":"Shackle the lifting line to the near-side sling",
+		"sling":"Swing boom over the car and set the lifting sling", "roll_hook":"Shackle the direct line to the axle sling",
 		"check_line":"Attach the second line to the opposite sling"}
 	if extra.has(action): return extra[action]
 	if action=="too_far" and boom_job(): return "Bring rear of wrecker within 15 m of the car"
@@ -1378,8 +1407,8 @@ func _hint() -> String:
 		if phase == "cable":
 			return "Carry the snatch block around to the rear of the salt box. Shackle it to the recovery eye below the tailgate."
 	if phase == "cable":
-		if boom_job(): return "Set the lifting sling from the rear boom controls."
-		if _roll_job(): return "Attach the second line on the opposite side." if second_line else "Carry the block to the sling on the car’s left side."
+		if boom_job() and special_work<1.: return "Set the lifting sling from the rear boom controls."
+		if _roll_job() and special_work<1.: return "Attach the second line on the opposite side." if second_line else "Carry the main hook to the axle sling at the far wheels."
 	match phase:
 		"scene":
 			if not in_cab and near_casualty(CABLE_REACH):
@@ -1481,6 +1510,7 @@ func interact() -> void:
 			set_chocks()
 			sound_event.emit("chock")
 			if tree_recovery: tree_recovery.deploy(self)
+			if roll_geometry and special_work<1.: roll_geometry.setup(self)
 		"tree_block":
 			tree_recovery.block_set = true
 			sound_event.emit("ratchet")
@@ -1494,31 +1524,34 @@ func interact() -> void:
 		"ice_short","ice_bank": show_note(context_text(),5.)
 		"roll_levers": rollover.take_controls(self)
 		"roll_leave": rollover.release()
-		"roll_hold": show_note(context_text(),4.)
+		"roll_hold","roll_position": show_note(context_text(),5.)
 		"roll_clear":
 			rollover.check_cleared = true
+			if rollover.ground_block: rollover.ground_block.hide()
 			sound_event.emit("ratchet")
 			show_note("Check line clear. Winch to the wheel-lift.",4.)
 		"roll_fetch":
 			rollover.fetched = true
+			rollover.set_block(self)
 			sound_event.emit("ratchet")
 		"roll_hook":
 			second_line=true
+			if roll_geometry and not rollover: roll_geometry.set_block(self)
 			sound_event.emit("ratchet")
 		"sling","check_line":
 			line_end=nearest_eyelet()
 			phase="rigged"
-			free_line=flat_distance(drum_point(),eyelet_point(line_end))+.45
+			free_line=drum_point().distance_to(eyelet_point(line_end))+.45
 			sound_event.emit("lift" if a=="sling" else "ratchet")
 		"attach":
 			if kind=="hold":
 				Scene.close_driver_door(car)
 			line_end=nearest_eyelet()
 			phase="rigged"
-			free_line=flat_distance(drum_point(),eyelet_point(line_end))+.45
+			free_line=drum_point().distance_to(eyelet_point(line_end))+.45
 			if redirect and redirect.selected>=0:
 				redirect.route_used = true
-				free_line = flat_distance(redirect.anchor(self,redirect.selected),eyelet_point(line_end))+.45
+				free_line = redirect.anchor(self,redirect.selected).distance_to(eyelet_point(line_end))+.45
 			sound_event.emit("hook")
 		"restow","unhook","ice_repack":
 			if berm: berm.blocked=false
@@ -1529,6 +1562,9 @@ func interact() -> void:
 				flowage.creep = false
 				flowage.cable_out = 0.
 				if a=="ice_repack": show_note(flowage.setup_note(),7.)
+			if roll_geometry and roll_geometry.ground_block:
+				roll_geometry.ground_block.queue_free()
+				roll_geometry.ground_block = null
 			if rollover: rollover.fetched = false
 			if tree_recovery:
 				tree_recovery.clear_sling()
@@ -1598,6 +1634,7 @@ func _winch(operate:bool,dt:float) -> void:
 	if redirect and redirect.easing: working = false
 	if working and axle_fault and rollback_active and not axle_fault.skates: working=false
 	if not working:
+		if winched_load: winched_load.brake()
 		tension=move_toward(tension,0.0,dt*.72)
 		if tanker:
 			if not loaded:
@@ -1635,6 +1672,7 @@ func _winch(operate:bool,dt:float) -> void:
 	var toward:=fairlead-attach
 	toward.y=0
 	var gap:=toward.length()
+	var cable_span := fairlead.distance_to(attach)
 	var axial:float=absf(toward.normalized().dot(car.global_basis.z))
 	var drum_lead := drum_point()-fairlead if pulling_round_tree else toward
 	drum_lead.y=0
@@ -1657,32 +1695,30 @@ func _winch(operate:bool,dt:float) -> void:
 	if tanker:
 		resistance += clampf(tanker.surge.length()*.28,0,.31)
 	free_line=maxf(.30,free_line-shortening)
-	var taut:=maxf(0,gap-free_line)
+	var taut:=maxf(0,cable_span-free_line)
+	if winched_load and winched_load.blocked: resistance = maxf(resistance,1.05)
 	tension=move_toward(tension,resistance*clampf(taut/.34,0,1),dt*(.23+taut*.38))
 	if tension>=.99:
 		slip_cooldown=1.14
 		show_note("Cable slipped · let the drum settle",slip_cooldown)
-		free_line=gap+.38
+		free_line=cable_span+.38
 		tension=.60
 		wear=minf(1,wear+.012)
 		sound_event.emit("cable_slip")
 		return
 	if taut<=.014: return
+	if winched_load and winched_load.blocked and info_timer<=0.:
+		show_note("The car caught on an obstacle. Unhook and move the wrecker for a clear pull.",6.)
 	var traction:float=clampf((tension-.16)*1.65,0,1)
 	var amount:float=minf(taut,minf(gap,shortening*(.37+traction*.72)))
+	if not winched_load:
+		winched_load = WinchedLoad.new()
+		winched_load.fit(self)
+	winched_load.pull(self,fairlead,amount/maxf(.001,dt),dt)
 	if tanker:
-		tanker.update_during_pull(dt,amount/maxf(.001,dt),tanker.global_basis.inverse()*toward.normalized())
-		car.rotation.z = move_toward(car.rotation.z,0,amount*.028)
-	car.position+=toward.normalized()*amount
-	car.position.y=lerpf(car.position.y,ground_height(car.position),1-exp(-7.0*dt))
-	if _county_plow():
-		car.rotation.x = move_toward(car.rotation.x,0.0,amount*.045)
-	var desired:=atan2(toward.x,toward.z)+(PI if line_end<0 else 0.0)
-	car.rotation.y=lerp_angle(car.rotation.y,desired,clampf(amount*.16,0,.20))
+		tanker.update_during_pull(dt,winched_load.velocity.dot(toward.normalized()),tanker.global_basis.inverse()*toward.normalized())
 	if semi: semi.follow(ground_height)
-	if axle_fault:
-		WheelFault.settle_on_shoulder(car,ground_height)
-		axle_fault.roll_free_wheels(self)
+	if axle_fault: axle_fault.roll_free_wheels(self)
 	if pulling_round_tree and gap <= Redirect.BLOCK_CLEARANCE:
 		redirect.easing = true
 		free_line = gap+.55
@@ -1706,13 +1742,15 @@ func _winch(operate:bool,dt:float) -> void:
 			finish_recovery()
 		else:
 			phase="at_lift"
+			if road_wheels: WheelFault.settle_on_shoulder(car,ground_height)
 			sound_event.emit("ratchet")
 
 func _work_casualty(dt: float) -> void:
 	var duration := 9.0 if boom_job() else 7.0
+	var previous := special_work
 	special_work = move_toward(special_work,1.0,dt/duration)
 	tension = move_toward(tension,.57+.15*sin(PI*special_work),dt*.32)
-	if _roll_job(): pose_roll(special_work)
+	if _roll_job(): roll_geometry.pose(self,previous,special_work)
 	else:
 		var height := job_site.y if job_site.y>0 else (4.75 if recovery_kind()=="roof" else 5.0)
 		var start := Vector3(job_site.x,ground_height(job_site)+height,job_site.z)
@@ -1721,18 +1759,10 @@ func _work_casualty(dt: float) -> void:
 		car.position.y = lerpf(start.y+.65*smoothstep(0,.17,special_work),landing.y,smoothstep(.68,1,special_work))
 		body.aim_boom(car.global_position+Vector3.UP*2.15)
 	if special_work >= 1.0:
+		if roll_geometry and roll_geometry.ground_block: roll_geometry.ground_block.hide()
 		free_line = flat_distance(drum_point(),eyelet_point(line_end))+.30
 		body.stow_boom()
 		show_note("On its wheels. Keep winching to the underlift.",4)
-
-func pose_roll(progress: float) -> void:
-	var angle := PI*(1.0-smoothstep(0.0,1.0,progress))
-	if recovery_kind()=="roll":
-		car.rotation.z = angle
-		car.position.y = ground_height(car.position) + maxf(0.0,-cos(angle))*1.71 + sin(angle)*.96
-	else:
-		car.rotation.x = -angle*.5
-		car.position.y = ground_height(car.position) + sin(angle*.5)*Scene.SEDAN_SIZE.z
 
 func finish_recovery() -> void:
 	if flame:
@@ -1863,13 +1893,8 @@ func _cable_curve() -> void:
 			for side: float in [-1.0,1.0]:
 				cable_strand(sling_top,car.to_global(Vector3(side*.81,.82,0)))
 		return
-	if rollover and phase in ["cable","rigged"] and not rollover.check_cleared:
-		rollover.draw_lines(self)
-		return
-	if _roll_job() and special_work<1.0 and (second_line or phase=="rigged"):
-		pulley.global_position=side_eye(-1.0)
-		cable_strand(a,pulley.global_position)
-		if phase=="rigged": cable_strand(body.to_global(Vector3(.67,1.34,4.09)),side_eye(1.0))
+	if roll_geometry and phase in ["cable","rigged"] and (special_work<1. or (rollover and not rollover.check_cleared)):
+		roll_geometry.draw_lines(self)
 		return
 	var b:=eyelet_point(line_end)
 	if phase=="cable":
@@ -1910,7 +1935,7 @@ func update_highlight() -> void:
 			highlight.global_position = roof.pin(self,side)
 			highlight.visible = true
 		return
-	if rollover and (phase == "cable" or (phase == "rigged" and special_work >= 1. and not rollover.check_cleared)):
+	if rollover and ((phase == "cable" and special_work<1.) or (phase == "rigged" and special_work >= 1. and not rollover.check_cleared)):
 		var side := 1. if second_line else -1.
 		var eye := side_eye(side)
 		highlight.visible = assist and (not second_line or rollover.fetched) and foot.distance_to(eye)<9.
@@ -1928,7 +1953,7 @@ func update_highlight() -> void:
 	highlight.visible=not in_cab and assist and phase=="cable" and near_casualty(9)
 	if highlight.visible:
 		var e:=nearest_eyelet()
-		highlight.global_position=side_eye(1.0 if second_line else -1.0) if _roll_job() else eyelet_point(e)
+		highlight.global_position=side_eye(1.0 if second_line else -1.0) if _roll_job() and special_work<1. else eyelet_point(e)
 		highlight.rotation=Vector3(PI/2,car.rotation.y,0)
 
 func _lay_tracks() -> void:
@@ -1972,7 +1997,10 @@ func save_state() -> Dictionary:
 		d.rollback_active = true
 		d.rollback_deck = rollback_deck.save_state()
 	if flowage: d.flowage = flowage.save_state()
-	if rollover: d.rollover = {"fetched":rollover.fetched,"clear":rollover.check_cleared,"preload":rollover.preload_fraction,"controls":rollover.controls,"watch_load":rollover.watch_load}
+	if phase=="rigged" and winched_load:
+		d.load_motion = [pack_point(winched_load.velocity),[winched_load.pitch_speed,winched_load.yaw_speed,winched_load.roll_speed]]
+	if roll_geometry: d.roll_side = roll_geometry.lead_side
+	if rollover: d.rollover = {"holding":rollover.holding_drum,"fetched":rollover.fetched,"clear":rollover.check_cleared,"preload":rollover.preload_fraction,"controls":rollover.controls,"watch_load":rollover.watch_load}
 	if roof: d.roof_spreader = roof.save_state()
 	if tree_recovery: d.tree_boom = {"block":tree_recovery.block_set,"controls":tree_recovery.controls,"watch_load":tree_recovery.watch_load}
 	if aux_tank and aux_tank.visible: d.reserve_fuel = reserve_fuel
@@ -2072,15 +2100,31 @@ func restore_state(d:Dictionary) -> void:
 					witness.position.y = ground_height(witness.position)
 		car.position=unpack_point(d.get("car"),car.position)
 		car.rotation=unpack_point(d.get("car_rot"),car.rotation)
+		var motion_state = d.get("load_motion",[])
+		if phase=="rigged" and motion_state is Array and motion_state.size()==2:
+			winched_load = WinchedLoad.new()
+			winched_load.fit(self)
+			winched_load.velocity = unpack_point(motion_state[0],Vector3.ZERO)
+			var turn := unpack_point(motion_state[1],Vector3.ZERO)
+			winched_load.pitch_speed = turn.x
+			winched_load.yaw_speed = turn.y
+			winched_load.roll_speed = turn.z
 		if rollback_active: rollback_deck.restore(self,d.get("rollback_deck",{}))
 		if flowage: flowage.restore(self,d.get("flowage",{}))
+		if roll_geometry:
+			# Before direction was saved every old inverted load rolled from +PI.
+			var old_side := 1. if recovery_kind()=="roll" and special_work>0. else 0.
+			roll_geometry.setup(self,float(d.get("roll_side",old_side)))
+			if not rollover and second_line and special_work<1.: roll_geometry.set_block(self)
 		if rollover:
 			var drums: Dictionary = d.get("rollover",{})
 			rollover.fetched = drums.get("fetched",phase == "rigged")
 			rollover.check_cleared = drums.get("clear",false)
 			rollover.preload_fraction = clampf(drums.get("preload",0.),0.,1.)
+			rollover.holding_drum = drums.get("holding","check" if (rollover.preload_fraction>0. or special_work>0.) else "")
 			rollover.controls = drums.get("controls",false) and phase == "rigged" and not in_cab and special_work < 1. and fuel > 0.
 			rollover.watch_load = drums.get("watch_load",true)
+			if rollover.fetched and not rollover.check_cleared: rollover.set_block(self)
 		if roof: roof.restore(self,d.get("roof_spreader",{}))
 		if berm: berm.restore(self,d.get("berm",{}))
 		if redirect:

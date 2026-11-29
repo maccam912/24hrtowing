@@ -58,11 +58,19 @@ func ride_to_counter(call: Dictionary) -> void:
 	rig.in_cab = true
 	var curb: Vector3 = game.Rides.target(call)
 	rig.set_spawn(Vector3(curb.x,0,0))
+	game.sub_time = 0.0
 	game._survey()
 	check(game._site_action() != "let_out" and game.mode == "fieldwork","stopping on the highway does not drop anyone at a building")
-	rig.set_spawn(curb)
+	check(game.speaker == "DRIVER" and game.subtitle == game.Rides.local_approach(call,rig.truck.position),"rider identifies their entrance before the turn")
+	check(game.subtitle == game._road_note().instruction,"asking for directions near the destination describes the frontage")
+	# Park at the edge of each frontage, outside the original narrow drop box.
+	var parking := Vector3(curb.x-17,0,9)
+	if game.Rides.rider(call).drop == "highway_shop": parking = Vector3(curb.x+22,0,17)
+	rig.set_spawn(parking)
 	rig.speed = .7
 	check(game._site_action() != "let_out","a moving wrecker keeps the door closed")
+	game._refresh()
+	check("Stop anywhere here" in game.state.feedback,"the driver sees where they can brake for the drop")
 	rig.speed = 0
 	game._survey()
 	check(game._site_action()=="let_out" and game.mode == "fieldwork","the passenger waits for the operator to use the latch")

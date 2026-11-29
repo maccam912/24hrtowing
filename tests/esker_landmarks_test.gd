@@ -1,6 +1,17 @@
 extends "res://tests/plat_pencil_test.gd"
 const Town := preload("res://scripts/esker_main_street.gd")
 
+func check_lamp_collision() -> void:
+	# The lamp falls between the old point probes at the ends of the bumper.
+	await physics_frame
+	rig.set_spawn(Vector3(-49,0,7.8),-PI*.5)
+	for i in 360: rig.set_controls(Vector2.UP,Vector2.ZERO,false,false,DT)
+	check(rig.truck.position.x > -43.0 and rig.truck.position.x < -42.0 and rig.is_stopped(),"a narrow Main Street lamp stops the middle of the bumper")
+	var contact: Vector3 = rig.truck.position
+	for i in 120: rig.set_controls(Vector2.DOWN,Vector2.ZERO,false,false,DT)
+	check(rig.truck.position.x < contact.x-1.0,"the operator can back away from a pole after contact")
+	rig.stop_motion()
+
 func run() -> void:
 	game = load("res://game.tscn").instantiate()
 	root.add_child(game)
@@ -8,6 +19,7 @@ func run() -> void:
 	game._action("play")
 	rig = game.rig
 	game.desk._touch_mode=true
+	await check_lamp_collision()
 	var advertised := {}
 	for place: Dictionary in game.county.map_places(): advertised[place.name]=place.point
 	check(advertised["Esker Fire Hall"]==Town.HALL and advertised.has("Esker Cheese Factory") and advertised.has("Zion Lutheran"),"town directory and real-world places agree")
@@ -61,7 +73,7 @@ func run() -> void:
 	game._action("interact")
 	check(rig.loaded and game.mode=="haul","the fire hall uses the actual paid storage haul")
 	rig.in_cab=true
-	drive_to(Vector3(148,0,17))
+	drive_to(Vector3(125,0,17)) # Clear the tanker on the paved apron before the trees.
 	stop()
 	for i in 240: game._physics_process(DT)
 	check(bay.lift==1.0 and bay.travel>0 and bay.tanker.global_position.z<bay_origin.z,"the segmented door rolls overhead and Tanker 2 drives onto the vacated apron")

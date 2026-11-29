@@ -162,6 +162,34 @@ func run() -> void:
 	rig.in_cab = true
 	await file_report("Upside-down car")
 	check("slip %04d" % int(game.job.number) in game.subtitle and "storage" in game.subtitle,"calling in an assigned car gets instructions for the current tow")
+	# A pending entry ages in running play and a cold save carries its remaining time.
+	var notes = game.sightings.observations
+	var old := {"key":"pass/1004/swamp_lights","kind":"swamp_lights","road":"Swamp Rd"}
+	notes.remember(old)
+	notes.sample(40.0,game,game.sightings)
+	resume_shift()
+	notes = game.sightings.observations
+	var fresh := {"key":"pass/1005/green_flash","kind":"green_flash","road":"County K"}
+	notes.remember(fresh)
+	notes.sample(16.0,game,game.sightings)
+	check(notes.pending.has(old.key),"a witnessed event can still be called in just before a minute")
+	game._action("radio")
+	game.desk._activate("report_sighting")
+	for tick in 246: game._physics_process(DT)
+	check(game.state.sighting_reports.filter(func(row): return row.key == old.key).is_empty(),"stale choices leave the open radio screen while the operator is reading")
+	game.desk.dismiss()
+	check(not notes.pending.has(old.key) and notes.pending.has(fresh.key),"only the minute-old report leaves the radio")
+	check(game.sightings.report(old.key,game).is_empty() and not notes.filed.has(old.key),"timing out does not file a dispatch report")
+	notes.remember(old)
+	check(not notes.pending.has(old.key),"the same old encounter cannot silently repopulate the radio")
+	notes.restore({"pending":[old]})
+	notes.sample(61.0,game,game.sightings)
+	check(not notes.pending.has(old.key),"old save entries without timestamps also time out")
+	notes.remember(fresh)
+	var overnight: Dictionary = notes.save_state()
+	overnight.saved_at -= 3600.0
+	notes.restore(overnight)
+	check(notes.options().is_empty(),"yesterday's unreported sighting is already off the radio at the next launch")
 	game.free()
 	if not failures:
 		print("CHECKS PASSED — witnessed roadside reports, occlusion, dispatch replies, tow priority and radio save continuity")

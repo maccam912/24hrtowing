@@ -58,6 +58,8 @@ func run_visit(id: String) -> void:
 	check(game.desk.page == "visit_call" and game.job.is_empty(),"read the request before accepting it")
 	await tap_control("take_visit")
 	check(game.job.id == id and game.mode == "fieldwork" and not rig.car,"paid visit starts without spawning a tow customer")
+	if id == "landing":
+		await check_ramp(false)
 	var target: Vector3 = Visits.point(game.county,id,0)
 	rig.set_spawn(target+Vector3(3,0,0))
 	check(game._radio_contact().id == "pass_visit","parking at the site alone cannot report an outcome")
@@ -100,13 +102,31 @@ func run_visit(id: String) -> void:
 	check(slip.finding == Visits.CHECKS[id].result and slip.pay == 38 and slip.hookup==0 and slip.storage==0 and slip.loaded==0,"paper retains the finding and only the county call-out")
 	check(game.subtitle == Visits.CHECKS[id].ack and game.rotation_offer.vin==ordinary.vin and game.rotation_offer.number == ordinary.number+1,"dispatch acknowledges the outcome and preserves the waiting tow")
 	if id == "landing":
-		check(is_zero_approx(game.visits.gate_target),"rehung rail stays up after radio signoff")
+		await check_ramp(true)
 	rig.in_cab = false
 	stand(game.FAX,game.FAX+Vector3.BACK)
 	game._file_invoice()
 	check(game.slips.back().finding == slip.finding and slip.finding in game.fax_text and game.campaign.ordinary_since==5,"county files the actual finding and counts one ordinary job")
 	resume_shift()
 	check(game.slips.back().finding == slip.finding and game.visit_offer.is_empty(),"fax and offer interval survive a new session")
+
+func check_ramp(secured: bool) -> void:
+	for i in 60: game.visits.advance(DT,game)
+	await physics_frame
+	await physics_frame
+	var rail: Node3D = game.visits.gate
+	var level: float = game.county.surface_point(Visits.RAMP).y
+	if secured:
+		check(rail.global_basis.z.dot(Vector3.RIGHT) > .98 and rail.global_position.y-level > 1.0,"the rehung stripes face the road at bumper height")
+	else:
+		check(rail.global_basis.z.dot(Vector3.UP) > .98 and rail.global_position.y-level < .16,"the entire fallen rail lies face-up in the snow")
+	rig.set_spawn(Visits.RAMP+Vector3.RIGHT*8.4,PI*.5)
+	check(rig.truck_obstacle(Vector3.LEFT*5.,0.) == secured,"mounting the barrier changes whether the truck can drive straight down the public ramp")
+	rig.set_spawn(Vector3(-434,0,-142),0)
+	check(not rig.truck_obstacle(Vector3.FORWARD*8.,0.),"River Road and the service apron remain accessible")
+	for z: float in [-135.,-153.]:
+		rig.set_spawn(Vector3(-436,0,z),PI*.5)
+		check(not rig.truck_obstacle(Vector3.LEFT*10.,0.),"both paid ice recovery approaches clear the public barrier")
 
 func face(target: Vector3) -> void:
 	rig.update_eyes()

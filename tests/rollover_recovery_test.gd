@@ -27,7 +27,9 @@ func operate_both(id: String, at: Vector3) -> void:
 	check(order.get("id")==id and order.two_drum_roll,"the sheriff releases the same car when both winches are available")
 	game.accept(order)
 	var vin: String = order.vin
-	rig.set_spawn(at+Vector3(0,0,-16),0)
+	var side := -1.
+	if id=="field_car": rig.set_spawn(at+Vector3.RIGHT*side*16.,-side*PI*.5)
+	else: rig.set_spawn(at+Vector3.FORWARD*16.,0)
 	rig.in_cab = false
 	await touch_at(rig.car.position+Vector3.LEFT*2.,rig.car.position)
 	await use_panel()
@@ -42,18 +44,25 @@ func operate_both(id: String, at: Vector3) -> void:
 	await use_panel()
 	check(rig.rollover.controls and game.state.has("drum_instruction"),"the fitted drums have their own usable controls")
 	var initial: Transform3D = rig.car.transform
-	stroke(Vector2.UP,100)
-	check(rig.car.transform.is_equal_approx(initial) and rig.special_work == 0.,"the main drum holds until the check line takes the slack")
-	stroke(Vector2.LEFT,140)
+	var reverse: bool = rig.rollover.reverse_drums(rig)
+	var haul := Vector2.LEFT if reverse else Vector2.UP
+	var restrain := Vector2.UP if reverse else Vector2.LEFT
+	var payout := Vector2.DOWN if reverse else Vector2.RIGHT
+	stroke(Vector2.DOWN,100)
+	check(rig.car.transform.is_equal_approx(initial) and rig.special_work == 0.,"payout holds the load still before either drum is tensioned")
+	stroke(restrain,140)
 	check(rig.rollover.preload_fraction==1. and rig.special_work==0.,"the check drum takes the weight without upsetting the car")
-	stroke(Vector2.UP,105)
+	stroke(haul,105)
+	if id=="field_car":
+		var moved: Vector3 = rig.car.to_global(Vector3.UP*.74)-(initial*(Vector3.UP*.74))
+		check(moved.x*side>.2,"the overturned shell travels toward the drum on its planted roof rail")
 	var progress: float = rig.special_work
 	var pose: Transform3D = rig.car.transform
 	resume_shift()
 	check(rig.rollover.controls and rig.rollover.preload_fraction == 1. and is_equal_approx(rig.special_work,progress) and rig.car.transform.is_equal_approx(pose),"both drum brakes hold the exact load through a restart")
-	stroke(Vector2.UP,240)
+	stroke(haul,260)
 	check(rig.special_work == .5,"the main drum reaches the balance point without lowering the opposite side")
-	stroke(Vector2.DOWN,360)
+	stroke(payout,360)
 	check(rig.special_work == 1. and rig.rollover != null and not rig.rollover.controls and absf(rig.car.rotation.x)+absf(rig.car.rotation.z)<.01,"easing the check line sets this car back on four tires")
 	await use_panel()
 	check(rig.phase == "rigged" and not rig.rollover.check_cleared,"an attached check line holds the wheel-lift tow at the panel")

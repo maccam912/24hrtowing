@@ -29,7 +29,15 @@ func run() -> void:
 	stand(game.PUMP,game.PUMP+Vector3.FORWARD)
 	rig.set_controls(Vector2.ZERO,Vector2.ZERO,false,false,DT)
 	check(rig.coffee_left < rig.HOT_COFFEE_SECONDS and rig.warmth == 1,"coffee keeps hands warm outside")
+	var outside: Vector3 = game.PUMP+Vector3.RIGHT*6
+	rig.phase = "cable"
+	stand(outside,outside+Vector3.RIGHT)
+	rig._walk(Vector2(0,-1),.25)
+	var hot_distance: float = rig.foot.distance_to(outside)
 	rig.coffee_left = 0
+	stand(outside,outside+Vector3.RIGHT)
+	rig._walk(Vector2(0,-1),.25)
+	check(hot_distance > rig.foot.distance_to(outside)*1.20,"a hot cup makes it quicker to carry a line across the snow")
 	rig.set_controls(Vector2.ZERO,Vector2.ZERO,false,false,DT)
 	check(rig.warmth < 1,"ordinary outdoor cooling resumes")
 	game.sightings.seen["streetlights_out"] = true

@@ -66,7 +66,7 @@ func show_parked() -> void:
 		part.visibility_range_end = 140.0
 	var solid := StaticBody3D.new()
 	model.add_child(solid)
-	solid.collision_layer = 1
+	solid.set_collision_layer_value(preload("res://scripts/county_mesh.gd").OBSTACLE_LAYER,true)
 	solid.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()

@@ -49,11 +49,21 @@ static func target(ticket: Dictionary) -> Vector3:
 		_: return Vector3(-71,0,14)
 
 static func at_drop(ticket: Dictionary, truck: Vector3) -> bool:
-	var lot := Rect2(-85,9,28,13)
+	# Use the whole frontage between the highway shoulder and the front wall.
+	var lot := Rect2(-94,6.5,42,15.8)
 	match rider(ticket).drop:
 		"memorial": lot = Memorial.DROP
 		"highway_shop": lot = Highway.DROP
 	return lot.has_point(Vector2(truck.x,truck.z))
+
+static func local_approach(ticket: Dictionary, truck: Vector3) -> String:
+	if at_drop(ticket,truck): return "Here’s good. Stop here and let me out."
+	var curb := target(ticket)
+	if Vector2(truck.x-curb.x,truck.z-curb.z).length() > 68.0: return ""
+	match rider(ticket).drop:
+		"memorial": return "See the blue H? Take either driveway. Anywhere in front of the lit NIGHT ENTRANCE is fine."
+		"highway_shop": return "Turn in at the County Service Center. Anywhere on the apron in front of the CREW DOOR works."
+		_: return "Turn in under the FUEL sign. Either side of the pumps works. I can walk to Mai’s from there."
 
 static func inside_door(ticket: Dictionary) -> Vector3:
 	match rider(ticket).drop:

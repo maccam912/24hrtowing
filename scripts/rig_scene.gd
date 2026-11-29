@@ -20,6 +20,22 @@ const UTILITY_VARIANT := 4
 const SEDAN_SIZE := Vector3(.89,.46,2.12)
 const PICKUP_SIZE := Vector3(.99,.64,2.5)
 
+static func pickup_triangle(parent: Node3D, at: Vector3, yaw: float) -> Node3D:
+	var stand := K.joint(parent,at,"RoadsideTriangle")
+	stand.rotation.y = yaw
+	var kit := K.new(stand)
+	kit.box(Vector3(0,.047,0),Vector3(.7,.09,.28),BLACK)
+	for side: float in [-1.,1.]:
+		kit.box(Vector3(side*.20,.035,0),Vector3(.06,.07,.64),STEEL)
+	var corners := [Vector3(-.43,.15,0),Vector3(0,.85,0),Vector3(.43,.15,0)]
+	for i in 3:
+		var a: Vector3 = corners[i]
+		var b: Vector3 = corners[(i+1)%3]
+		kit.beam(a,b,.124,.055,Color("#d83719"))
+		kit.beam(a.lerp(b,.07),b.lerp(a,.07),.062,.062,Color("#ff6947"),"lamp")
+	kit.finish()
+	return stand
+
 static func snatch_block(parent: Node3D) -> Node3D:
 	var block := K.joint(parent, Vector3.ZERO, "SnatchBlock")
 	var kit = K.new(block)

@@ -5,6 +5,7 @@ const Reports := preload("res://scripts/sighting_reports.gd")
 const SKY_LIGHTS := ["swamp_lights","pacing_lights","mirror_follow","overhead","yard_visit","angie_lights","far_landing"]
 const SAMPLE_INTERVAL := 0.10
 const LOOK_TIME := 0.9
+const REPORT_WINDOW := 60.0
 
 # The player's wrecker is visual geometry without a physics body. The opaque
 # roof, hood and service body can hide a sightline even when the county ray is clear.
@@ -18,20 +19,30 @@ const TRUCK_PANELS := [
 var pending := {}
 var filed := {}
 var inspected := {}
+var expired := {}
+var play_seconds := 0.0
 var exposure := {}
 var sample_time := 0.0
 var radio_choices: Array[Dictionary] = []
 
 func save_state() -> Dictionary:
 	# JSON sorts dictionary keys. Keep the order in which Brandt saw things.
-	return {"pending":pending.values().duplicate(true),"filed":filed.duplicate(),"inspected":inspected.duplicate()}
+	return {"pending":pending.values().duplicate(true),"filed":filed.duplicate(),"inspected":inspected.duplicate(),
+		"expired":expired.duplicate(),"play_seconds":play_seconds,"saved_at":Time.get_unix_time_from_system()}
 
 func restore(data: Dictionary) -> void:
 	pending.clear()
+	play_seconds = float(data.get("play_seconds",0.0))
+	expired = data.get("expired",{}).duplicate()
 	for note: Dictionary in data.get("pending",[]):
 		pending[note.key] = note.duplicate()
+		# Saves from before reports had a deadline get one window to call in.
+		if not note.has("expires_at"): pending[note.key].expires_at = play_seconds + REPORT_WINDOW
 	filed = data.get("filed",{}).duplicate()
 	inspected = data.get("inspected",{}).duplicate()
+	var now := Time.get_unix_time_from_system()
+	play_seconds += clampf(now-float(data.get("saved_at",now)),0.0,REPORT_WINDOW)
+	_expire_reports()
 	exposure.clear()
 	sample_time = 0.0
 	_rebuild_choices()
@@ -49,11 +60,27 @@ func _rebuild_choices() -> void:
 		if not str(note.get("road","")).is_empty(): label += " · " + str(note.road)
 		radio_choices.append({"key":key,"label":label})
 
-func remember(note: Dictionary) -> void:
+func remember(note: Dictionary, examined := false) -> void:
 	var key: String = note.key
-	if not filed.has(key) and not pending.has(key):
-		pending[key] = note
-		_rebuild_choices()
+	if filed.has(key): return
+	if examined:
+		expired.erase(key)
+		inspected[key] = true
+	if expired.has(key) or (pending.has(key) and not examined): return
+	var entry := note.duplicate()
+	entry.expires_at = play_seconds + REPORT_WINDOW
+	pending[key] = entry
+	_rebuild_choices()
+
+func _expire_reports() -> void:
+	var changed := false
+	for entry: Dictionary in pending.values():
+		if play_seconds < float(entry.expires_at): continue
+		expired[entry.key] = true
+		pending.erase(entry.key)
+		inspected.erase(entry.key)
+		changed = true
+	if changed: _rebuild_choices()
 
 func file(key: String) -> Dictionary:
 	var note: Dictionary = pending.get(key,{})
@@ -128,9 +155,6 @@ func _range(kind: String, game) -> float:
 	if kind in ["green_circle","bare_ring","farm_ring","survey_ring","tou_ring","pressed_lines","roadside_tape"]: return 32.
 	return minf(72.,game.county.storm_environment.fog_depth_end*.75)
 
-func mark_inspected(key: String) -> void:
-	inspected[key] = true
-
 func inspectable(game, director) -> Dictionary:
 	if game.rig.in_cab or not is_instance_valid(director.scene): return {}
 	var nearest := 6.0
@@ -174,14 +198,19 @@ func _live_visible(game, director) -> bool:
 
 func _watch(note: Dictionary, step: float, next: Dictionary, needed := LOOK_TIME) -> void:
 	var key: String = note.key
-	if pending.has(key) or filed.has(key): return
+	if pending.has(key) or filed.has(key) or expired.has(key): return
 	var duration := float(exposure.get(key,0.0))+step
 	if duration >= needed:
 		remember(note)
 	else:
 		next[key] = duration
 
+func age_reports(dt: float) -> void:
+	play_seconds += dt
+	if not pending.is_empty(): _expire_reports()
+
 func sample(dt: float, game, director) -> void:
+	age_reports(dt)
 	sample_time += dt
 	if sample_time < SAMPLE_INTERVAL or not is_instance_valid(director.scene): return
 	var step := minf(sample_time,.16)
@@ -189,7 +218,7 @@ func sample(dt: float, game, director) -> void:
 	var next := {}
 	for source in _physical_sources(game,director):
 		var note: Dictionary = source.note
-		if pending.has(note.key) or filed.has(note.key): continue
+		if pending.has(note.key) or filed.has(note.key) or expired.has(note.key): continue
 		if _visible(game,source.points,_range(note.kind,game),3 if note.kind == "cow_ring" else 1):
 			_watch(note,step,next)
 	var kind: String = director.active
@@ -197,14 +226,14 @@ func sample(dt: float, game, director) -> void:
 	# Walking up to that same car tomorrow must refer to the same observation.
 	if not kind.is_empty() and not director.aftermath.has(kind):
 		var note := _note("pass/%d/%s" % [director.drive,kind],kind,director.road)
-		if not pending.has(note.key) and not filed.has(note.key) and _live_visible(game,director):
+		if not pending.has(note.key) and not filed.has(note.key) and not expired.has(note.key) and _live_visible(game,director):
 			var needed := .15 if kind == "green_flash" else (.21 if kind == "empty_oncoming" else LOOK_TIME)
 			_watch(note,step,next,needed)
 	# The lamps often accompany something else. A look up can establish the
 	# lights without disclosing the car or tracks still down in the field.
 	if not kind.is_empty() and kind not in SKY_LIGHTS:
 		var lights_note := _note("lights/%d/%s" % [director.drive,kind],"road_lights",director.road)
-		if not pending.has(lights_note.key) and not filed.has(lights_note.key) and _visible(game,director.scene.lamp_points(),340.,2):
+		if not pending.has(lights_note.key) and not filed.has(lights_note.key) and not expired.has(lights_note.key) and _visible(game,director.scene.lamp_points(),340.,2):
 			_watch(lights_note,step,next)
 	for driver in game.rig.departures:
 		if driver.departure_time <= 1.0 or driver.witness.visible: continue

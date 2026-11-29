@@ -196,8 +196,11 @@ func coffee_counter_point() -> Vector3:
 func inside_fuel_store(point: Vector3) -> bool:
 	return FuelStore.inside(point)
 
+func indoors(point: Vector3) -> bool:
+	return Sites.inside_office(point) or FuelStore.inside(point)
+
 func is_heated_shelter(point: Vector3) -> bool:
-	return Bay.sheltered(point) or FuelStore.inside(point)
+	return Bay.sheltered(point) or indoors(point)
 
 func bay_latch_point() -> Vector3:
 	return Bay.LATCH
@@ -493,6 +496,13 @@ func _make_materials() -> void:
 		["sign","ffffff","brandt_enamel"],
 	]:
 		materials[item[0]] = _paint(item[1],item[2] if item.size()>2 else "",item[3] if item.size()>3 else 0.0)
+	for sign_name: String in ["esker_tap","esker_fuel_food","esker_fire","tamarack_offices","brandt_impound"]:
+		var enamel := _paint("ffffff","signs/"+sign_name)
+		# A little reflected light keeps the lettering legible on the night shift.
+		enamel.emission_enabled = true
+		enamel.emission_texture = enamel.albedo_texture
+		enamel.emission_energy_multiplier = .28
+		materials[sign_name] = enamel
 	var ice := ShaderMaterial.new()
 	ice.shader = preload("res://assets/county/frozen_channel.gdshader")
 	ice.set_shader_parameter("windpack",materials.snow.albedo_texture)
@@ -578,6 +588,7 @@ func _weather() -> void:
 	var sheltered := Vector4(store_floor.position.x,store_floor.position.y,store_floor.end.x,store_floor.end.y)
 	for flakes: ShaderMaterial in [snow_shader,powder_shader,spindrift_shader]:
 		flakes.set_shader_parameter("fuel_store_bounds",sheltered)
+		flakes.set_shader_parameter("office_bounds",Vector4(Sites.OFFICE_FLOOR.position.x,Sites.OFFICE_FLOOR.position.y,Sites.OFFICE_FLOOR.end.x,Sites.OFFICE_FLOOR.end.y))
 	wind_materials.assign([snow_shader, powder_shader, spindrift_shader, materials.spruce, materials.conductor])
 	advance_storm(0.)
 
@@ -720,6 +731,7 @@ func _parked_car(parent: Node3D, kind: String, variant: int, point: Vector3, yaw
 	vehicle.position.y = ground_height(vehicle.position.x,vehicle.position.z)
 	vehicle.rotation.y = yaw
 	var body := StaticBody3D.new()
+	body.set_collision_layer_value(Batch.OBSTACLE_LAYER,true)
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(1.93,1.25,4.8) if kind == "hold" else Vector3(1.75,1.10,4.15)

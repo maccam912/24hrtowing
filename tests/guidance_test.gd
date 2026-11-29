@@ -144,6 +144,18 @@ func run() -> void:
 	key(KEY_T)
 	check(game.job.plate in game.subtitle and game.job.vehicle in game.subtitle,
 		"Asking again at the shoulder should identify the pickup")
+	var field: Dictionary = game.Dispatch.impossible(3,"level_field_car",Vector3(367,0,180),"farm","Kolpack Rd","west hay strip","Follow Kolpack south.")
+	game.accept(field)
+	game.rig.set_spawn(Vector3(400,0,140))
+	game.sub_time = 0.0
+	game._survey()
+	check(is_instance_valid(game.pickup_triangle) and is_equal_approx(game.pickup_triangle.position.x,394.8),"field pickup has a visible triangle at the road edge on the car's side")
+	check("west shoulder" in game.subtitle and "90 feet" in game.subtitle,"dispatch calls the true shoulder and distance beyond it")
+	key(KEY_T)
+	check(field.plate in game.subtitle and "triangle" in game.subtitle,"talk-in connects the assigned plate with the triangle")
+	game.rig.phase = "flared"
+	game._refresh()
+	check(not game.pickup_triangle.visible,"the roadside triangle clears after the operator marks the scene")
 	game.accept(game.campaign.ticket(1002,"mail"))
 	key(KEY_T)
 	check(game.job.plate in game.subtitle and game.job.vehicle in game.subtitle,

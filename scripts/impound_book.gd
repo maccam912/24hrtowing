@@ -3,9 +3,11 @@ extends RefCounted
 const PER_PAGE := 3
 var cards: Array[Dictionary] = []
 var leaf := 0
+var capacity := 0
 
 func open(stored: Array, slips: Array, front_count: int, west_count: int) -> void:
 	cards.clear()
+	capacity = front_count+west_count
 	leaf = 0
 	var by_number := {}
 	for slip: Dictionary in slips:
@@ -37,4 +39,5 @@ func visible_cards() -> Array:
 
 ## The register leaf that is open on the desk.
 func view() -> Dictionary:
-	return {"impound_rows":visible_cards(),"impound_leaf":leaf,"impound_pages":page_count()}
+	return {"impound_rows":visible_cards(),"impound_leaf":leaf,"impound_pages":page_count(),
+		"impound_capacity":capacity,"impound_total":cards.size()}

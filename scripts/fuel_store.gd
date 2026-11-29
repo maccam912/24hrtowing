@@ -143,6 +143,9 @@ func _cooler() -> void:
 func _pumps() -> void:
 	b(0,4.20,-2,11,.47,6.8,"oxide")
 	b(0,4.49,-2,11.19,.14,6.95,"snow")
+	for x: float in [-2.02,2.02]:
+		b(x,4.64,-4.63,.13,.60,.12,"post")
+	enamel_board(Vector3(0,5.46,-4.64),5.45,PI,"esker_fuel_food")
 	for xx: float in [-3.7,3.7]:
 		b(xx,2.15,-2,.19,4.3,.2,"silver",true)
 		b(xx,.12,-2,2.1,.24,1.02,"cream")
@@ -158,7 +161,7 @@ func _pumps() -> void:
 		b(xx+.68,.91,-2.07,.09,1.1,.1,"black")
 		b(xx,3.88,-2,1.3,.12,.3,"fluoro")
 	beam(Vector3(2.4,1.40,-2),Vector3(2.4,.34,-2),.10,.10,"black")
-	b(-12.8,2.0,-8.4,.29,4.0,.29,"silver")
+	b(-12.8,2.0,-8.4,.29,4.0,.29,"silver",true)
 	# The pole sign faces east and west along Highway 64.
 	b(-12.8,5.18,-8.4,.32,2.64,4.72,"oxide")
 	b(-12.8,5.52,-8.4,.34,1.55,4.47,"window")

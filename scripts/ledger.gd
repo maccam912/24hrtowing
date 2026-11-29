@@ -1,7 +1,7 @@
 extends RefCounted
 
 const FILE := "user://brandt-operations.json"
-const VERSION := 5
+const VERSION := 6
 
 ## True when the newest readable save was written by a later build. This build
 ## cannot load it, and its autosave would rotate that shift out of the backup

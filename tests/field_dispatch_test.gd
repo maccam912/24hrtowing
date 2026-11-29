@@ -91,6 +91,7 @@ func run() -> void:
 		check(first.vin == ditch.vin and is_equal_approx(first.pickup_odo,pickup) and first.winch == 12 and first.loaded == 0, "the ditch retains its original identity, meter and winch time")
 		check(game.slips[1].get("case_id") == "commission" and game.slips[2].vin == tow.vin and is_equal_approx(game.slips[2].loaded,1.3), "case and tow keep their own paperwork")
 		check("BATCH PAYMENT ISSUED" in game.faxes.back() and game.account.pending == 0 and is_equal_approx(game.account.cash,game.ShopAccount.OPENING_CASH+pay), "the third invoice settles all three once")
+		check(game.stored.size() == 1 and game.physical_cars.size() == 1 and game.stored[0].vin == tow.vin, "settling three invoices keeps the delivered vehicle in its stall")
 		game._action("fax")
 		check(game.completed == 3 and game.faxes.size() == 3 and is_equal_approx(game.account.earned,pay), "refaxing a submitted stack is harmless")
 	game.free()
