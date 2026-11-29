@@ -141,7 +141,7 @@ func action(rig, panel: bool) -> String:
 
 func prompt(id: String) -> String:
 	match id:
-		"field_wrap": return "Wrap the tree strap and reeve the snatch block"
+		"field_wrap": return "Wrap the strap around the tree and run the cable through the snatch block."
 		"field_unwrap": return "Take the strap and block to another anchor"
 		"field_reach": return "Both lengths of cable must reach. Move the truck closer to the opening."
 		"field_fence": return "A straight pull catches the fence. Route the block through the opening or reposition the truck."

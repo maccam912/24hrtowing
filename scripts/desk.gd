@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const Addresses := preload("res://scripts/fire_numbers.gd")
+const Glossary := preload("res://scripts/glossary_page.gd")
 
 signal action(id: String)
 
@@ -8,6 +9,7 @@ const Surface = preload("res://scripts/desk_surface.gd")
 
 var state: Dictionary = {}
 var road_note: Dictionary = {}
+var term_notes := preload("res://scripts/term_notes.gd").new()
 var page := "title"
 var surface: Control
 var started := false
@@ -35,6 +37,13 @@ var _touches: Dictionary = {}
 var _look := Vector2.ZERO
 var stick := Vector2.ZERO
 var _return_page := ""
+var glossary_leaf := 0
+var glossary_term := ""
+var glossary_ranges := false
+var _glossary_return := ""
+var _glossary_return_glance := false
+var _glossary_return_focus := ""
+var _glossary_from_index := false
 
 func _ready() -> void:
 	layer = 10
@@ -43,6 +52,12 @@ func _ready() -> void:
 	surface.desk = self
 	add_child(surface)
 	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func _process(dt: float) -> void:
+	if term_notes.on_screen and visible and get_window().has_focus() and not is_down("term_lookup"):
+		term_notes.advance(dt)
+		if not term_notes.on_screen:
+			surface.queue_redraw()
 
 func update_view(next_state: Dictionary) -> void:
 	if state.get("in_cab",true) != next_state.get("in_cab",true):
@@ -69,6 +84,9 @@ func start_play() -> void:
 
 func show_document(id: String, next_state: Dictionary) -> void:
 	state = next_state
+	if id == "glossary":
+		open_glossary()
+		return
 	if id == "guide":
 		id = "help"
 	if page == id and id not in ["title", "pause"]:
@@ -83,7 +101,11 @@ func show_document(id: String, next_state: Dictionary) -> void:
 		glance = true
 
 func dismiss() -> void:
-	if page in ["options", "help", "guidance", "yard_recovery"]:
+	if page == "glossary":
+		page = _glossary_return
+		glance = _glossary_return_glance and not state.get("truck_stopped",true)
+		_refresh_glossary_controls(_glossary_return_focus)
+	elif page in ["options", "help", "guidance", "yard_recovery"]:
 		_change_page(_return_page)
 	elif page == "visit_call":
 		_change_page("radio")
@@ -95,10 +117,40 @@ func dismiss() -> void:
 func toggle_pause() -> void:
 	if page.is_empty():
 		_change_page("pause" if started else "title")
+	elif page == "glossary" and _glossary_from_index and not glossary_term.is_empty():
+		_activate("glossary_index")
+	elif page == "glossary" and glossary_ranges:
+		_activate("glossary_index")
 	elif page == "radio" and (sighting_page >= 0 or scanner_open):
 		_change_page("radio")
 	else:
 		dismiss()
+
+# Keep the exact slip, radio transmission or shop leaf beneath the booklet.
+func open_glossary(term_id := "") -> void:
+	if page != "glossary":
+		_glossary_return = page
+		_glossary_return_glance = glance
+		_glossary_return_focus = surface.hover
+		glossary_leaf = 0
+		page = "glossary"
+		glance = false
+	_glossary_from_index = false
+	glossary_ranges = false
+	_select_glossary_term(term_id)
+
+func _select_glossary_term(id: String) -> void:
+	glossary_term = id if Glossary.Terms.ENTRIES.has(id) else ""
+	if not glossary_term.is_empty():
+		glossary_leaf = floori(float(Glossary.Terms.ENTRIES.keys().find(id)) / Glossary.PER_LEAF)
+		term_notes.mark_read(id)
+	_refresh_glossary_controls()
+
+func _refresh_glossary_controls(focus := "") -> void:
+	_clear_controls()
+	surface.hit_boxes.clear()
+	surface.hover = focus
+	surface.queue_redraw()
 
 func _change_page(id: String) -> void:
 	page = id
@@ -141,6 +193,7 @@ func _notification(what: int) -> void:
 		_clear_controls()
 
 func _clear_controls() -> void:
+	term_notes.on_screen = false
 	_touches.clear()
 	stick = Vector2.ZERO
 	_look = Vector2.ZERO
@@ -185,6 +238,13 @@ func is_down(id: String) -> bool:
 
 func _input(event: InputEvent) -> void:
 	if not surface:
+		return
+	if event is InputEventKey and event.keycode == KEY_F1 and event.pressed and not event.echo:
+		if page == "glossary":
+			dismiss()
+		else:
+			open_glossary(term_notes.current_id)
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventScreenTouch:
 		_touch_mode = true
@@ -298,7 +358,31 @@ func _release(index: int, point: Vector2, canceled := false) -> void:
 	surface.queue_redraw()
 
 func _activate(id: String) -> void:
+	if id.begins_with("term:") and page == "glossary":
+		_glossary_from_index = true
+		_select_glossary_term(id.trim_prefix("term:"))
+		return
+	if id.begins_with("glossary_jump:") and page == "glossary":
+		glossary_leaf = clampi(id.get_slice(":",1).to_int(),0,Glossary.leaf_count()-1)
+		glossary_ranges = false
+		_refresh_glossary_controls()
+		return
 	match id:
+		"glossary":
+			open_glossary()
+		"term_lookup":
+			open_glossary(term_notes.current_id)
+		"glossary_index":
+			var focus := "glossary_ranges" if glossary_ranges else "term:" + glossary_term
+			glossary_term = ""
+			glossary_ranges = false
+			_refresh_glossary_controls(focus)
+		"glossary_ranges":
+			glossary_ranges = true
+			_refresh_glossary_controls()
+		"glossary_prev", "glossary_next":
+			glossary_leaf = clampi(glossary_leaf + (-1 if id == "glossary_prev" else 1),0,Glossary.leaf_count()-1)
+			_refresh_glossary_controls(id)
 		"play":
 			start_play()
 			action.emit("play")

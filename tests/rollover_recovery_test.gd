@@ -38,6 +38,21 @@ func operate_both(id: String, at: Vector3) -> void:
 	await touch_at(near+Vector3.LEFT*.85,near)
 	stand(far+Vector3.RIGHT*.85,far)
 	check(rig.action_id().is_empty(),"the second hook is still on its own truck drum")
+	var panel: Vector3 = rig.panel_point()
+	stand(panel-rig.truck.global_basis.x*.6,panel)
+	game._refresh()
+	await process_frame
+	await process_frame
+	var notes = game.desk.term_notes
+	if id == "field_car":
+		check(notes.current_id=="ground_block" and notes.on_screen,"the first ground-block definition appears at the hook even with action prompts off")
+		notes.advance(0.5)
+		game.save()
+		check("ground_block" not in game.saved_data.terms_read,"a fleeting glimpse does not mark a term read")
+		notes.advance(60.0)
+		check(notes.seen.has("ground_block"),"reading the full note retires it")
+	else:
+		check(notes.seen.has("ground_block") and notes.current_id!="ground_block","later rollovers remember the note after resuming the shift")
 	await use_panel()
 	check(rig.rollover.fetched,"the operator takes the second hook at the side panel")
 	await touch_at(far+Vector3.RIGHT*.85,far)
@@ -108,6 +123,7 @@ func run() -> void:
 	game.account.equipment.second_winch = true
 	rig.snatch_block = true
 	rig.second_winch = true
+	game.action_prompts = "off"
 	await operate_both("field_car",held)
 	await operate_both("nose_car",Vector3(376,0,159))
 	var old: Dictionary = game.Dispatch.impossible(22,"nose_car",held,"nose_old","Kolpack Rd","the hay strip","Kolpack Rd")

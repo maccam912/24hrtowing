@@ -74,7 +74,7 @@ func instruction(rig) -> String:
 	if rig.flat_distance(rig.car.position,landing) < .6: return "Lower to the snow"
 	var perch := float(rig.ground_height(rig.job_site)) + (float(rig.job_site.y) if rig.job_site.y > 0. else 5.)
 	if rig.car.position.y < perch + LIMB_CLEARANCE - .015: return "Raise clear of the limbs"
-	return "Swing in over the verge"
+	return "Swing over the snow beside the road"
 
 func stroke(rig, move: Vector2, dt: float) -> void:
 	var landing: Vector3 = rig.boom_landing()

@@ -39,6 +39,9 @@ var scaled: FontVariation
 var subtle: FontVariation
 var print_face: FontVariation
 var drawn: Dictionary = {}
+var collecting_terms := false
+var paper_copy := PackedStringArray()
+var paper_subject := ""
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -81,9 +84,13 @@ func hit(id: String, r: Rect2) -> void:
 	hit_boxes.append({"id":id, "rect":r})
 
 func text(at: Vector2, value: String, font: Font, px: int, colour: Color, width: float = -1.0, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	if collecting_terms:
+		paper_copy.append(value)
 	draw_string(font, at, value, align, width, px, colour, TextServer.JUSTIFICATION_NONE)
 
 func multiline(at: Vector2, value: String, font: Font, px: int, colour: Color, width: float, lines: int = -1, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	if collecting_terms:
+		paper_copy.append(value)
 	draw_multiline_string(font, at, value, align, width, px, lines, colour, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE, TextServer.JUSTIFICATION_NONE)
 
 func fitted(r: Rect2, value: String, font: Font, px: int, colour: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER) -> void:
@@ -153,19 +160,96 @@ func _draw() -> void:
 	hit_boxes.clear()
 	hud_panels.clear()
 	drawn = desk.state
+	paper_copy.clear()
+	paper_subject = ""
+	desk.term_notes.on_screen = false
 	match desk.page:
+		"glossary":
+			desk.Glossary.paint(self)
 		"title":
 			_title()
 		"pause", "guidance", "help", "options", "yard_recovery":
 			_menu()
 		"":
 			_hud()
+			_world_term_note()
 		_:
 			if desk.glance:
 				_hud()
 				_glance()
 			else:
 				_documents()
+
+# A first-use note sits in spare space beside a document. Compact sheets retain
+# their full-size controls and open the same definition from their labeled tab.
+func _paper_space() -> float:
+	# Leave the paper and its buttons in the same place as notes come and go.
+	return dim.x if dim.x < 1040.0 else dim.x-minf(dim.x-800.0,340.0)
+
+func _paper_term_note(space: float, top: float) -> void:
+	collecting_terms = false
+	desk.term_notes.select(desk.page," ".join(paper_copy),paper_subject)
+	if desk.term_notes.current_id.is_empty() or space == dim.x:
+		return
+	var width := dim.x-space-20
+	var height := _term_card_height(width)
+	_draw_term_card(Rect2(space,minf(top,dim.y-height-12),width,height),false)
+
+func _world_term_note() -> void:
+	var words := PackedStringArray()
+	for key in ["drum_instruction","boom_instruction","ice_line","feedback","subtitle"]:
+		words.append(drawn.get(key,""))
+	if drawn.get("work_available",false) and desk.is_touch_mode():
+		words.append("Line load")
+	var nearby := "" if drawn.get("in_cab",true) else str(drawn.get("prompt",""))
+	desk.term_notes.select("","\n".join(words),nearby)
+	if desk.term_notes.current_id.is_empty() or not drawn.get("truck_stopped",true):
+		return
+	var width := minf(540.0,dim.x-40.0)
+	var height := _term_card_height(width)
+	var top := TOP_ROW_Y + TOP_ROW_HEIGHT + 10.0 if desk.is_touch_mode() else 14.0
+	var left := (dim.x-width)*0.5 if desk.is_touch_mode() else 16.0
+	var blockers := hud_panels.duplicate()
+	for entry in hit_boxes:
+		blockers.append(entry.rect)
+	blockers.append(Rect2(dim*.5-Vector2(8,8),Vector2(16,16)))
+	# Keep the note clear of subtitles, the sight line, and the current controls.
+	var box := Rect2(left,top,width,height)
+	for i in blockers.size()+1:
+		var next_y := box.position.y
+		for blocker: Rect2 in blockers:
+			if blocker.intersects(box):
+				next_y = maxf(next_y,blocker.end.y+8)
+		if next_y == box.position.y:
+			_draw_term_card(box,true)
+			return
+		box.position.y = next_y
+		if box.end.y > dim.y-12:
+			return
+
+func _term_card_height(width: float) -> float:
+	var entry: Dictionary = desk.term_notes.Terms.ENTRIES[desk.term_notes.current_id]
+	var body := print_face.get_multiline_string_size(entry.description,HORIZONTAL_ALIGNMENT_LEFT,width-32,19)
+	return maxf(90,ceilf(body.y)+(80 if width < 320 else 57))
+
+func _draw_term_card(box: Rect2, on_hud: bool) -> void:
+	var entry: Dictionary = desk.term_notes.Terms.ENTRIES[desk.term_notes.current_id]
+	sheet(box,PAPER)
+	draw_rect(Rect2(box.position,Vector2(4,box.size.y)),OXBLOOD)
+	var left := box.position+Vector2(15,8)
+	var link := "Glossary  ›" if desk.is_touch_mode() else "F1   Glossary"
+	var link_width := subtle.get_string_size(link,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+6
+	var narrow := box.size.x < 320
+	var title_width := box.size.x-30 if narrow else box.size.x-30-link_width
+	fitted(Rect2(left,Vector2(title_width,27)),entry.title,scaled,23,INK,HORIZONTAL_ALIGNMENT_LEFT)
+	var link_at := Vector2(box.end.x-15-link_width,box.end.y-29) if narrow else left+Vector2(title_width,0)
+	fitted(Rect2(link_at,Vector2(link_width,27)),link,subtle,15,BLUE,HORIZONTAL_ALIGNMENT_RIGHT)
+	rule(left.x,left.y+27,box.size.x-30,LINES)
+	multiline(left+Vector2(0,36+print_face.get_ascent(19)),entry.description,print_face,19,INK,box.size.x-32)
+	hit("term_lookup",box)
+	if on_hud:
+		hud_panels.append(box)
+	desk.term_notes.on_screen = true
 
 func _title_background() -> void:
 	var shade := Color("#0d1720")
@@ -233,10 +317,11 @@ func _menu() -> void:
 	if not desk.started:
 		_title_background()
 	draw_rect(Rect2(Vector2.ZERO,dim), Color(0.035,0.05,0.06,0.67))
-	var width := minf(730, dim.x-52)
+	var space := _paper_space() if desk.page == "guidance" else dim.x
+	var width := minf(730, space-52)
 	var touch: bool = desk.is_touch_mode()
 	var height := 506 if touch else 452
-	var p := Rect2((dim.x-width)*0.5,(dim.y-height)*0.5,width,height)
+	var p := Rect2((space-width)*0.5,(dim.y-height)*0.5,width,height)
 	switch_face(p.grow(9),Color("#533f32"))
 	sheet(p,PAPER)
 	draw_line(p.position+Vector2(16,0),Vector2(p.position.x+16,p.end.y),Color("#b99283"),1.3)
@@ -257,8 +342,9 @@ func _menu() -> void:
 				button("cab_heat",Rect2(x+resume_width+12,y+91,width-68-resume_width,button_height),"Heater & window")
 			else:
 				button("close",Rect2(x,y+91,width-56,button_height),"Return to work",true)
-			button("guidance", Rect2(x,y+91+row,width-56,button_height),"Directions & next action")
 			var half := (width-56-12)*0.5
+			button("guidance", Rect2(x,y+91+row,half,button_height),"Directions & next action")
+			button("glossary", Rect2(x+half+12,y+91+row,half,button_height),"Glossary" if touch else "Glossary [F1]")
 			button("help", Rect2(x,y+91+row*2,half,button_height),"Operator guide")
 			button("yard_recovery", Rect2(x+half+12,y+91+row*2,half,button_height),"Stuck? Recover to yard")
 			button("options", Rect2(x,y+109+row*3,half,button_height),"Cab settings")
@@ -279,8 +365,11 @@ func _menu() -> void:
 			button("close",Rect2(x,top,half,h),"Cancel")
 			button("confirm_yard_recovery",Rect2(x+half+12,top,half,h),"Recover   ·   $%.2f" % charge,true)
 		"guidance":
+			collecting_terms = true
 			_guidance(Vector2(x,y+98),width-56)
+			_paper_term_note(space,p.position.y+12)
 			button("close",Rect2(x,p.end.y-(100 if touch else 68),148,78 if touch else 44),"Back")
+			_term_lookup(Rect2(p.end.x-250,p.end.y-(100 if touch else 68),222,78 if touch else 44))
 		"options":
 			text(Vector2(x,y+96), "FRAME RATE", MONO, 14, BLUE)
 			var current: int = int(drawn.get("frame_rate",desk.fps))
@@ -309,6 +398,7 @@ func _menu() -> void:
 				rule(x,line_y+11,width-56,Color("#b4b7a9"))
 				line_y += 34 if entries.size() > 6 else 39
 			button("close",Rect2(x,y+344,148,78 if touch else 44),"Back")
+			button("glossary",Rect2(p.end.x-250,y+344,222,78 if touch else 44),"Glossary" if touch else "Glossary [F1]")
 
 func sheet(p: Rect2, colour: Color) -> void:
 	draw_rect(Rect2(p.position+Vector2(5,8),p.size), Color(0,0,0,0.4))
@@ -317,19 +407,49 @@ func sheet(p: Rect2, colour: Color) -> void:
 	rule(p.position.x+1,p.position.y+1,p.size.x-2,colour.lightened(0.2))
 	rule(p.position.x+1,p.end.y-2,p.size.x-2,colour.darkened(0.17))
 
+func _term_lookup(r: Rect2) -> void:
+	var id: String = desk.term_notes.current_id
+	var entry: Dictionary = desk.Glossary.Terms.ENTRIES.get(id,{})
+	if entry.is_empty():
+		button("term_lookup",r,"Glossary")
+		return
+	var title: String = entry.title
+	if not desk.is_touch_mode():
+		var label := "Define "+title
+		if subtle.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x > r.size.x-12:
+			label = "Define"
+		button("term_lookup",r,label)
+		return
+	button("term_lookup",r,"")
+	var label_ink := CREAM if desk.page == "radio" else BLUE
+	var area := r.grow(-6)
+	fitted(Rect2(area.position,Vector2(area.size.x,19)),"DEFINE",MONO,13,label_ink)
+	var px := 18
+	var text_size := subtle.get_multiline_string_size(title,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,px)
+	while px > 12 and (text_size.y > area.size.y-23 or text_size.x > area.size.x):
+		px -= 1
+		text_size = subtle.get_multiline_string_size(title,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,px)
+	var baseline := area.position.y+19+(area.size.y-19-text_size.y)*.5+subtle.get_ascent(px)
+	multiline(Vector2(area.position.x,baseline),title,subtle,px,label_ink,area.size.x,-1,HORIZONTAL_ALIGNMENT_CENTER)
+
 func _documents() -> void:
 	draw_rect(Rect2(Vector2.ZERO,dim),Color(0.035,0.05,0.06,0.68))
-	var width := minf(846,dim.x-58)
+	var space := _paper_space()
+	var width := minf(846,space-58)
 	var touch: bool = desk.is_touch_mode()
 	var tab_height := 80 if touch else 36
 	var top := (dim.y-486)*0.5-(tab_height*0.5 if touch else 9.0)
-	var p := Rect2((dim.x-width)*0.5,top,width,486)
+	var p := Rect2((space-width)*0.5,top,width,486)
+	collecting_terms = true
 	docs.paint(self,p,desk.page,drawn)
+	_paper_term_note(space,top+14)
 	if desk.page in ["cab_heat","deputy_call"]:
 		button("close",Rect2(p.end.x-180,p.end.y,180,tab_height),"Back to cab" if desk.page == "cab_heat" else "End call",true)
+		_term_lookup(Rect2(p.position.x,p.end.y,152,tab_height))
 		return
 	if desk.page in ["west_custody","coffee","bulk_pump","reserve_transfer","checked_tape","storage_tag","register_card","impound_register"]:
 		button("close",Rect2(p.end.x-148,p.end.y,148,tab_height),"Hang up" if desk.page == "bulk_pump" else "Step away",true)
+		_term_lookup(Rect2(p.position.x,p.end.y,152,tab_height))
 		return
 	# Labeled tabs project beyond the paper's bottom edge.
 	var tabs := [["slip","Slip" if touch else "Slip [J]"],["map","Plat book" if touch else "Plat [M]"],["radio","Radio" if touch else "Radio [R]"],["fax","Fax"],["parts","Shop"]]
@@ -339,20 +459,25 @@ func _documents() -> void:
 		tabs.append(["custody","Custody"])
 	if drawn.get("field_available",false):
 		tabs.append(["field","Field book"])
-	var tab_x := p.position.x+8
-	var tab_gap := 6 if touch else 3
+	tabs.append(["term_lookup","Glossary"])
+	var tab_gap := 4 if touch else 3
 	var stow_width := 94 if touch else 108
-	var touch_tab_width := (p.end.x-stow_width-tab_x)/tabs.size()-tab_gap
+	var strip_width := maxf(width,stow_width+tabs.size()*(80+tab_gap)) if touch else width
+	var tab_x := (space-strip_width)*0.5
+	var width_tab := (strip_width-stow_width)/tabs.size()-tab_gap
 	for tab in tabs:
-		var width_tab := touch_tab_width if touch else maxf(77,print_face.get_string_size(tab[1],HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+24)
 		var tab_box := Rect2(tab_x,p.end.y,width_tab,tab_height)
+		if tab[0] == "term_lookup":
+			_term_lookup(tab_box)
+			tab_x+=width_tab+tab_gap
+			continue
 		var active: bool = desk.page == tab[0]
 		draw_rect(tab_box,AMBER if hover == tab[0] else (CREAM if active else Color("#bcb79f")))
 		rule(tab_x+3,tab_box.end.y-4,width_tab-6,OXBLOOD if active else Color("#8a876f"),4 if active else 1)
 		fitted(tab_box.grow(-3),tab[1],subtle,22 if touch else 17,INK)
 		hit(tab[0],tab_box)
 		tab_x+=width_tab+tab_gap
-	button("close",Rect2(p.end.x-stow_width,p.end.y,stow_width,tab_height),"Stow" if touch else "Stow [Esc]",true)
+	button("close",Rect2(tab_x,p.end.y,stow_width,tab_height),"Stow" if touch else "Stow [Esc]",true)
 
 func _glance() -> void:
 	var width := minf(353, dim.x*.38)

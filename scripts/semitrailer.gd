@@ -246,7 +246,7 @@ func instructions(phase: String) -> String:
 		"both": return "At the side panel, hold WINCH. Watch the rear of the box swing back into line behind the tractor."
 		"release": return "Walk to the trailer tandem and unpin the check line."
 		"stow": return "Carry the check line back to the side panel and stow it."
-		"straight": return "Hold WINCH at the panel to bring the tractor’s steer axle up to the lift."
+		"straight": return "Hold WINCH at the panel to bring the tractor’s front wheels up to the lift."
 	return ""
 
 func draw_lines(rig) -> void:

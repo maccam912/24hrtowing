@@ -1318,7 +1318,7 @@ func context_text() -> String:
 	if rollover:
 		match action:
 			"roll_position": return "Face the rear drum toward the hood or trunk so the high axle can tip." if recovery_kind()=="nose" else "Park beside the doors. An end-on pull drags the roof instead of rolling it."
-			"roll_fetch": return "Fetch the second hook reeved through the ground block"
+			"roll_fetch": return "Take the hook here. Its cable runs through the ground block."
 			"roll_levers": return "Take the two drum levers" if fuel > 0. else reserve_hint()
 			"roll_leave": return "Let go of the drum levers"
 			"roll_clear": return "Unpin the check hook from the far side"
@@ -1348,8 +1348,8 @@ func context_text() -> String:
 		if action == "plow_blade": return "Go around the blade to the rear recovery eye"
 		if action == "attach" and _county_plow(): return "Shackle the block to the rear recovery eye"
 		if action == "need_block": return "Fit the snatch block from the yard parts counter"
-		if action == "cable": return "Chock wheels & take snatch block"
-		if action == "attach": return "Shackle snatch block to tow eye"
+		if action == "cable": return "Take the snatch block and set the wheel chocks"
+		if action == "attach": return "Pin the snatch block to the tow eye"
 	if action=="winch":
 		return "Hold WINCH · release to ease tension" if OS.has_feature("mobile") else "Hold Space to winch · release to ease tension"
 	var prompts:={"enter":"Climb into cab","flare":"Set a road flare","cable":"Chock wheels & take winch cable","too_far":"Move wrecker within cable reach","attach":"Hook cable to tow eye","restow":"Stow cable","unhook":"Remove hook","dollies":"Fit wheel dollies","lift":"Raise wheel-lift & secure straps","drop":"Lower lift & unstrap vehicle"}
@@ -1390,7 +1390,7 @@ func _hint() -> String:
 	if rollover and phase == "rigged" and special_work < 1.:
 		return rollover.instruction(self) + " at the drum levers."
 	if tree_recovery and phase == "cable":
-		return "Return to the side panel and take the boom levers." if tree_recovery.block_set else "Reeve the block into the orange sling hanging beside the sedan."
+		return "Return to the side panel and take the boom levers." if tree_recovery.block_set else "Fasten the snatch block to the orange sling hanging beside the sedan."
 	if tree_recovery and phase == "rigged" and special_work < 1.:
 		return tree_recovery.instruction(self) + ". Use the wrecker’s side-panel levers."
 	if phase == "scene" and boom_job():

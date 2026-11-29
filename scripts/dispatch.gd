@@ -75,7 +75,7 @@ const RECOVERIES := {
 	"field_car": ["roll", "upside down in a field", "Rig two lines and roll it onto its wheels.", "Vehicle inverted, no approach", 85.0],
 	"nose_car": ["nose", "standing on its front bumper", "Check it with a second line before lowering it.", "Vehicle inverted, no approach", 85.0],
 	"roof_car": ["roof", "on the co-op roof", "Park in the striped pocket west of the canopy, hood toward County K. The co-op keeps a service ladder on the west end.", "Vehicle on structure", 95.0],
-	"tree_car": ["tree", "up in the tamaracks", "Set the boom and reeve the snatch block.", "Vehicle on structure", 95.0],
+	"tree_car": ["tree", "up in the tamaracks", "Set the boom and take the snatch block to the orange sling.", "Vehicle on structure", 95.0],
 	"ice_car": ["ice", "on the flowage ice", "Take River Rd north from the east end of the Highway 64 bridge. Back toward the ice at the landing and run out the long cable.", "Vehicle on ice", 70.0],
 	"shoulder_car": ["gate", "on the shoulder with the headlights on", "The sheriff authorizes recovery where found.", "", 0.0],
 	"walker_car": ["gate", "running beside the road", "The driver went into the field. Bring the car in.", "", 0.0],

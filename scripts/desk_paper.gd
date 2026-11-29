@@ -1199,7 +1199,7 @@ func _parts(c, p: Rect2, s: Dictionary) -> void:
 	var wear_status := "Serviced" if wear <= 0.001 else ("Good condition" if wear < 0.10 else "")
 	_equipment_card(c,left,"service_winch","Winch service","Restore pulling speed. Cable and drum wear is %d%%." % ceili(wear*100.0),ShopAccount.REPAIR_PRICE,
 		"Service winch",wear_status,money,can_order,service_location)
-	_equipment_card(c,right,"buy_snatch_block","Snatch block set","Rig heavier recoveries, including the Unit 38 pickup.",ShopAccount.PRICES.snatch_block,
+	_equipment_card(c,right,"buy_snatch_block","Snatch block set","Red pulley. Doubles the cable back for heavier pulls.",ShopAccount.PRICES.snatch_block,
 		"Fit snatch block","Bring the wrecker" if s.get("rollback_active",false) else ("Fitted" if s.get("snatch_block",false) else ""),money,can_order,service_location)
 	_parts_nav(c,p,leaf)
 	var note := str(s.get("shop_receipt",""))
@@ -1230,6 +1230,8 @@ func _equipment_card(c, r: Rect2, id: String, title: String, description: String
 
 func _shop_card(c, r: Rect2, id: String, title: String, price: String, description: String, status: String, enabled: bool) -> void:
 	var focus: bool = enabled and (c.hover == id or c.desk.is_down(id))
+	if focus or (id == "buy_snatch_block" and c.paper_subject.is_empty()):
+		c.paper_subject = title
 	c.draw_rect(r,Color("#e9e5ce") if focus else Color("#e1dfc9"))
 	var ink: Color = c.OXBLOOD if enabled else FADED
 	c.draw_rect(r,ink if focus else LINE,false,2 if focus else 1)

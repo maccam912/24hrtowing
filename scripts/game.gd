@@ -296,7 +296,7 @@ func _physics_process(dt: float) -> void:
 			_survey()
 			_check_lead_reminder(direction_timer)
 			direction_timer = 0.0
-	elif active and not finale.active and desk.page not in ["pause","guidance"]:
+	elif active and not finale.active and desk.page not in ["pause","guidance","glossary"]:
 		sightings.observations.age_reports(dt)
 	if at_heater:
 		rig.set_controls(Vector2.ZERO,Vector2.ZERO,false,true,dt)
@@ -321,7 +321,7 @@ func _physics_process(dt: float) -> void:
 		county.fire_bay.advance(job.get("site") == "fire_hall" and mode == "haul",rig,dt)
 	county.follow_camera(world_view.get_camera_3d().global_position,rig.in_cab and playing_shift,indoors)
 	ambience.mix(player_at,rig.in_cab,indoors,audio.calm,playing_shift,dt,desk.is_blocking())
-	if active and not desk.is_title() and desk.page not in ["pause", "guidance"]:
+	if active and not desk.is_title() and desk.page not in ["pause", "guidance", "glossary"]:
 		if sub_time > 0.0:
 			sub_time = maxf(.05 if audio.cue_busy() else 0.0,sub_time-dt)
 	ui_timer += dt
@@ -404,7 +404,9 @@ func _action(id: String) -> void:
 			if not active:
 				active = true
 				if not saved_data.is_empty():
+					var title_terms: Dictionary = desk.term_notes.seen.duplicate()
 					_restore(saved_data)
+					desk.term_notes.seen.merge(title_terms)
 				else:
 					sightings.restore({},county)
 					_prepare_offers()
@@ -2096,6 +2098,7 @@ func save() -> void:
 		return
 	save_timer = 0
 	saved_data = {"version":Ledger.VERSION,"completed":completed,"declined_visit":declined_visit,"mode":mode,"rig":rig.save_state(),"slips":slips,"pending_slips":pending_slips,
+		"terms_read":desk.term_notes.seen.keys(),
 		"fire_bay":{"lift":county.fire_bay.lift,"travel":county.fire_bay.travel},
 		"received_pool":pool_receipt,
 		"received_freight":received_freight.delivery_record() if received_freight else {},
@@ -2118,6 +2121,7 @@ func save() -> void:
 
 func _restore(saved: Dictionary) -> void:
 	var s := SaveUpgrade.before_restore(saved,audio.lines)
+	desk.term_notes.restore(s.get("terms_read",[]))
 	_set_pool_receipt(s.get("received_pool",{}))
 	if received_freight:
 		received_freight.queue_free()

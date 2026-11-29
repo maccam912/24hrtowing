@@ -15,7 +15,7 @@ const WEBBING := Color("#cc9042")
 const PROMPTS := {
 	"deck_align":"Back the tail toward the car. Leave room to slide the bed out.",
 	"deck_out":"Slide the carrier bed back and down",
-	"deck_moving":"Bed hydraulics running",
+	"deck_moving":"Wait for the bed to finish moving",
 	"deck_support":"Keep the hook on until the car is strapped on the bed",
 	"deck_stow":"Bring the empty bed home and pull the chocks",
 	"deck_strap":"Ratchet the two wheel straps on this side",
@@ -311,7 +311,7 @@ func reel(rig, dt: float) -> void:
 		rig.working = false
 		rig.tension = 0.
 		rig.sound_event.emit("ratchet")
-		rig.show_note("At the headboard. Ratchet both pairs of wheel straps.",4.)
+		rig.show_note("Car at the front of the bed. Tighten the wheel straps on both sides.",4.)
 
 func save_state() -> Dictionary:
 	return {"extension":extension,"motion":motion,"sides":sides,"unloading":unloading,"tail_at":tail_at}
