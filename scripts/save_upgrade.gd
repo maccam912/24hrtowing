@@ -28,7 +28,55 @@ static func before_restore(save: Dictionary, lines: Dictionary) -> Dictionary:
 		if ticket.get("kind") == "field_visit" and ticket.get("id") == "landing":
 			var landing: Dictionary = Visits.CHECKS.landing
 			ticket.merge(Dispatch.pack({"point":landing.point,"directions":landing.directions,"dispatch":landing.dispatch}),true)
+	if int(s.get("version",0)) < 7:
+		_upgrade_storyline_v7(s)
 	return s
+
+## Protects shifts from builds before the Route 2 double release and Esker standstill.
+static func _upgrade_storyline_v7(s: Dictionary) -> void:
+	var ticket: Dictionary = s.get("ticket",{})
+	var sightings_val = s.get("sightings")
+	if sightings_val is Dictionary:
+		var sightings: Dictionary = sightings_val
+		var once_val = sightings.get("once")
+		var once: Dictionary = once_val if once_val is Dictionary else {}
+		if not sightings.has("once"):
+			sightings.once = once
+		var active_sighting := str(sightings.get("active",""))
+		if active_sighting == "set_down":
+			# An unfinished shoulder descent becomes a fresh standstill offer with the ticket kept.
+			sightings.active = ""
+			sightings.elapsed = 0.0
+			sightings.duration = 0.0
+			sightings.heard = false
+			sightings.credits_due = false
+			once.erase("story_set_down")
+		elif once.has("story_set_down"):
+			# A completed old finale counts as departed even without credits_due or shoulder_car.
+			once["story_departed"] = true
+			once["upgraded_departure"] = true
+			if not active_sighting.is_empty():
+				sightings.active = ""
+				sightings.elapsed = 0.0
+				sightings.duration = 0.0
+				sightings.heard = false
+		elif active_sighting == "angie_lights":
+			sightings.active = ""
+			sightings.elapsed = 0.0
+			sightings.duration = 0.0
+			sightings.heard = false
+	var campaign_val = s.get("campaign")
+	if campaign_val is Dictionary:
+		var campaign_data: Dictionary = campaign_val
+		if float(campaign_data.get("angie_walked",0.0)) > 0.0:
+			campaign_data.angie_walked = 0.0
+		var ev_val = campaign_data.get("evidence")
+		if ev_val is Dictionary and ev_val.has("angie_left"):
+			if not ev_val.has("angie_consent"):
+				ev_val["angie_consent"] = ev_val["angie_left"]
+			ev_val.erase("angie_left")
+	if s.get("mode","available") in ["fieldwork","haul","return","invoice"] and ticket.get("case_id") == "mail" and not ticket.has("route2"):
+		ticket["legacy_mail"] = true
 
 ## Batch payments in older shifts removed the cars on all settled invoices.
 ## Those invoices are still in dispatch order and identify the original intake.

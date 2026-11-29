@@ -22,6 +22,7 @@ func run() -> void:
 		var parked: Node3D = director.scene.remnants[key]
 		check(parked.has_node("RoadCar/SheriffTape") and not parked.has_node("RoadCar/VehicleLamps"),
 			key + " is checked by the sheriff and parked with its lights out")
+	check(not director.CLOSE.has("walker") and director.CLOSE.has("woods_car"), "aimless human walker is retired from new draws while woods_car stays")
 	game.dispatch_seed = 23
 	# Twenty filed and paid ordinary jobs, ignoring the case. Start each real
 	# ticket, drive on its road, then finish at the yard using the normal fax.
@@ -44,6 +45,7 @@ func run() -> void:
 		director.advance(20.,game)
 		if i<2: check(director.seen.is_empty(),"first two tickets stay quiet")
 		if i==2: check(director.active=="swamp_lights","first sight on ticket three")
+		check(director.active != "walker","new drives never draw the retired human walker")
 		if not director.active.is_empty():
 			director.advance(88.,game)
 			director.advance(17.,game)
@@ -76,6 +78,21 @@ func run() -> void:
 	check(game.campaign.stage==0 and not game.survey.unit_reported and not game.held,"a whole shift can ignore the surveyor")
 	check(game.account.earned>0 and director.seen.size()>=5 and director.seen.has("pacing_lights"),"paid ordinary calls encounter lights at multiple tiers")
 	check(director.tier(40,0)==4 and director.tier(12,2)==3,"slips or story bring lights closer")
+	# Sweep 200 seeds at close/high tiers to verify walker is never drawn while woods_car can be drawn.
+	var drew_walker := false
+	var drew_woods := false
+	for seed_val in 200:
+		game.dispatch_seed = seed_val
+		game.job = {"number": 1200 + seed_val, "kind": "ditch", "point": Vector3(0, 0, 520), "route": "angie"}
+		director.level = 3 if seed_val % 2 == 0 else 4
+		director.drive = 1200 + seed_val
+		director.seen = {"field_car": 1}
+		var pick: String = director._choose(game, "County K", Vector3(0, 0, -245))
+		if pick == "walker": drew_walker = true
+		if pick == "woods_car": drew_woods = true
+	check(not drew_walker and drew_woods, "200 seeds never draw walker while woods_car stays in the close pool")
+	game.dispatch_seed = 23
+
 	game._take_rotation()
 	rig.set_spawn(Vector3(0,0,-245),0)
 	# Build every moving/aftermath set piece, including temporary events unlikely
@@ -112,17 +129,20 @@ func run() -> void:
 	check(director.aftermath.has("field_car") and not director.aftermath.has("bare_ring"),"upturned car survives ten jobs and a reload while rings snow over")
 	check(director.scene.remnants.field_car.has_node("RoadCar/VehicleLamps/TailpipeVapor"),
 		"the car set down in the field keeps its running lights and exhaust")
-	# A fresh set of once-only flags. Use the regular tick for the scripted rides.
+
+	# Legacy walker_car aftermath recovery still keeps its identity and pay.
+	director._record("walker_car", Vector3(24, 0, 560), 0.0, 1, 0.0, "County K")
+	var legacy_walker: Dictionary = director.recovery_offer(5, game.county, true, false, true)
+	check(not legacy_walker.is_empty() and legacy_walker.has("plate") and legacy_walker.has("vin"), "pre-existing aftermath orders still issue with full identity")
+
+	# Scripted rides: Tou's clearing storm_hole and overhead pass still work; mail no longer triggers carrier_follow.
 	director.restore({},game.county)
 	game.campaign.stage=4
 	game.job.case_id="mail"
 	rig.loaded=true
 	game.mode="haul"
 	director.advance(.1,game)
-	check(director.active=="mirror_follow","carrier's loaded return lights")
-	director.advance(director.duration+1.,game)
-	director.advance(2.,game)
-	check(director.active.is_empty(),"carrier lights only once")
+	check(director.active != "mirror_follow","Route 2 wagon no longer triggers the old carrier_follow mirror pursuit")
 	rig.loaded=false
 	game.mode="fieldwork"
 	game.campaign.stage=6
@@ -135,48 +155,64 @@ func run() -> void:
 	director.advance(.1,game)
 	check(director.active=="overhead","lights cross the occupied cab on the way out")
 	director.advance(director.duration+1.,game)
-	game.job.erase("case_id")
-	game.campaign.stage=8
-	game.job.point = Vector3(8.4,0,-350)
-	rig.set_spawn(Vector3(0,0,-180))
-	rig.speed=4.
-	director.advance(.1,game)
-	check(director.active=="set_down","first subsequent ordinary outbound gets the finale")
-	director.advance(director.duration*.4,game)
-	var plate: String = director.scene.actor.get_meta("plate")
-	var vin: String = director.scene.actor.get_meta("vin")
-	var saved := JSON.parse_string(JSON.stringify(director.save_state())) as Dictionary
-	director.restore(saved,game.county)
-	director.advance(director.duration+1.,game)
-	check(director.aftermath.has("shoulder_car"),"finale persists through a mid-descent save")
-	var recovery: Dictionary=director.recovery_offer(109,game.county)
-	check(recovery.get("aftermath_key")=="shoulder_car","the next authorization is the car seen arriving")
-	check(recovery.plate==plate and recovery.vin==vin and recovery.variant==0 and recovery.untaped,"one identifiable blue sedan from sky to tow order")
-	director.claim_recovery(recovery)
-	check(not director.aftermath.has("shoulder_car"),"no static duplicate of a claimed sedan")
-	for mph: float in [20.,30.,40.]:
-		director.restore({},game.county)
-		var start := Vector3(0,0,430)
-		rig.set_spawn(start,PI)
-		rig.speed = mph/rig.MPH_PER_MPS
-		game.job.point = Vector3(8.4,0,750)
-		director.advance(.1,game)
-		check(director.active=="set_down","eligible straight road at %d mph" % int(mph))
-		if director.active!="set_down": continue
-		check(director.scene.actor.position.y-director.shoulder.y>=19.9,"sedan is airborne on its first visible frame")
-		var touched := false
-		var radio := false
-		for frame in 420:
-			rig.truck.position.z += rig.speed/60.
-			director.advance(1./60.,game)
-			if director.active!="set_down": break
-			if not touched and director.scene.actor.position.y-director.shoulder.y<.02:
-				touched = true
-				check(director.shoulder.z-rig.truck.position.z>18.,"touchdown ahead at %d mph" % int(mph))
-			if not radio and director.heard:
-				radio = true
-				check(director.shoulder.z-rig.truck.position.z>16. and touched,"radio follows touchdown in view at %d mph" % int(mph))
-		check(touched and radio,"touchdown and call reached at %d mph" % int(mph))
+
+	# Post-departure silence: zero new live encounters, zero synthetic recovery generation,
+	# mundane freight/milk/ditch/plow/passenger calls across 22+ calls (2 offer cycles), overnight clock, and reload.
+	game.job = {}
+	game.mode = "available"
+	game.campaign.stage = game.Campaign.ORDER.size()
+	game.account.equipment["snatch_block"] = true
+	game.account.equipment["second_winch"] = true
+	game.fit_equipment()
+	# Place one pre-hold aftermath vehicle before departure to confirm backlog survives with Arlene's line.
+	director._record("field_car", Vector3(23, 0, 596), 0.0, 0, 0.0, "County K")
+	var backlog_vin: String = director.aftermath.field_car.vehicle.vin
+	director.once["story_departed"] = true
+	director.standstill.phase = "complete"
+	director.clear_post_departure(game)
+	game.rotation_offer = {}
+	game.completed = 60
+	game._take_rotation()
+	check(game.job.get("aftermath_key") == "field_car" and game.job.vin == backlog_vin, "recorded pre-hold aftermath car remains recoverable after departure")
+	check("Jess’s sheet before we parked" in game.subtitle, "Arlene notes the pre-hold backlog car on acceptance")
+	game._recovered(game.job.kind)
+	game._dropped()
+	game.job = {}
+	game.mode = "available"
+	# No synthetic post-story cars generated once backlog is worked off.
+	check(director.recovery_offer(61, game.county, true, true, true).is_empty(), "post-departure stops generating synthetic roof/ice/tree/gate cars")
+	# 24 ordinary post-departure calls across two 11-call cycles + overnight clock + reload.
+	var unusual_reply := false
+	for k in 24:
+		if k == 12:
+			game.shift_seconds += 36000.0
+			game.save()
+			var snap: Dictionary = JSON.parse_string(JSON.stringify(game.saved_data))
+			game._restore(snap)
+			director = game.sightings
+		game.rotation_offer = {}
+		game._take_rotation()
+		var t: Dictionary = game.job
+		if t.get("reply", "") in ["displaced_driver","gentle_driver","lost_hours","summer_driver","duane_ditch","freight_lights","milk_herd"]:
+			unusual_reply = true
+		if "three lights" in str(t.get("dispatch", "")) or "standing in the snow" in str(t.get("dispatch", "")):
+			unusual_reply = true
+		rig.set_spawn(Vector3(0, 0, -245), 0)
+		rig.in_cab = true
+		rig.speed = 8.0
+		director.advance(25.0, game)
+		check(director.active.is_empty(), "no live presence encounter on post-departure call %d" % (k + 1))
+		game.job = {}
+		game.mode = "available"
+		game.completed += 1
+	check(not unusual_reply, "24 post-departure calls across two cycles, overnight clock and reload stay ordinary")
+	# Scanner sheriff reports stay quiet after departure.
+	game.scanner.channel = "sheriff"
+	game.scanner.wait_seconds = 0.0
+	game.scanner.rx_left = 0.0
+	game.scanner.advance(1.0, game)
+	check(not game.speaker.begins_with("SCANNER"), "sheriff sighting scanner channel is quiet after departure")
+
 	game.free()
-	if failures==0: print("CHECKS PASSED — twenty ordinary shifts, sighting tiers and guards, lasting aftermath, Tou's ride and the shoulder set-down")
+	if failures==0: print("CHECKS PASSED — twenty ordinary shifts, retired walker, sighting tiers, Tou's ride and post-departure county silence")
 	quit(int(failures>0))

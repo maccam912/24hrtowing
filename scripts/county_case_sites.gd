@@ -10,8 +10,7 @@ const POINTS := {
 	"house": Vector3(446,1.22,331.2),
 	"farm_ring": Vector3(427, .11, 330),
 	"tower_ladder": Vector3(48.7, 1.1, -65.9),
-	"car_ring": Vector3(473, 1.15, 243),
-	"hoffmann_ring": Vector3(534, .1, 243),
+	"hoffmann_field": Vector3(430, .9, 350),
 	"auction_car": Vector3(-56, 0, -66),
 	"mailboxes": Vector3(437, 1.20, 330.6),
 	"carrier_prints": Vector3(435, .10, 298),
@@ -26,7 +25,7 @@ func build_landmark(id: String) -> void:
 	var point: Vector3 = world.story_point(id)
 	origin = Vector3(point.x, world.ground_height(point.x,point.z), point.z)
 	match id:
-		"car_ring","hoffmann_ring": _car_ring(id == "hoffmann_ring")
+		"hoffmann_field": _hoffmann_field()
 		"auction_car": _auction_car()
 		"mailboxes": _rural_boxes()
 		"carrier_prints":
@@ -35,14 +34,13 @@ func build_landmark(id: String) -> void:
 		"angie_house": _alder_house()
 		"tou","angie","angie_walking": _resident(id)
 	draw.finish()
-	if id in ["car_ring","hoffmann_ring"]:
+	if id == "hoffmann_field":
 		for mesh in draw.parent.find_children("*","MeshInstance3D",true,false):
 			mesh.visibility_range_end = 950.0
 
-func _car_ring(hoffmann_only: bool) -> void:
-	# One long, broken necklace across the section. Keep its westernmost
-	# cars clear of Kolpack Rd and its eastern arc out of the dairy yard.
-	var center: Vector3 = POINTS.car_ring
+func _hoffmann_field() -> void:
+	# One blue Hoffmann sedan parked in the snowy stubble south of the Lindquist
+	# fence, headlights shining across unbroken snow onto the Hoffmann lane.
 	if not draw.materials.has("headlight_pool"):
 		var pool := ShaderMaterial.new()
 		pool.shader = preload("res://assets/county/headlight_pool.gdshader")
@@ -51,42 +49,41 @@ func _car_ring(hoffmann_only: bool) -> void:
 		glint.shader = preload("res://assets/county/light_halo.gdshader")
 		glint.set_shader_parameter("tint",Color(1,.92,.71,1.0))
 		draw.materials.headlight_glint = glint
-	for i in (range(1) if hoffmann_only else range(1,26)):
-		var angle := float(i)*TAU/26
-		var x := center.x + cos(angle)*61
-		var z := center.z + sin(angle)*57
-		var at := Vector3(x,world.ground_height(x,z),z)
-		var nose := Vector3(-sin(angle)*61,0,cos(angle)*57).normalized()
-		var yaw := atan2(-nose.x,-nose.z)
-		if i == 0:
-			# The Hoffmanns’ own blue sedan is among the ring. This one has
-			# a readable plate if Brandt returns at ground level.
-			var car: Node3D = world.Scene.car(draw.parent,"unattended",0,HOFFMANN_SEDAN)
-			car.name = "HoffmannSedan"
-			car.position = at
-			car.rotation.y = yaw
-			world.Scene.car_lamps(car,"running",-1)
-		else:
-			var axis := Basis(Vector3.UP,yaw)
-			draw.box(at + Vector3.UP*.60,Vector3(1.86,.60,4.4),["oxide","silver","green","cream"][i%4],false,Vector3(0,yaw,0))
-			draw.box(at + Vector3.UP*1.13,Vector3(1.53,.54,2.05),"glass",false,Vector3(0,yaw,0))
-			draw.box(at + Vector3.UP*1.43,Vector3(1.55,.09,1.81),"snow",false,Vector3(0,yaw,0))
-			for side: float in [-1,1]:
-				for axle: float in [-1.38,1.38]:
-					draw.box(at+axis*Vector3(side*.84,.34,axle),Vector3(.24,.64,.64),"black",false,Vector3(0,yaw,0))
-				draw.box(at+axis*Vector3(side*.70,.73,-2.21),Vector3(.36,.21,.04),"fluoro",false,Vector3(0,yaw,0))
-				draw.box(at+axis*Vector3(side*.74,.76,2.21),Vector3(.28,.16,.04),"red",false,Vector3(0,yaw,0))
-		var side := nose.cross(Vector3.UP)
-		# Shallow pools on the snow let the headlights trace the arc from the tank.
-		var a := at+nose*2.2
-		var b_end := at+nose*14.4
-		var corners: Array[Vector3] = [a-side*.86,b_end-side*3.6,b_end+side*3.6,a+side*.86]
-		for j in corners.size():
-			corners[j].y = world.ground_height(corners[j].x,corners[j].z)+.07
-		draw.quad(corners[0],corners[1],corners[2],corners[3],"headlight_pool",PackedVector2Array([Vector2(0,0),Vector2(0,1),Vector2(1,1),Vector2(1,0)]))
-		for lamp_side: float in [-.74,.74]:
-			var lens := a+nose*.07+side*lamp_side+Vector3.UP*.77
-			draw.add("quad",lens,Vector3(2.6,2.6,1),"headlight_glint",Vector3(0,yaw,0))
+	var at: Vector3 = world.surface_point(origin)
+	var car: Node3D = world.Scene.car(draw.parent,"unattended",0,HOFFMANN_SEDAN)
+	car.name = "HoffmannSedan"
+	car.position = at
+	world.Scene.car_lamps(car,"running",-1)
+	# Follow the snow triangles over the bank so the headlight pool crosses the fence and reaches the lane.
+	var previous_left := Vector3.ZERO
+	var previous_right := Vector3.ZERO
+	const STRIPS := 16
+	for i in range(STRIPS+1):
+		var t := float(i)/STRIPS
+		var center := at + Vector3.FORWARD * lerpf(2.2,19.0,t)
+		var spread := Vector3.RIGHT * lerpf(.92,4.0,t)
+		var left: Vector3 = world.surface_point(center-spread) + Vector3.UP*.06
+		var right: Vector3 = world.surface_point(center+spread) + Vector3.UP*.06
+		if i > 0:
+			var previous_t := float(i-1)/STRIPS
+			draw.quad(previous_left,left,right,previous_right,"headlight_pool",PackedVector2Array([
+				Vector2(0,previous_t),Vector2(0,t),Vector2(1,t),Vector2(1,previous_t)]))
+		previous_left = left
+		previous_right = right
+	for lamp_side: float in [-.74,.74]:
+		var lens := at + Vector3(lamp_side,.77,-2.27)
+		draw.add("quad",lens,Vector3(3.0,3.0,1),"headlight_glint")
+	# Sparse winter stubble stalks across the unplowed field behind the fence.
+	var stubble_rng := RandomNumberGenerator.new()
+	stubble_rng.seed = 5104
+	for row in 6:
+		var z := 345.0 + row * 4.4
+		for col in 10:
+			var x := 417.0 + col * 4.2 + stubble_rng.randf_range(-.8,.8)
+			if absf(x - at.x) < 2.2 and absf(z - at.z) < 3.4:
+				continue
+			var foot: Vector3 = world.surface_point(Vector3(x,0,z))
+			draw.box(foot+Vector3.UP*.14,Vector3(.08,.28,.08),"wood",false,Vector3(stubble_rng.randf_range(-.25,.25),stubble_rng.randf_range(-PI,PI),stubble_rng.randf_range(-.25,.25)))
 
 func _auction_car() -> void:
 	var car: Node3D = world.Scene.car(draw.parent,"unattended",0,HOFFMANN_SEDAN)

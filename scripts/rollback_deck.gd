@@ -38,6 +38,7 @@ var tail_at := 0.
 
 static func supports(ticket: Dictionary) -> bool:
 	if ticket.is_empty(): return true
+	if ticket.get("case_id") == "mail" and not ticket.get("legacy_mail",false): return false
 	var kind: String = ticket.get("kind","")
 	if kind in ["looksee","field_visit","passenger"]: return true
 	if kind not in ["ditch","hazard"] or ticket.get("heavy_recovery",false) or ticket.has("field_gate"): return false

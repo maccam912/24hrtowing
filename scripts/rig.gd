@@ -67,6 +67,8 @@ var berm: HighCenter
 const Redirect := preload("res://scripts/field_redirect.gd")
 var redirect: Redirect
 var axle_fault: WheelFault
+const Route2 := preload("res://scripts/route2_mail.gd")
+var game_owner: Node
 var road_wheels: Scene.RoadWheels
 var aux_tank: Reserve
 var reserve_fuel := 0.0
@@ -1133,9 +1135,22 @@ func drum_point() -> Vector3:
 func _hitch() -> Vector3:
 	return body.stinger.to_global(Truck.HITCH)
 
+func _route2_stage() -> String:
+	return Route2.stage_of(game_owner.job) if is_instance_valid(game_owner) else ""
+
+func _route2_broken_end() -> int:
+	if is_instance_valid(game_owner) and Route2.active(game_owner.job):
+		var st := Route2.state(game_owner.job)
+		if bool(st.get("eye_broken", false)):
+			return int(st.get("broken_end", 0))
+	return 0
+
 func eyelet_point(end:int) -> Vector3:
 	var size: Vector3 = car.get_meta("body_size")
-	return car.to_global(Scene.tow_eye(size,end))
+	var local := Scene.tow_eye(size,end)
+	if _route2_broken_end() == end:
+		local += Route2.sound_eye_offset(end)
+	return car.to_global(local)
 
 func _direct_hookup() -> bool:
 	return recovery_kind().is_empty() and not redirect and not _county_plow()
@@ -1143,6 +1158,9 @@ func _direct_hookup() -> bool:
 func nearest_eyelet() -> int:
 	if tanker: return -1
 	if _county_plow(): return 1
+	var broken := _route2_broken_end()
+	if broken != 0 and _clear_direct_pull(broken):
+		return broken
 	var origin := drum_point() if _direct_hookup() else foot
 	return 1 if flat_distance(origin,eyelet_point(1))<flat_distance(origin,eyelet_point(-1)) else -1
 
@@ -1223,6 +1241,8 @@ func in_range(at:Vector3,dist:float, require_facing:=true) -> bool:
 	return not require_facing or offset.length()<1.5 or (-eyes.global_basis.z).dot(offset.normalized())>-.13
 
 func at_dropoff() -> bool:
+	if is_instance_valid(game_owner) and Route2.active(game_owner.job):
+		return false
 	if rollback_active and loaded: return rollback_deck.fits_bay(self)
 	if axle_fault: return loaded and PoolRepair.fits(car,car.global_transform)
 	if vehicle_identity.has("sheriff_order"): return loaded and WestBay.fits(car)
@@ -1325,6 +1345,8 @@ func action_id() -> String:
 	if phase=="scene" and near_casualty(8.5) and (in_range(car.position+Vector3.UP,8.5) or not at_door()):
 		return "flare"
 	if phase=="cable":
+		if _route2_stage() in ["broken_roll", "detaching_roll", "lifting"]:
+			return "restow" if panel_range else ""
 		if semi: return semi.cable_action(self,panel_range)
 		if boom_job() and special_work<1. and panel_range: return "sling"
 		if tree_recovery and special_work<1.: return ""
@@ -1340,6 +1362,8 @@ func action_id() -> String:
 			if flat_distance(foot,eyelet_point(-end)) < flat_distance(foot,eyelet_point(end)) and in_range(eyelet_point(-end),2.45):
 				return "other_bumper"
 		if in_range(eyelet_point(end),2.45):
+			if _route2_stage() == "waiting_approach":
+				return ""
 			if flowage and drum_point().distance_to(eyelet_point(end)) > Flowage.MAX_LINE: return "ice_short"
 			return "attach"
 		if _county_plow() and in_range(eyelet_point(-1),2.6): return "plow_blade"
@@ -1437,6 +1461,8 @@ func context_text() -> String:
 		if action == "attach": return "Pin the snatch block to the tow eye"
 	if action=="winch":
 		return "Hold WINCH · release to ease tension" if OS.has_feature("mobile") else "Hold Space to winch · release to ease tension"
+	if action == "attach" and _route2_stage() in ["broken_roll", "reconnect"]:
+		return "Hook the sound tow point"
 	var prompts:={"enter":"Climb into cab","flare":"Set a road flare","cable":"Chock wheels & take winch cable","too_far":"Move wrecker within cable reach","attach":"Hook cable to tow eye","restow":"Stow cable","unhook":"Remove hook","dollies":"Fit wheel dollies","lift":"Raise wheel-lift & secure straps","drop":"Lower lift & unstrap vehicle"}
 	return prompts.get(action,"")
 
@@ -1497,6 +1523,13 @@ func _hint() -> String:
 		if _roll_job() and special_work<1.: return "Attach the second line on the opposite side." if second_line else "Carry the main hook to the axle sling at the far wheels."
 	if phase in ["flared","cable"] and _reaches() and needs_winch_position():
 		return STOW_TO_REPOSITION if phase == "cable" else TURN_WRECKER
+	var mail_stage := _route2_stage()
+	if mail_stage in ["broken_roll", "reconnect"]:
+		return Route2.GUIDE_RECONNECT
+	if mail_stage == "waiting_approach":
+		if in_cab and is_stopped():
+			return Route2.LOG_WALK_BACK
+		return "Take the line from the left side panel and walk back to the wagon." if phase == "flared" else "Walk back to the wagon with the line."
 	match phase:
 		"scene":
 			if not in_cab and near_casualty(CABLE_REACH):
@@ -1640,6 +1673,8 @@ func interact() -> void:
 			if redirect and redirect.selected>=0:
 				redirect.route_used = true
 				free_line = redirect.anchor(self,redirect.selected).distance_to(eyelet_point(line_end))+.45
+			if is_instance_valid(game_owner):
+				game_owner.route2.on_reconnected(game_owner)
 			sound_event.emit("hook")
 		"restow","unhook","ice_repack":
 			if berm: berm.blocked=false
@@ -1799,10 +1834,13 @@ func _winch(operate:bool,dt:float) -> void:
 		show_note("The car caught on an obstacle. Unhook and move the wrecker for a clear pull.",6.)
 	var traction:float=clampf((tension-.16)*1.65,0,1)
 	var amount:float=minf(taut,minf(gap,shortening*(.37+traction*.72)))
+	var before_pull: Vector3 = car.position
 	if not winched_load:
 		winched_load = WinchedLoad.new()
 		winched_load.fit(self)
 	winched_load.pull(self,fairlead,amount/maxf(.001,dt),dt)
+	if is_instance_valid(game_owner) and game_owner.route2.check_first_pull_break(game_owner, gap, before_pull.distance_to(car.position)):
+		return
 	if tanker:
 		tanker.update_during_pull(dt,winched_load.velocity.dot(toward.normalized()),tanker.global_basis.inverse()*toward.normalized())
 	if semi: semi.follow(ground_height)
@@ -1935,13 +1973,17 @@ func _trail(dt:float, pin_travel := Vector3.ZERO) -> void:
 				driver.witness.queue_free()
 			departures.remove_at(i)
 	if rollback_active and car: rollback_deck.animate_bed(self,dt)
-	if not car: return
+	var mail_stage := _route2_stage()
+	var empty_straps_out := mail_stage in ["detaching_roll", "waiting_approach", "lifting", "intake_waiting"]
+	if not car:
+		body.stinger.position.z=move_toward(body.stinger.position.z,0.0 if empty_straps_out else -1.31,dt*1.5)
+		return
 	body.work_light.visible=loaded or near_casualty(CABLE_REACH)
-	var extending:=kind!="ditch" and phase in ["rigged","at_lift","dollies","loaded"]
+	var extending:=(kind!="ditch" and phase in ["rigged","at_lift","dollies","loaded"]) or empty_straps_out
 	body.stinger.position.z=move_toward(body.stinger.position.z,0.0 if extending else -1.31,dt*1.5)
 	if loaded and not (rollback_active and rollback_deck.motion == "tip"):
 		_track_underlift(pin_travel)
-	if phase not in ["loaded","done","departing"]:
+	if car_lamps and phase not in ["loaded","done","departing","route2_loose"]:
 		flash_time=fmod(flash_time+dt,1.0)
 		car_lamps.visible=_running_car() or flash_time<.5
 		if vehicle_identity.get("variant") == Scene.Ambulance.VARIANT: Scene.Ambulance.flash(car_lamps,flash_time)

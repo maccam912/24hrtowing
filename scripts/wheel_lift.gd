@@ -66,3 +66,7 @@ func follow_axle(vehicle: Node3D, end: int, half_track: float, tire_radius: floa
 func release() -> void:
 	rotation = Vector3.ZERO
 	for strap in straps: strap.hide()
+
+func keep_straps_empty() -> void:
+	rotation = Vector3.ZERO
+	for strap in straps: strap.show()

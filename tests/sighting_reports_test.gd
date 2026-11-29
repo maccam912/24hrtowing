@@ -190,6 +190,11 @@ func run() -> void:
 	overnight.saved_at -= 3600.0
 	notes.restore(overnight)
 	check(notes.options().is_empty(),"yesterday's unreported sighting is already off the radio at the next launch")
+	# High-stage pacing/mirror reports use the revised dispatch response.
+	var pacing_reply: String = game.sightings.Reports.reply("pacing_lights", 4)
+	var mirror_reply: String = game.sightings.Reports.reply("mirror_follow", 4)
+	check(pacing_reply == "Copy. I’ve got your road and the time. Let me know where you lose sight of them.", "high-stage pacing report uses revised dispatch copy")
+	check(mirror_reply == pacing_reply, "high-stage mirror follow report uses revised dispatch copy")
 	game.free()
 	if not failures:
 		print("CHECKS PASSED — witnessed roadside reports, occlusion, dispatch replies, tow priority and radio save continuity")

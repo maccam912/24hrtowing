@@ -2,19 +2,22 @@ extends RefCounted
 
 const Campaign := preload("res://scripts/county_case.gd")
 const Sites := preload("res://scripts/county_case_sites.gd")
+const GLASSES_SEARCH_FOV := 11.0
+const GLASSES_DETAIL_FOV := 1.8
+const GLASSES_LOOK_SCALE := 0.19
 const PROMPTS := {
 	"tower_ladder":"Take hold of the Esker tank ladder", "tower_off":"Step off the ladder",
-	"tower_glass":"Raise the field glasses", "tower_lower":"Lower the glasses", "tower_note":"Note the ring of cars",
+	"tower_glass":"Raise the field glasses", "tower_lower":"Lower the glasses", "tower_note":"Note the car and the lane",
 	"carrier_prints":"Look at the last footprint", "last_cap":"Brush the snow off Tou’s pencil",
 	"tou":"Offer Tou the passenger seat", "release":"Countersign Unit 38’s release",
-	"angie":"Speak to Angie at the porch",
+	"angie":"Speak to Angie at the porch", "angie_signed":"Check Angie’s signed order",
 }
 const NOTES := {
-	"car_ring":"Esker tank · cars nose to tail around the Lindquist section",
+	"hoffmann_field":"Esker tank · blue sedan in the stubble, lights aimed at N5104",
 	"carrier_prints":"Route 2 · one set of prints quits mid-stride",
 	"last_cap":"Alder Cut · Tou’s pencil at the striped stakes",
 	"passenger":"T. Vang · bare ground, warm thermos, one cheek sunburned",
-	"release":"TC-96-031 · Unit 38 released to T. Vang", "angie_consent":"N5420 · Angie walked up Alder Cut",
+	"release":"TC-96-031 · Unit 38 released to T. Vang", "angie_consent":"N5420 · Angie signed for storage. Lights moved when the plow pulled out.",
 }
 const INSPECTIONS := {
 	"carrier_prints":"Left boot. Toe dug in like she was taking the next step. Smooth snow from here to the fence.",
@@ -42,7 +45,7 @@ func contact() -> Dictionary:
 	if game.job.get("case_id","") == "ride" and campaign.evidence.has("passenger") and not campaign.released:
 		return {"id":"talk_tou","label":"Talk to Tou"}
 	if game.mode == "fieldwork" and ready_to_report():
-		return {"id":"report_detail","label":"Report the ring of cars" if id == "commission" else "Call in Tou’s pencil"}
+		return {"id":"report_detail","label":"Report the field car" if id == "commission" else "Call in Tou’s pencil"}
 	return {}
 
 func ready_to_report() -> bool:
@@ -54,8 +57,8 @@ func report_label(chapter: String) -> String:
 			if game.survey.notes.has("house") and game.survey.notes.has("farm_ring"):
 				return "Report the empty Hoffmann place"
 		"commission":
-			if campaign.evidence.has("car_ring"):
-				return "Report the ring of cars"
+			if campaign.has_tower_note():
+				return "Report the field car"
 		"line":
 			if campaign.evidence.has("last_cap"):
 				return "Call in Tou’s pencil"
@@ -72,7 +75,7 @@ func lead_site() -> String:
 			if not game.survey.notes.has("house") or not game.survey.notes.has("farm_ring"):
 				return "house"
 		"commission":
-			if not campaign.evidence.has("car_ring"):
+			if not campaign.has_tower_note():
 				return "tower_ladder"
 		"mail":
 			if not campaign.evidence.has("carrier_prints"):
@@ -105,7 +108,7 @@ func lead_instruction() -> String:
 	match lead_site():
 		"house":
 			return "Check the open door at N5104 Kolpack." if not game.survey.notes.has("house") else "Inspect the bare ring in the Hoffmanns’ drive."
-		"tower_ladder": return "Climb the ladder on the east leg of the Esker tank and look across Lindquist’s section."
+		"tower_ladder": return "Climb the ladder on the east leg of the Esker tank and look past the Lindquist fence."
 		"carrier_prints": return "At the Route 2 boxes, follow the prints into the field. Examine the last footprint."
 		"last_cap": return "Follow Alder Cut north beyond N5420 on chains. Check the striped stakes for Tou’s pencil."
 	if chapter == "line" and not game.account.owns("chains"):
@@ -120,10 +123,13 @@ func lead_instruction() -> String:
 		return game.case_lock()
 	return "Use the cab radio to take the county assignment for %s." % lead_label()
 
+func tower_available() -> bool:
+	return game.county.case_landmarks.has("hoffmann_field") or game.county.case_landmarks.has("auction_car")
+
 func site() -> String:
 	if tower_height >= 0.0:
 		return tower_action()
-	if game.county.case_landmarks.has("car_ring") and game.is_facing(game.county.story_point("tower_ladder"),3.2):
+	if tower_available() and game.is_facing(game.county.story_point("tower_ladder"),3.2):
 		return "tower_ladder"
 	var id: String = game.job.get("case_id","")
 	if id == "ride" and game.mode in ["return","invoice"] and not campaign.released:
@@ -136,7 +142,11 @@ func site() -> String:
 	if game.mode != "fieldwork":
 		return ""
 	var item: String = {"mail":"carrier_prints","line":"last_cap","ride":"tou","angie":"angie"}.get(id,"")
-	if item.is_empty() or campaign.evidence.has("angie_consent" if item == "angie" else item):
+	if item.is_empty():
+		return ""
+	if item == "angie" and campaign.evidence.has("angie_consent"):
+		return "angie_signed" if game.is_facing(game.county.story_point("angie"),3.3) else ""
+	if campaign.evidence.has(item):
 		return ""
 	return item if game.is_facing(game.county.story_point(item),3.3) else ""
 
@@ -147,18 +157,32 @@ func tower_action() -> String:
 		return ""
 	if not glasses:
 		return "tower_glass"
-	if not campaign.evidence.has("car_ring") and ring_in_glass():
+	if not campaign.has_tower_note() and field_in_glass():
 		return "tower_note"
 	return "tower_lower"
 
-func ring_in_glass() -> bool:
-	if not glasses or tower_height != Sites.TANK_PLATFORM or not game.county.case_landmarks.has("car_ring"):
+func _lit_lane(sedan: Vector3) -> Vector3:
+	return game.county.surface_point(Vector3(sedan.x,0,game.county.HOFFMANN_LANE_END.y))
+
+func _detail_fov(camera: Camera3D) -> float:
+	# Leave enough horizontal room for the lane when the viewport is narrow.
+	var aspect := camera.get_viewport().get_visible_rect().size.aspect()
+	return maxf(GLASSES_DETAIL_FOV, 2.5 / aspect)
+
+func field_in_glass() -> bool:
+	if not glasses or tower_height != Sites.TANK_PLATFORM or not game.county.case_landmarks.has("hoffmann_field"):
 		return false
 	var camera: Camera3D = game.rig.get_camera()
-	var ring: Vector3 = camera.to_local(game.county.story_point("car_ring"))
-	# The whole east-west arc spans about thirteen degrees at this distance.
-	# A look at either half of it through the glasses is enough to record it.
-	return ring.z < 0.0 and absf(atan2(ring.x,-ring.z)) < deg_to_rad(6.5) and absf(atan2(ring.y,-ring.z)) < deg_to_rad(2.6)
+	if camera.fov > _detail_fov(camera) + 0.3:
+		return false
+	var sedan: Vector3 = game.county.story_point("hoffmann_field")
+	var viewport_size := camera.get_viewport().get_visible_rect().size
+	var lens := Rect2(viewport_size * Vector2(.06,.20), viewport_size * Vector2(.88,.60))
+	# Both ends of the sightline must fit inside the eyecups.
+	for point: Vector3 in [sedan, _lit_lane(sedan)]:
+		if camera.is_position_behind(point) or not lens.has_point(camera.unproject_position(point)):
+			return false
+	return true
 
 func mount_tower(height: float = 0.0, raised: bool = false) -> void:
 	var camera: Camera3D = game.rig.get_camera()
@@ -181,7 +205,7 @@ func climb(axis: float, dt: float) -> void:
 	if next == tower_height:
 		return
 	if next == Sites.TANK_PLATFORM:
-		game.show_message("BRANDT","Made the catwalk. Lindquist’s section is southeast, past the dairy silos.")
+		game.show_message("BRANDT","Made the catwalk. Lindquist’s fence and the Hoffmann lane are southeast, past the dairy silos.")
 	tower_height = next
 	glasses = false
 	_place_climber()
@@ -191,8 +215,20 @@ func _place_climber() -> void:
 	game.rig.foot = Vector3(ladder.x+.58,tower_height,ladder.z)
 
 func apply_glasses() -> void:
-	if glasses:
-		game.rig.get_camera().fov = 11.0
+	if not glasses:
+		return
+	var camera: Camera3D = game.rig.get_camera()
+	var fov := GLASSES_SEARCH_FOV
+	if game.county.case_landmarks.has("hoffmann_field"):
+		var sedan: Vector3 = game.county.story_point("hoffmann_field")
+		var sightline := camera.global_position.direction_to(sedan.lerp(_lit_lane(sedan),.5))
+		var off_center := rad_to_deg((-camera.global_basis.z).angle_to(sightline))
+		# Open up for a sweep of the county, then magnify as the player centers the field.
+		fov = lerpf(_detail_fov(camera),GLASSES_SEARCH_FOV,smoothstep(.8,5.0,off_center))
+	camera.fov = fov
+
+func glasses_look_scale() -> float:
+	return GLASSES_LOOK_SCALE * game.rig.get_camera().fov / GLASSES_SEARCH_FOV
 
 func leave_tower() -> void:
 	if tower_height < 0.0:
@@ -208,9 +244,9 @@ func tower_instruction() -> String:
 	var controls := "Push the thumb pad up or down" if game.desk.is_touch_mode() else "Hold W to climb or S to descend"
 	if tower_height < Sites.TANK_PLATFORM:
 		return controls + ". Let go of the control to rest on a rung."
-	if campaign.evidence.has("car_ring"):
-		return "The ring is in your field notes. Climb down to the cab when you’re ready."
-	return "Look southeast past the dairy silos. Raise the field glasses and use them to record what you can see."
+	if campaign.has_tower_note():
+		return "The field car is in your field notes. Climb down to the cab when you’re ready."
+	return "Look southeast past the dairy silos. Raise the field glasses and frame the headlights by the Hoffmann lane."
 
 func inspect(item: String) -> void:
 	if INSPECTIONS.has(item):
@@ -225,10 +261,10 @@ func inspect(item: String) -> void:
 		glasses = item == "tower_glass"
 		game.rig.update_eyes()
 		apply_glasses()
-	elif item == "tower_note" and ring_in_glass():
-		campaign.evidence["car_ring"] = game.rig.odo
+	elif item == "tower_note" and field_in_glass():
+		campaign.evidence["hoffmann_field"] = game.rig.odo
 		game.finish_favor("commission")
-		game.show_message("BRANDT","There’s the Hoffmanns’ blue car. Every hood points at the trunk ahead of it.")
+		game.show_message("BRANDT","Blue sedan in the stubble. Its lights reach the Hoffmann lane. Fence is still up between them.")
 	elif item == "tou":
 		if game.rig.get_truck_position().distance_to(game.county.story_point("tou")) > 23.0:
 			game.speak("TOU","Bring the cab up here, would you? There’s a seat in there I could use.")
@@ -248,10 +284,15 @@ func inspect(item: String) -> void:
 		game.speak("TOU","There’s my signature. Tell Kowalski she can keep the book. I’ll take Thirty-eight home.")
 	elif item == "angie":
 		campaign.evidence["angie_consent"] = game.rig.odo
+		game.job.angie_note = NOTES.angie_consent
 		var met: bool = (game.slips + game.pending_slips).any(func(s): return s.get("vin","") == game.job.vin)
-		var intro := "You pulled this one out for me once." if met else "I’m Angie Kraemer. Blue sedan’s mine."
-		game.speak("ANGIE",intro + " Take it in, would you? I’m walking up to wait for them. I’m not scared of it. I’d just like to see.")
+		var intro := "You pulled this one out for me once." if met else "Blue sedan’s mine."
+		game.speak("ANGIE",intro + " Won’t start. My ride to Memorial needs the drive. Here, I signed it.")
+		game.protected_sub = true
+		game.queue_speech("ANGIE","Duane sat out there with the plow running. Those lights sat too. He lifted the blade and pulled out. They went right with him.",false,true,0.4,"angie_plow")
 		game.sync_survey_scene()
+	elif item == "angie_signed":
+		game.show_message("BRANDT","N5420 · Signed storage order from Angie Kraemer. Lights moved when the plow pulled out.")
 
 func _start_departure() -> void:
 	for car in game.physical_cars:
@@ -280,13 +321,6 @@ func _start_departure() -> void:
 	departure_speed = 0.0
 
 func advance_departure(dt: float) -> void:
-	if game.county.case_models.has("angie_walking"):
-		var walking: Node3D = game.county.case_models.angie_walking.get_node("AngieKraemer")
-		campaign.angie_walked += dt*1.32
-		if Sites.place_angie(game.county,walking,campaign.angie_walked):
-			campaign.evidence["angie_left"] = game.rig.odo
-			game.sync_survey_scene()
-			game.save()
 	if not is_instance_valid(released_pickup):
 		return
 	var length := departure_path.get_baked_length()
@@ -310,7 +344,7 @@ func procedure() -> String:
 		"commission":
 			if tower_height >= 0.0:
 				return tower_instruction()
-			if not campaign.evidence.has("car_ring"):
+			if not campaign.has_tower_note():
 				return "Find the ladder on the east leg of the Esker water tower. Climb to the tank."
 		"bridge":
 			if game.rig.phase == "scene":
@@ -337,7 +371,8 @@ func procedure() -> String:
 func notebook() -> Array:
 	var rows := []
 	for item: String in NOTES:
-		if campaign.evidence.has(item):
+		var matched: bool = campaign.has_tower_note() if item == "hoffmann_field" else campaign.evidence.has(item)
+		if matched:
 			rows.append(NOTES[item])
 			if item == "passenger":
 				for question: int in campaign.asked:

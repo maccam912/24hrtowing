@@ -197,6 +197,9 @@ func age_reports(dt: float) -> void:
 
 func sample(dt: float, game, director) -> void:
 	age_reports(dt)
+	if director.is_departed():
+		exposure.clear()
+		return
 	sample_time += dt
 	if sample_time < SAMPLE_INTERVAL or not is_instance_valid(director.scene): return
 	var step := minf(sample_time,.16)
@@ -210,14 +213,14 @@ func sample(dt: float, game, director) -> void:
 	var kind: String = director.active
 	# The field car, grass, etc. are actual persistent meshes from the start.
 	# Walking up to that same car tomorrow must refer to the same observation.
-	if not kind.is_empty() and not director.aftermath.has(kind):
+	if not kind.is_empty() and kind not in ["walker","angie_lights","set_down"] and not director.aftermath.has(kind):
 		var note := _note("pass/%d/%s" % [director.drive,kind],kind,director.road)
 		if not pending.has(note.key) and not filed.has(note.key) and not expired.has(note.key) and _live_visible(game,director):
 			var needed := .15 if kind == "green_flash" else (.21 if kind == "empty_oncoming" else LOOK_TIME)
 			_watch(note,step,next,needed)
 	# The lamps often accompany something else. A look up can establish the
 	# lights without disclosing the car or tracks still down in the field.
-	if not kind.is_empty() and kind not in SKY_LIGHTS:
+	if not kind.is_empty() and kind not in ["walker","angie_lights","set_down"] and kind not in SKY_LIGHTS:
 		var lights_note := _note("lights/%d/%s" % [director.drive,kind],"road_lights",director.road)
 		if not pending.has(lights_note.key) and not filed.has(lights_note.key) and not expired.has(lights_note.key) and _visible(game,director.scene.lamp_points(),340.,2):
 			_watch(lights_note,step,next)

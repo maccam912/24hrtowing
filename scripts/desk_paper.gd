@@ -38,7 +38,7 @@ const KEY_PLACES := [
 func paint(c, p: Rect2, page: String, s: Dictionary) -> void:
 	match page:
 		"map": _atlas(c,p,s)
-		"radio","deputy_call": _radio(c,p,s)
+		"radio","deputy_call","mail_reply": _radio(c,p,s)
 		"visit_call": _visit_call(c,p,s)
 		"west_custody": _west_custody(c,p,s)
 		"fax": _fax(c,p,s)
@@ -140,6 +140,8 @@ func _slip(c, p: Rect2, s: Dictionary) -> void:
 		if active_job.has("field_gate"): note += "\n"+str(active_job.pull)
 		if active_job.has("finding"):
 			note += "\n"+str(active_job.finding)
+		if active_job.has("angie_note"):
+			note += "\n"+str(active_job.angie_note)
 		if active_job.get("kind","") == "passenger":
 			note += "\nPassenger delivered to " + str(active_job.get("destination","Esker Fuel & Food"))
 		if float(active_job.get("heavy_fee",0)) > 0:
@@ -156,6 +158,8 @@ func _slip(c, p: Rect2, s: Dictionary) -> void:
 		note = str(s.get("progress",""))
 		if note.is_empty():
 			note = str(active_job.get("dispatch",active_job.get("directions","Dispatch calls come in on the county radio.")))
+		if active_job.has("angie_note"):
+			note += "\n"+str(active_job.angie_note)
 	c.text(Vector2(x,y+207),"OPERATOR NOTES",c.MONO,12,FADED)
 	if active_job.has("clearance_seconds"):
 		var elapsed := Dispatch.Squad.clock(active_job.clearance_seconds)
@@ -221,9 +225,22 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 	var display := "SIGHTING REPORT" if reporting else "COUNTY DISPATCH"
 	if c.desk.page == "deputy_call":
 		display = "COUNTY SHERIFF"
+	elif c.desk.page == "mail_reply":
+		display = "ROUTE 2 WAGON"
 	if scanning:
 		display = Scanner.CHANNELS.get(s.get("scanner_channel","highway"),"OFF")
 	c.fitted(lcd.grow(-16),display,c.LCD,26,Color("#322d22"),HORIZONTAL_ALIGNMENT_LEFT)
+	if c.desk.page == "mail_reply":
+		var copy := Rect2(x,y+106,w,112)
+		c.switch_face(copy,Color("#27342e"),true)
+		c.text(copy.position+Vector2(18,30),"COUNTY DISPATCH   /   RUH 220",c.MONO,16,c.AMBER)
+		c.multiline(copy.position+Vector2(18,68),"Brandt, did you bring that one in?",c.print_face,25,c.CREAM,copy.size.x-36,2)
+		var row_y := copy.end.y+12
+		var row_h := clampf(floorf((p.end.y-24-row_y-16)/3.0),48.0,80.0)
+		c.button("mail_reply_road",Rect2(x,row_y,w,row_h),"I’m still on the road.",true)
+		c.button("mail_reply_twice",Rect2(x,row_y+row_h+8,w,row_h),"It rolled twice.",true)
+		c.button("mail_reply_mail",Rect2(x,row_y+(row_h+8)*2,w,row_h),"Is the mail there?",true)
+		return
 	if c.desk.page == "deputy_call":
 		var copy := Rect2(x,y+112,w,150)
 		c.switch_face(copy,Color("#27342e"),true)
@@ -262,6 +279,10 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 	c.text(Vector2(x,ry),header,c.MONO,13,Color("#b9c1ad"))
 	c.text(Vector2(x,ry),str(s.get("story_status","")).to_upper(),c.MONO,16,c.AMBER,w,HORIZONTAL_ALIGNMENT_RIGHT)
 	var lead: String = s.get("case_lead","")
+	if s.get("standstill_offer",false) and available:
+		lead = "DISPATCH / Arlene wants to meet at Esker Fuel & Food with the plow drivers and sheriff’s deputies."
+	elif s.get("standstill_active",false):
+		lead = "COUNTY STANDSTILL / " + str(s.get("hint_action",""))
 	var case_lock := str(s.get("case_lock",""))
 	if available and not case_lock.is_empty():
 		lead = case_lock
@@ -328,18 +349,24 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 		c.button("roadside_fuel",key,"Request a fuel can  ·  $%.2f" % ShopAccount.CAN_PRICE,true)
 	else:
 		var buttons: Array[Array] = []
-		if available:
-			buttons.append(["respond","Take rotation tow" if s.get("pending_case",false) else "Take contract"])
-			if tutorial:
-				var first_call: bool = s.get("completed",0) == 0 and s.get("pending_slips",[]).is_empty()
-				buttons.insert(0 if first_call else 1, ["tutorial_tow",TutorialTow.TITLE])
-		if available and not (s.get("visit_offer",{}) as Dictionary).is_empty():
-			buttons.append(["visit_call","County look-see"])
-		if not available or not str(s.get("tracked_lead","")).is_empty():
+		if s.get("standstill_active",false):
 			buttons.append(["directions","Ask for directions" if c.desk.is_touch_mode() else "Ask for directions [T]"])
-		var contact: Dictionary = s.get("radio_contact",{})
-		if not contact.is_empty():
-			buttons.append([contact.id,contact.label])
+		elif available and s.get("standstill_offer",false):
+			buttons.append(["standstill_accept","Meet at Esker Fuel & Food"])
+			buttons.append(["standstill_defer","Keep me on rotation"])
+		else:
+			if available:
+				buttons.append(["respond","Take rotation tow" if s.get("pending_case",false) else "Take contract"])
+				if tutorial:
+					var first_call: bool = s.get("completed",0) == 0 and s.get("pending_slips",[]).is_empty()
+					buttons.insert(0 if first_call else 1, ["tutorial_tow",TutorialTow.TITLE])
+			if available and not (s.get("visit_offer",{}) as Dictionary).is_empty():
+				buttons.append(["visit_call","County look-see"])
+			if not available or not str(s.get("tracked_lead","")).is_empty():
+				buttons.append(["directions","Ask for directions" if c.desk.is_touch_mode() else "Ask for directions [T]"])
+			var contact: Dictionary = s.get("radio_contact",{})
+			if not contact.is_empty():
+				buttons.append([contact.id,contact.label])
 		key.size.x = (key.size.x-10*(buttons.size()-1))/buttons.size()
 		for choice in buttons:
 			c.button(choice[0],key,choice[1],true)

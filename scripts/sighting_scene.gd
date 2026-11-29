@@ -12,6 +12,9 @@ const Thaw := preload("res://scripts/thawed_road.gd")
 var world: Node3D
 var lights: Node3D
 var lamps_material := ShaderMaterial.new()
+var story_lights: Node3D
+var story_lamps_material := ShaderMaterial.new()
+var story_glow := OmniLight3D.new()
 var props: Node3D
 var actor: Node3D
 var woods: Woods
@@ -51,6 +54,46 @@ func setup(county: Node3D) -> void:
 	passing_light.omni_attenuation = .65
 	add_child(passing_light)
 	passing_light.hide()
+	story_lights = Node3D.new()
+	story_lights.name = "StoryPairLights"
+	add_child(story_lights)
+	story_lamps_material.shader = SKY_LIGHT
+	for offset: Vector3 in [Vector3(-3.2,0,0), Vector3(3.4,.42,0)]:
+		var lamp := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(9.5,9.5)
+		quad.material = story_lamps_material
+		lamp.mesh = quad
+		lamp.position = offset
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		story_lights.add_child(lamp)
+	story_lights.hide()
+	story_glow.light_color = Color("#c9ffdf")
+	story_glow.omni_range = 48.0
+	story_glow.omni_attenuation = .72
+	add_child(story_glow)
+	story_glow.hide()
+
+func set_story_lights(visible_on: bool, location := Vector3.ZERO, viewer := Vector3.ZERO, strength := 1.0, scale_val := 1.0, glow_energy := 0.0, single := false) -> void:
+	if not is_instance_valid(story_lights):
+		return
+	if not visible_on or strength <= 0.01:
+		story_lights.hide()
+		story_glow.hide()
+		return
+	story_lights.position = location
+	var sightline := location - viewer
+	if Vector2(sightline.x,sightline.z).length_squared() > 0.1:
+		story_lights.rotation.y = atan2(sightline.x,sightline.z)
+	story_lights.scale = Vector3.ONE * scale_val
+	story_lamps_material.set_shader_parameter("tint",Color(.76,1.0,.86,clampf(strength,0.0,1.0)))
+	if story_lights.get_child_count() >= 2:
+		story_lights.get_child(0).visible = true
+		story_lights.get_child(1).visible = not single
+	story_lights.show()
+	story_glow.visible = glow_energy > 0.01
+	story_glow.position = location
+	story_glow.light_energy = glow_energy
 
 func ground(at: Vector3) -> Vector3:
 	return world.surface_point(at)

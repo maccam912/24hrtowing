@@ -37,10 +37,10 @@ const DETAILS := {
 	"commission":{
 		"title":"The view from the tank", "label":"Go up the Esker tank", "road":"Highway 64", "landmark":"Esker water tower",
 		"point":Vector3(48,0,-65),
-		"dispatch":"Get up the tank behind the Esker Co-op. Tou drew something on the dairy grid. See if it’s there.",
+		"dispatch":"Get up the tank behind the co-op, Brandt. Kowalski saw headlights out past the Lindquist fence. See where they’re pointed.",
 		"directions":"Behind the co-op at 64 and County K. Park at the tank and look for the ladder on its east leg.",
-		"report":"A ring around Lindquist’s, nose to tail? Copy. That blue one sounds like the Hoffmanns’ car. Leave them where they are.",
-		"receipt":"TC-96-031 / Vehicles facing nose to tail around the Lindquist section. One blue Hoffmann sedan. No approach tracks."},
+		"report":"Copy. Blue sedan across from the empty drive. I’ll have Jess walk the fence. Leave it there.",
+		"receipt":"TC-96-031 / Blue sedan facing N5104 from inside the Lindquist fence. No wheel tracks to the lane. Deputy confirmed WLP 504."},
 	"bridge":{
 		"title":"Headlights on the ice", "label":"Take the flowage recovery", "road":"Highway 64", "landmark":"dam landing",
 		"point":Vector3(-477,0,-135), "angle":PI, "kind":"hazard", "recovery":"ice", "running":true,
@@ -52,9 +52,10 @@ const DETAILS := {
 		"title":"The carrier’s last stop", "label":"Tow the Route 2 car", "road":"Kolpack Rd", "landmark":"N5104 mailboxes",
 		"point":Vector3(432,0,332), "angle":0.38, "kind":"hazard", "running":true, "mail":true,
 		"vehicle":"Relief carrier’s wagon", "plate":"RUH 220", "vin":"1G1BL83P4TR203096", "variant":2,
-		"dispatch":"Relief carrier says the last thing she saw was the N5104 boxes. Take her wagon in. Marathon County’s driving her back.",
+		"dispatch":"The carrier’s coming back with Marathon County. She’d like her wagon and what’s on the seat. Bring it to storage.",
+		"haul_line":"Ease her up on the straight before you bring her in. Jess’ll meet the carrier at your yard.",
 		"directions":"South on Kolpack past Lindquist’s. At the Hoffmann lane the wagon is beside the Route 2 boxes, mail on the seat.",
-		"receipt":"ROUTE 2 / Carrier reunited with wagon. Last delivery still on the front seat. Found forty miles from the route."},
+		"receipt":"ROUTE 2 / Owner identified wagon at Brandt storage. Mail returned to carrier. Vehicle held for collection."},
 	"line":{
 		"title":"The old logging road", "label":"Follow Tou’s line", "road":"Swamp Rd", "landmark":"Alder Cut turn",
 		"point":Vector3(441,0,-400),
@@ -71,17 +72,17 @@ const DETAILS := {
 	"angie":{
 		"title":"Angie at N5420", "label":"Answer N5420", "road":"Alder Cut Rd", "landmark":"N5420",
 		"point":Vector3(446.4,0,-466),
-		"dispatch":"Angie Kraemer’s on her porch. Wants her sedan taken to storage. Talk to her first.",
+		"dispatch":"N5420, Brandt. Angie needs her car out of the drive. Get her signature at the porch.",
 		"directions":"North on K, right on Swamp, left before the closure. N5420 is on your right.",
-		"receipt":"PUBLIC AUCTION / Unclaimed vehicles in county storage. Owners or representatives may collect before sale. Lot 3: blue sedan, Hoffmann household, N5104 Kolpack."},
+		"receipt":"PUBLIC AUCTION / Unclaimed vehicles in county storage. Owners or representatives may collect before sale.\nLot 3 · WLP 504 · Hoffmann. County garage collected under sheriff’s order. Owner notice returned."},
 }
 const QUESTIONS := [
 	["Where were you?","Taking a shot on the corner. The wind quit. Forty minutes, maybe. It’s been how long? Then my book’s wrong.","Tou · thought he was gone forty minutes"],
 	["The sunburn?","It was warm where I was. That’s all I’ve got.","Tou · it was warm"],
-	["The rings?","The ones out in the fields all sit on section corners. It knows where the corners are. Took me twenty years to learn them.","Tou · rings on section corners"],
+	["The rings?","On section corners. I’d set my rod, take the shot, walk on to the next. That’s where I found the bare spots.","Tou · bare ground at the corners he worked"],
 	["The cars?","Not a dent on one of them. I don’t know if it’s taking them or trying to put them back.","Tou · cars set down undamaged"],
 	["The people?","Most come back. They’re all fine. That’s the part I don’t like.","Tou · most people come back"],
-	["Why does it follow me?","You’re the only other thing out here that moves cars.","Tou · the lights watch the wrecker"],
+	["Why does it follow me?","I stopped to set the rod. They stopped too. I walked the chain out and there they were again.","Tou · lights moved when he walked his line"],
 	["Is it stopping?","It hasn’t hurried once since the snow started.","Tou · still here"],
 	["Why go back out?","Somebody ought to keep the corners.","Tou · will go back to the corners"],
 ]
@@ -97,7 +98,22 @@ var angie_walked := 0.0
 var released := false
 
 static func matches_memo(id: String, sheet: String) -> bool:
-	return LEADS.has(id) and (sheet.begins_with(LEADS[id]) or (EARLIER_MEMOS.has(id) and sheet.begins_with(EARLIER_MEMOS[id])))
+	if not LEADS.has(id):
+		return false
+	if sheet.begins_with(LEADS[id]):
+		return true
+	if EARLIER_MEMOS.has(id):
+		var earlier = EARLIER_MEMOS[id]
+		if earlier is Array:
+			for prefix: String in earlier:
+				if sheet.begins_with(prefix):
+					return true
+		elif sheet.begins_with(str(earlier)):
+			return true
+	return false
+
+func has_tower_note() -> bool:
+	return evidence.has("hoffmann_field") or evidence.has("car_ring")
 
 func chapter() -> String:
 	return ORDER[stage] if stage < ORDER.size() else ""
@@ -161,16 +177,15 @@ func ticket(number: int, id := "") -> Dictionary:
 func landmarks() -> Array:
 	var result := []
 	if (stage == 2 and due()) or stage > 2:
-		result.append("car_ring")
-		result.append("auction_car" if stage == ORDER.size() else "hoffmann_ring")
+		result.append("auction_car" if stage == ORDER.size() else "hoffmann_field")
 	if (stage == 4 and due()) or stage > 4:
 		result.append("carrier_prints")
 	if (stage == 5 and due()) or stage > 5:
 		result.append("last_cap")
 	if stage == 6 and due() and not evidence.has("passenger"):
 		result.append("tou")
-	if stage == 7 and due() and not evidence.has("angie_left"):
-		result.append("angie_walking" if evidence.has("angie_consent") else "angie")
+	if stage == 7 and due() and not evidence.has("angie_consent"):
+		result.append("angie")
 	return result
 
 func save_state() -> Dictionary:

@@ -96,25 +96,34 @@ func _style_label(label: Label, face: Font, size_px: int, ink: Color) -> void:
 	label.add_theme_constant_override("shadow_offset_y", 2)
 	label.add_theme_constant_override("shadow_outline_size", 3)
 
-func start(game, landing: Vector3) -> void:
+func start(game, landing: Vector3, quiet := false) -> void:
 	if active:
 		return
-	sedan = landing
-	from_cab = game.rig.body.to_global(game.rig.Truck.EYE)
-	# Place the reverse angle on the road side of the sedan, clear of the ditch
-	# and the trees beyond it. Its running lamps face back into the frame.
-	var trace: Dictionary = game.sightings.aftermath.get("shoulder_car", {})
-	var facing := Vector3.FORWARD.rotated(Vector3.UP, float(trace.get("yaw", game.rig.heading)))
-	var nearest: Dictionary = game.current_road_map().nearest_section(Vector2(sedan.x, sedan.z))
-	var pavement := Vector3(nearest.point.x, sedan.y, nearest.point.y)
-	var toward_road := sedan.direction_to(pavement)
-	from_road = game.county.surface_point(sedan + facing * 10.0 + toward_road * 2.0) + Vector3.UP * 1.95
+	var standstill_shot: bool = game.sightings.standstill.phase == "credits" and is_instance_valid(game.sightings.standstill.car_1)
+	if standstill_shot:
+		# Frame the two ordinary cars and the dark tire across the white parking stripe.
+		var c1: Vector3 = game.sightings.standstill.car_1.global_position
+		var c2: Vector3 = game.sightings.standstill.car_2.global_position
+		sedan = c1.lerp(c2, 0.42)
+		from_cab = game.rig.body.to_global(game.rig.Truck.EYE)
+		var stripe_focus := Vector3(game.sightings.standstill.STRIPE_X - 0.1, game.county.ground_height(game.sightings.standstill.STRIPE_X, c1.z), c1.z - 0.5)
+		from_road = Vector3(stripe_focus.x - 4.8, stripe_focus.y + 1.55, stripe_focus.z - 5.2)
+		radio.text = "" if quiet else game.sightings.standstill.CLEAR_3
+	else:
+		sedan = landing
+		from_cab = game.rig.body.to_global(game.rig.Truck.EYE)
+		var trace: Dictionary = game.sightings.aftermath.get("shoulder_car", {})
+		var facing := Vector3.FORWARD.rotated(Vector3.UP, float(trace.get("yaw", game.rig.heading)))
+		var nearest: Dictionary = game.current_road_map().nearest_section(Vector2(sedan.x, sedan.z))
+		var pavement := Vector3(nearest.point.x, sedan.y, nearest.point.y)
+		var toward_road := sedan.direction_to(pavement)
+		from_road = game.county.surface_point(sedan + facing * 10.0 + toward_road * 2.0) + Vector3.UP * 1.95
+		radio.text = "" if quiet else game.sightings.standstill.CLEAR_3
 	previous_camera = game.world_view.get_camera_3d()
 	camera = Camera3D.new()
 	camera.name = "FinaleCamera"
 	game.world.add_child(camera)
 	camera.near = 0.08
-	radio.text = game.sightings.SET_DOWN_LINE
 	elapsed = 0.0
 	active = true
 	set_process_input(true)

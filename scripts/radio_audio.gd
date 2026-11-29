@@ -108,17 +108,19 @@ func _sample(id: String) -> AudioStream:
 func say(id: String) -> void:
 	scanner_cue = false
 	var line: Array = lines[id]
+	var is_radio: bool = line[0] in ["DISPATCH","COUNTY PLOW"]
 	if not chatter_streams.has(id):
-		chatter_streams[id] = Chatter.render(line[0], line[1], line[0] in ["DISPATCH","COUNTY PLOW"])
-	_play_chatter(line[0], chatter_streams[id])
+		chatter_streams[id] = Chatter.render(line[0], line[1], is_radio)
+	_play_chatter(line[0], chatter_streams[id], is_radio)
 
-func speak(who: String, words: String, from_scanner := false) -> void:
+func speak(who: String, words: String, from_scanner := false, on_radio := false) -> void:
 	scanner_cue = from_scanner
+	var is_radio: bool = from_scanner or on_radio or who in ["DISPATCH","COUNTY PLOW"]
 	# Generated tickets vary indefinitely. Keep only the current cue.
-	_play_chatter(who, Chatter.render(who, words, from_scanner or who in ["DISPATCH","COUNTY PLOW"]))
+	_play_chatter(who, Chatter.render(who, words, is_radio), is_radio)
 
-func _play_chatter(who: String, stream: AudioStream) -> void:
-	radio_tail = scanner_cue or who in ["DISPATCH","COUNTY PLOW"]
+func _play_chatter(who: String, stream: AudioStream, is_radio := false) -> void:
+	radio_tail = is_radio or scanner_cue or who in ["DISPATCH","COUNTY PLOW"]
 	chatter.bus = &"County radio" if radio_tail else &"Master"
 	chatter.volume_db = -14.0 if scanner_cue else (-11.0 if radio_tail else -17.0)
 	chatter.stream = stream

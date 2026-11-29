@@ -235,21 +235,26 @@ func barn(x: float,z: float, large: bool) -> void:
 		cyl(0,i*1.84+.68,0,5.48,.10,"dark")
 	b(-2.7,7.08,0,.22,14,.25,"silver")
 
-func fence(a: Vector3, end: Vector3, height: float, mesh_fence := true, solid := false) -> void:
+func fence(a: Vector3, end: Vector3, height: float, mesh_fence := true, solid := false, timber_rails := false) -> void:
 	var length := a.distance_to(end)
 	var bays := ceili(length/(4.3 if mesh_fence else 7.9))
 	var previous := Vector3.ZERO
 	var up := Vector3.UP*height
+	var post_width := .18 if timber_rails else .11
 	for i in bays+1:
 		var foot: Vector3 = world.surface_point(origin + a.lerp(end,float(i)/bays))
-		draw.box(foot+up*.49,Vector3(.11,height*1.10,.11),"post" if mesh_fence else "wood")
+		draw.box(foot+up*.49,Vector3(post_width,height*1.10,post_width),"post" if mesh_fence else "wood")
 		if i > 0:
-			draw.beam(previous+up,foot+up,.06,.06,"post")
+			if timber_rails:
+				draw.beam(previous+up,foot+up,.18,.08,"wood")
+				draw.beam(previous+up*.45,foot+up*.45,.15,.08,"wood")
+			else:
+				draw.beam(previous+up,foot+up,.06,.06,"post")
 			if mesh_fence:
 				var left := length*(i-1)/bays
 				var right := length*i/bays
 				draw.quad(previous,previous+up,foot+up,foot,"wire",PackedVector2Array([Vector2(left,0),Vector2(left,height),Vector2(right,height),Vector2(right,0)]))
-			else:
+			elif not timber_rails:
 				draw.beam(previous+Vector3.UP*.5,foot+Vector3.UP*.5,.035,.035,"post")
 			if solid:
 				var span := foot-previous
@@ -597,10 +602,13 @@ func spruce_at(x: float, z: float) -> void:
 	if z >= -489 and z <= -408 and absf(x-lerpf(318.5,331.0,clampf((-413.0-z)/70.0,0,1))) < 2.6:
 		return
 	if Rect2(405,286,120,104).has_point(Vector2(x,z)):
-		# Leave the milk lane and the farmhouse doorway clear.
-		if Rect2(420,314,37,25).has_point(Vector2(x,z)) or world.road_distance(x,world.resolve_point(Vector3(0,0,z)).z)<9.5:
+		# Leave the milk lane, farmhouse doorway and south stubble field clear.
+		if Rect2(420,314,37,25).has_point(Vector2(x,z)) or Rect2(406,336,62,48).has_point(Vector2(x,z)) or world.road_distance(x,world.resolve_point(Vector3(0,0,z)).z)<9.5:
 			return
 	var real_z: float = world.resolve_point(Vector3(0,0,z)).z
+	# Keep the water-tower sightline open onto the Lindquist fence and Hoffmann lane.
+	if Geometry2D.get_closest_point_to_segment(Vector2(x,real_z),Vector2(290,195),Vector2(436,354)).distance_to(Vector2(x,real_z)) < 18.0:
+		return
 	origin = world.surface_point(Vector3(x,0,real_z))
 	var height := rng.randf_range(5.3,15.3)
 	var yaw := rng.randf_range(-PI,PI)
@@ -662,11 +670,19 @@ func rural_grid() -> void:
 	house(366,620)
 	house(43,734)
 	site(0,0)
-	for row:Array in [[13,185,152],[13,490,230],[414,267,92],[789,438,155],[-13,-378,189],[413,490,117]]:
+	for row:Array in [[13,185,152],[13,490,230],[414,267,108],[789,438,155],[-13,-378,189],[413,490,117]]:
 		site(row[0],row[1])
 		if row[0]==414 and row[1]==267:
 			fence(Vector3.ZERO,Vector3(0,0,63),1.17,false,true)
 			fence(Vector3(0,0,75),Vector3(0,0,row[2]),1.17,false,true)
+			# Timber rails mark the intact fence between the sedan and the Hoffmann lane.
+			fence(Vector3(0,0,75),Vector3(48,0,75),1.17,false,true,true)
+			fence(Vector3(48,0,75),Vector3(48,0,row[2]),1.17,false,true)
+			# Distinct timber lane posts frame the gap onto the Hoffmann drive from above.
+			for post_z: float in [63.0, 75.0]:
+				var post_foot: Vector3 = world.surface_point(origin + Vector3(0,0,post_z))
+				draw.box(post_foot+Vector3.UP*.88,Vector3(.26,1.76,.26),"wood",true)
+				draw.box(post_foot+Vector3.UP*1.58,Vector3(.29,.26,.29),"white")
 		else:
 			fence(Vector3.ZERO,Vector3(0,0,row[2]),1.17,false,true)
 	for row in 15:

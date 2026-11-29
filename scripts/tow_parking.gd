@@ -71,7 +71,9 @@ static func pickup(game) -> Dictionary:
 	if rig._county_plow():
 		return pose(site-nose*18.,-nose)
 	if game.job.get("case_id") == "mail":
-		return pose(site-nose*14.,-nose,true)
+		var car_at: Vector3 = rig.car.position if is_instance_valid(rig.car) else site
+		var car_nose := Vector3.FORWARD.rotated(Vector3.UP, rig.car.rotation.y if is_instance_valid(rig.car) else rig.job_yaw)
+		return pose(car_at - car_nose * 14.0, -car_nose, true)
 	if rig.tree_recovery:
 		return pose(site+Vector3.BACK*13.,Vector3.BACK,true)
 	if rig.semi or rig.tanker:
@@ -144,6 +146,21 @@ static func _obstacle(rig, query: PhysicsShapeQueryParameters3D, rotation: Basis
 	at.y = rig.ground_height(at)+1.10
 	query.transform = Transform3D(rotation,at)
 	return not rig.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+
+static func route2_loose(game) -> Dictionary:
+	var rig = game.rig
+	if not is_instance_valid(rig.car):
+		return {}
+	var car_pos: Vector3 = rig.car.position
+	var road := _road_at(game, car_pos)
+	var road_pt := Vector3(road.point.x, 0.0, road.point.y)
+	var along2: Vector2 = road.section.a.direction_to(road.section.b)
+	var truck_pos: Vector3 = rig.get_truck_position()
+	var along := Vector3(along2.x, 0.0, along2.y)
+	if along.dot(truck_pos - car_pos) < 0.0:
+		along = -along
+	var park := road_pt + along * 11.5
+	return pose(park, along)
 
 static func _road_at(game, point: Vector3) -> Dictionary:
 	return game.current_road_map().nearest_section(Vector2(point.x,point.z))

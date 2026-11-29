@@ -195,7 +195,8 @@ static func car(parent:Node3D, kind:String, variant:int, identity := {}, live_wh
 	for end: int in [-1,1]:
 		var z := end*length
 		g.box(Vector3(0,base-.015,z),Vector3(width*1.96,.145,.093),STEEL)
-		g.ring(tow_eye(size,end),.051,.073,STEEL,Vector3(PI/2,0,0),"metal")
+		if not mail:
+			g.ring(tow_eye(size,end),.051,.073,STEEL,Vector3(PI/2,0,0),"metal")
 		g.box(Vector3(0,base+.115,z*1.016),Vector3(.46,.18,.03),Color("#d5d8ba"))
 		var plate_face := Vector3(0,base+.115,z*1.016+end*.018)
 		K.license_plate(p,plate,plate_face,.078,BLACK,Vector3(0,0 if end>0 else PI,0),"plex_mono")
@@ -220,10 +221,15 @@ static func car(parent:Node3D, kind:String, variant:int, identity := {}, live_wh
 		sheriff_tape(p,width,base,Tape.imprint(identity))
 	for s in [-1,1]:
 		var z:float=s*length*1.016
-		var t=K.joint(p,Vector3(0,base-.087,z))
+		var t=K.joint(p,Vector3(0,base-.087,z),"TowEyeRear" if s > 0 else "TowEyeFront")
 		var e=K.new(t)
-		e.ring(Vector3.ZERO,.046,.069,Color("#ac8d63"),Vector3(PI/2,0,0))
+		e.ring(Vector3.ZERO,.046,.069,Color("#7d4732") if mail else Color("#ac8d63"),Vector3(PI/2,0,0))
 		e.finish()
+		if mail:
+			var sound_pt := K.joint(p,tow_eye(size,s)+Vector3(0.42*float(s),0,0),"SoundEyeRear" if s > 0 else "SoundEyeFront")
+			var se := K.new(sound_pt)
+			se.ring(Vector3.ZERO,.050,.074,STEEL,Vector3(PI/2,0,0),"metal")
+			se.finish()
 	return p
 
 static func fuel_service_plow(parent: Node3D) -> Node3D:

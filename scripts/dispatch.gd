@@ -104,7 +104,7 @@ static func impossible(completed: int, event_id: String, point: Vector3, route: 
 		ticket.directions = "Follow Kolpack Road south from Highway 64. The car is in the hay west of the road, north of the Lindquist place. Set up at the field edge."
 	return ticket
 
-static func ordinary(completed: int, dispatch_seed: int, slips: Array, snatch_block := false, second_winch := false) -> Dictionary:
+static func ordinary(completed: int, dispatch_seed: int, slips: Array, snatch_block := false, second_winch := false, after_departure := false) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	var used := {}
 	var driver_calls := {}
@@ -180,16 +180,16 @@ static func ordinary(completed: int, dispatch_seed: int, slips: Array, snatch_bl
 		kind = "hazard"
 	# Duane gets back on his route after the pull. Give him a stretch of
 	# good road between calls, and keep a due passenger's place on rotation.
-	var summer_due := not summer_filed and rotation_count >= 19 and ditches >= 10 + posmod(dispatch_seed,3)
+	var summer_due := not after_departure and not summer_filed and rotation_count >= 19 and ditches >= 10 + posmod(dispatch_seed,3)
 	var passenger_due := summer_due or (rotation_count >= 9 and (last_ride < 0 or rotation_count-last_ride >= 12))
 	var stuck_plow := snatch_block and kind == "ditch" and not passenger_due and rotation_count >= 8 and (last_plow == -1 or rotation_count-last_plow >= 14)
 	var squad := kind == "ditch" and not passenger_due and not stuck_plow and rotation_count >= 12 and (last_squad == -1 or rotation_count-last_squad >= 17)
 	if kind == "ditch" and not passenger_due and not stuck_plow and not squad and rotation_count >= 18 and (last_ems < 0 or rotation_count-last_ems >= 23):
 		return Ambulance.ticket(completed,scheduled_miles(Vector2(Ambulance.SITE.x,Ambulance.SITE.z)))
 	if kind == "hazard" and second_winch and snatch_block and rotation_count >= 12 and (last_semi < 0 or rotation_count-last_semi >= 18):
-		return _freight_ticket(completed,dispatch_seed,freight_calls)
+		return _freight_ticket(completed,dispatch_seed,freight_calls,after_departure)
 	if kind == "hazard" and snatch_block and rotation_count >= 16 and (last_milk < 0 or rotation_count-last_milk >= 20) and (last_semi < 0 or rotation_count-last_semi >= 4):
-		return _milk_ticket(completed,dispatch_seed,milk_calls)
+		return _milk_ticket(completed,dispatch_seed,milk_calls,after_departure)
 	if kind=="hazard" and dollies_issued and rotation_count>=8 and (last_repair<0 or rotation_count-last_repair>=13) and (last_semi<0 or rotation_count-last_semi>=3) and (last_milk<0 or rotation_count-last_milk>=3):
 		return PoolRepair.ticket(completed,dispatch_seed,repair_calls)
 	if kind=="hazard" and rotation_count>=9 and (last_berm<0 or rotation_count-last_berm>=21) and (last_repair<0 or rotation_count-last_repair>=4) and (last_milk<0 or rotation_count-last_milk>=4):
@@ -254,7 +254,7 @@ static func ordinary(completed: int, dispatch_seed: int, slips: Array, snatch_bl
 		job.plate = Snowplow.PLATE
 		job.vin = Snowplow.VIN
 		job.person = "Duane"
-		job.reply = "duane_ditch" if last_plow == -1 else "duane_windrow"
+		job.reply = "duane_windrow" if (after_departure or last_plow != -1) else "duane_ditch"
 		job.vehicle = VEHICLES[Snowplow.VARIANT]
 		job.dispatch = "%s on %s by %s, %s ditch. Duane caught the windrow. Take your snatch block and pull from the rear eye. He'll finish his route." % [
 			job.vehicle,site.road,named_place,shoulder]
@@ -284,7 +284,7 @@ static func ordinary(completed: int, dispatch_seed: int, slips: Array, snatch_bl
 			job.person = driver.person
 			job.reply = driver.reply
 			reason = driver.reason
-		if rotation_count >= 7 and posmod(rotation_count + dispatch_seed, 4) == 0:
+		if not after_departure and rotation_count >= 7 and posmod(rotation_count + dispatch_seed, 4) == 0:
 			if job.id == "angie":
 				job.reply = "angie_sunburn"
 			elif job.id == "farm":
@@ -338,7 +338,7 @@ static func _named_driver(job: Dictionary, id: String, reply: String, variant: i
 	job.driver_variant = variant
 	job.reply = reply
 
-static func _freight_ticket(completed: int, seed_value: int, previous: int) -> Dictionary:
+static func _freight_ticket(completed: int, seed_value: int, previous: int, after_departure := false) -> Dictionary:
 	var north := posmod(seed_value+previous,2) == 0
 	var point := RiverLanes.NORTH_SITE if north else RiverLanes.SOUTH_SITE
 	var stop := "north turnout" if north else "south turnout"
@@ -351,12 +351,12 @@ static func _freight_ticket(completed: int, seed_value: int, previous: int) -> D
 		"angle":PI if north else 0.0,"fold":-1.12 if north else 1.12,"variant":Semi.VARIANT,"paint":paint,
 		"driver_variant":1,"vehicle":"North Country tractor-trailer","plate":"MN PTR %03d" % (125+posmod(seed_value+completed*37,860)),
 		"vin":"1HTNCC9X5S%07d" % posmod(seed_value+completed*7919,10000000),"schedule":snappedf(miles,.1),
-		"person":"Freight driver","reply":"freight_lights" if previous%2 == 0 else "freight_brake","destination":RiverLanes.DROP.sign,
+		"person":"Freight driver","reply":"freight_brake" if (after_departure or previous%2 != 0) else "freight_lights","destination":RiverLanes.DROP.sign,
 		"dispatch":"North Country tractor-trailer folded up at the %s on US 59. Driver's clear. Straighten the trailer with both drums and tow the whole outfit to River Lanes." % stop,
 		"directions":"Cross the river on sixty-four. Turn %s onto US 59 at River Lanes. Look for the east turnout and the white freight box." % ("right" if north else "left"),
 		"haul_line":"Copy, Brandt. River Lanes has the pull-through ready. Get both halves between the amber posts and drop at the panel."}
 
-static func _milk_ticket(completed: int, seed_value: int, previous: int) -> Dictionary:
+static func _milk_ticket(completed: int, seed_value: int, previous: int, after_departure := false) -> Dictionary:
 	var east := posmod(seed_value+previous,2) != 0
 	var site := "milk_ff" if east else "milk_lindquist"
 	var road := "County FF" if east else "Kolpack Rd"
@@ -370,7 +370,7 @@ static func _milk_ticket(completed: int, seed_value: int, previous: int) -> Dict
 		"site":site,"route":site,"run":site+("/west" if east else "/east"),"road":road,"location":road+" · "+lane,"point":point,
 		"angle":PI+(.14 if east else -.16),"variant":Tanker.VARIANT,"driver_variant":2,"vehicle":"Brzezinski bulk milk truck",
 		"plate":"WI MH 024","vin":"1HTMDADR6RH571024","gallons":gallons,"seal":seal,"schedule":snappedf(miles,.1),
-		"person":"Milk hauler","reply":"milk_herd" if previous%2 == 0 else "milk_haul","destination":Dairy.DROP.sign,
+		"person":"Milk hauler","reply":"milk_haul" if (after_departure or previous%2 != 0) else "milk_herd","destination":Dairy.DROP.sign,
 		"dispatch":"Brzezinski milk truck lost its driveline leaving the %s on %s. Driver has %s gallons sealed up. Get it to the milk house for transfer." % [lane,road,gallons],
 		"directions":arrival,"haul_line":"The relief hauler is at the Brzezinski milk house on Hendricks. Take the corners easy. He's got the transfer hose ready."}
 
@@ -429,7 +429,7 @@ static func _site_on_slip(slip: Dictionary) -> String:
 static func issue_slip(job: Dictionary, start: float, pickup: float, drop: float, seconds: float, clock: String, revised_rates:=false) -> Dictionary:
 	var towed: bool = job.kind in ["hold", "hazard"]
 	var look_only: bool = job.kind in ["looksee","passenger","field_visit"]
-	var mile := snappedf(maxf(0, drop - pickup), .1) if towed else 0.0
+	var mile := snappedf(maxf(0, float(job.attached_miles) if job.has("attached_miles") else (drop - pickup)), .1) if towed else 0.0
 	var hookup := 0 if look_only else 16
 	var winch := 0 if look_only else maxi(1, ceili(seconds / 60.0)) * 6
 	var storage := 12 if towed else 0

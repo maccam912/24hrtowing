@@ -95,7 +95,7 @@ static func label(kind: String) -> String:
 
 static func reply(kind: String, stage: int) -> String:
 	if stage >= 4 and kind in ["pacing_lights", "mirror_follow"]:
-		return "Copy. They stay with your truck, Brandt. Keep driving."
+		return "Copy. I’ve got your road and the time. Let me know where you lose sight of them."
 	return CATALOG[kind][1]
 
 static func inspection(kind: String) -> String:

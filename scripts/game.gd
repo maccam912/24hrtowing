@@ -15,6 +15,7 @@ const PartsCounter := preload("res://scripts/parts_counter.gd")
 const SaveUpgrade := preload("res://scripts/save_upgrade.gd")
 const Campaign := preload("res://scripts/county_case.gd")
 const Casework := preload("res://scripts/casework.gd")
+const Route2Mail := preload("res://scripts/route2_mail.gd")
 const SurveyCase := preload("res://scripts/survey_case.gd")
 const YardDrop := preload("res://scripts/yard_drop.gd")
 const CountyVisits := preload("res://scripts/county_visits.gd")
@@ -56,6 +57,7 @@ var dispatch_seed := randi()
 var survey := SurveyCase.new()
 var campaign := Campaign.new()
 @onready var casework := Casework.new(self,campaign)
+var route2 := Route2Mail.new()
 var sightings := preload("res://scripts/sighting_director.gd").new()
 var finale := preload("res://scripts/finale_film.gd").new()
 var mai_lot_heard := false
@@ -103,6 +105,10 @@ var caption := preload("res://scripts/county_speech.gd").new()
 var subtitle := ""
 var speaker := ""
 var sub_time := 0.0
+var speech_queue: Array[Dictionary] = []
+var speech_gap := 0.0
+var protected_sub := false
+var current_speech_tag := ""
 var work_note_time := 0.0
 var mouse_motion := Vector2.ZERO
 var save_timer := 0.0
@@ -143,6 +149,7 @@ func _ready() -> void:
 	visits.setup(county)
 	world.add_child(ambience)
 	rig = Rig.new()
+	rig.game_owner = self
 	world.add_child(rig)
 	rig.setup(county)
 	world.add_child(drive_marks)
@@ -287,12 +294,17 @@ func _physics_process(dt: float) -> void:
 		if on_ladder:
 			casework.climb(move.y,dt)
 			if casework.glasses:
-				look *= .19
+				look *= casework.glasses_look_scale()
 		# A clearance clock belongs to this ticket. Travel, paperwork, a fuel
 		# delivery and time spent away from the scene leave it where it was.
 		if job.has("clearance_seconds") and not rig.in_cab and rig.fuel > 0.0 and rig.phase in ["flared","cable","rigged"] and rig.near_casualty(42.0) and not rig.cot_at_line():
 			job.clearance_seconds += dt
 		rig.set_controls(move.clamp(Vector2(-1,-1),Vector2.ONE),look,working and not on_ladder,brake,dt,on_ladder)
+		route2.advance(dt,self,true)
+		sightings.standstill.advance(dt,self,true)
+		if sightings.credits_due:
+			_start_finale()
+			playing = false
 		picture.material.set_shader_parameter("operator_frost",0.0 if rig.in_cab else smoothstep(.08,.72,1.0-rig.warmth))
 		casework.apply_glasses()
 		sightings.observations.sample(dt,self,sightings)
@@ -305,6 +317,8 @@ func _physics_process(dt: float) -> void:
 			direction_timer = 0.0
 	elif active and not finale.active and desk.page not in ["pause","guidance","glossary"]:
 		sightings.observations.age_reports(dt)
+		route2.advance(dt,self,false)
+		sightings.standstill.advance(dt,self,false)
 	if at_heater:
 		rig.set_controls(Vector2.ZERO,Vector2.ZERO,false,true,dt)
 	if playing or at_heater:
@@ -330,6 +344,18 @@ func _physics_process(dt: float) -> void:
 	if active and not desk.is_title() and desk.page not in ["pause", "guidance", "glossary"]:
 		if sub_time > 0.0:
 			sub_time = maxf(.05 if audio.cue_busy() else 0.0,sub_time-dt)
+		if sub_time <= 0.0:
+			protected_sub = false
+			current_speech_tag = ""
+			if not speech_queue.is_empty():
+				if speech_gap > 0.0:
+					speech_gap = maxf(0.0, speech_gap - dt)
+				if speech_gap <= 0.0:
+					var next_line: Dictionary = speech_queue.pop_front()
+					speak(next_line.who, next_line.words, next_line.get("on_radio", false))
+					protected_sub = next_line.get("protect", false)
+					current_speech_tag = next_line.get("tag", "")
+					speech_gap = float(next_line.get("gap", 0.35))
 	ui_timer += dt
 	# A pedal touch between HUD updates must see the latest physics step.
 	if ui_timer >= 0.10 or rig.is_stopped() != state.truck_stopped:
@@ -350,14 +376,14 @@ func _start_finale() -> void:
 	desk.start_play()
 	desk.hide()
 	desk.set_process_input(false)
-	if subtitle != sightings.SET_DOWN_LINE:
-		# Continuing a saved landing restores the shot with Arlene on the radio.
-		audio.speak("DISPATCH",sightings.SET_DOWN_LINE)
-	finale.start(self,sightings.shoulder)
+	var quiet_credits: bool = sightings.once.get("upgraded_departure",false) or sightings.standstill.restored_clearing
+	var target: Vector3 = sightings.standstill.CARS_FOCUS if sightings.standstill.phase == "credits" else sightings.shoulder
+	finale.start(self,target,quiet_credits)
 	save()
 
 func _finish_finale() -> void:
 	sightings.credits_due = false
+	sightings.standstill.finish_credits()
 	scanner.wait_seconds = maxf(scanner.wait_seconds,8.0)
 	desk.set_process_input(true)
 	desk.show()
@@ -466,6 +492,18 @@ func _action(id: String) -> void:
 					campaign.asked.append(choice)
 				speak("TOU",Campaign.QUESTIONS[choice][1])
 				save()
+		"mail_reply_menu":
+			if Route2Mail.can_reply(job) and rig.in_cab:
+				desk.show_document("mail_reply",state)
+		"mail_reply_road","mail_reply_twice","mail_reply_mail":
+			if rig.in_cab:
+				route2.handle_reply(self,id)
+		"standstill_accept":
+			if rig.in_cab:
+				sightings.standstill.accept_offer(self)
+		"standstill_defer":
+			if rig.in_cab and sightings.standstill.can_offer(self):
+				_take_rotation()
 		"pencil_mark":
 			if desk.page == "map" and desk.pencil_open and not desk.glance and plat_pencil.write(desk.pencil_tool,desk.pencil_point,
 					plat_pencil.TOWN_PICK_RADIUS if desk.town_sheet else plat_pencil.PICK_RADIUS):
@@ -663,14 +701,14 @@ func _prepare_offers() -> void:
 		if rotation_offer.is_empty() and campaign.stage >= 2:
 			rotation_offer = sightings.recovery_offer(issued,county,account.owns("snatch_block"),campaign.stage == Campaign.ORDER.size(),account.owns("second_winch"))
 		if rotation_offer.is_empty():
-			rotation_offer = Dispatch.ordinary(issued,dispatch_seed,slips + pending_slips,account.owns("snatch_block"),account.owns("second_winch"))
+			rotation_offer = Dispatch.ordinary(issued,dispatch_seed,slips + pending_slips,account.owns("snatch_block"),account.owns("second_winch"),sightings.is_departed())
 			stamp_ticket(rotation_offer)
 		else:
 			# A case may have used the next blank on the clipboard.
 			rotation_offer.number = 1001 + issued
 		if rig.rollback_active and not RollbackDeck.supports(rotation_offer):
 			if fleet.alternate_offer.is_empty():
-				fleet.alternate_offer = Dispatch.ordinary(issued,dispatch_seed,slips + pending_slips,false,false)
+				fleet.alternate_offer = Dispatch.ordinary(issued,dispatch_seed,slips + pending_slips,false,false,sightings.is_departed())
 				stamp_ticket(fleet.alternate_offer)
 			fleet.alternate_offer.number = 1001 + issued
 		else:
@@ -716,7 +754,7 @@ func _sync_waiting_hazard() -> void:
 		waiting_hazard.set_meta("offer_pose",[offer.vin, point, offer.angle])
 
 func _take_rotation() -> void:
-	if not rig.in_cab or mode != "available":
+	if not rig.in_cab or mode != "available" or sightings.standstill.is_active():
 		return
 	_prepare_offers()
 	if _can_track_lead() and survey.tracked_lead.is_empty():
@@ -744,11 +782,11 @@ func _dispatch_lead_briefing() -> String:
 	return "%s / %s" % [label,words]
 
 func _check_lead_reminder(elapsed: float) -> void:
-	if not rig.in_cab or fuel_can.needed(self) or fuel_can.en_route() or not survey.tracked_lead.is_empty() or not _can_track_lead():
+	if sightings.standstill.is_active() or not rig.in_cab or fuel_can.needed(self) or fuel_can.en_route() or not survey.tracked_lead.is_empty() or not _can_track_lead():
 		return
 	if not rig.is_stopped():
 		campaign.lead_drive_seconds += elapsed
-	if sub_time > 0 or not sightings.active.is_empty() or (campaign.calls_past_lead == 0 and campaign.lead_drive_seconds < 120):
+	if speech_busy() or not sightings.active.is_empty() or (campaign.calls_past_lead == 0 and campaign.lead_drive_seconds < 120):
 		return
 	var level := campaign.reminder_level()
 	if level <= campaign.last_reminder:
@@ -774,7 +812,13 @@ func _case_slip_pending(chapter: String) -> bool:
 func _story_next_step() -> String:
 	var chapter := campaign.chapter()
 	if chapter.is_empty():
-		return "Case slips filed. Drive toward the pickup on a regular call."
+		if sightings.finale_finished():
+			return "Regular dispatch jobs are still available."
+		if sightings.is_departed():
+			return "Stay parked while dispatch clears county units."
+		if sightings.standstill.is_active():
+			return sightings.standstill.hint_instruction(self)
+		return "Case slips filed. Answer Arlene on the cab radio to meet at Esker Fuel & Food, or stay on rotation."
 	var on_case := _current_case_id() == chapter
 	if _case_slip_pending(chapter) or (on_case and mode in ["return","invoice"] and _filing_blocker().is_empty()):
 		return "File your completed case slip at the yard fax."
@@ -801,6 +845,8 @@ func finish_favor(chapter: String) -> void:
 func _radio_contact() -> Dictionary:
 	if not rig.in_cab:
 		return {}
+	if Route2Mail.can_reply(job):
+		return {"id":"mail_reply_menu","label":"Route 2 wagon"}
 	if mode == "fieldwork" and job.get("kind") == "field_visit":
 		if int(job.visit_step) >= 2:
 			return {"id":"report_visit","label":CountyVisits.CHECKS[job.id].report}
@@ -830,6 +876,8 @@ func case_lock() -> String:
 		if detail.is_empty() and case_due() and Campaign.DETAILS.has(campaign.chapter()):
 			detail = campaign.ticket(1001 + completed + pending_slips.size())
 		if not detail.is_empty() and not RollbackDeck.supports(detail):
+			if detail.get("case_id") == "mail":
+				return Route2Mail.WRECKER_ONLY_LINE
 			return "Collect the wrecker at Brandt’s yard for this call."
 	if campaign.chapter() == "unit":
 		if survey.pending_order() != "hold":
@@ -888,7 +936,10 @@ func _radio_case(id: String) -> void:
 
 func accept(ticket: Dictionary) -> void:
 	if rig.rollback_active and not RollbackDeck.supports(ticket):
-		speak("DISPATCH","Bring the wrecker for that one. I’ll hold the order while you change trucks at the yard.")
+		if ticket.get("case_id") == "mail":
+			speak("DISPATCH",Route2Mail.WRECKER_ONLY_LINE)
+		else:
+			speak("DISPATCH","Bring the wrecker for that one. I’ll hold the order while you change trucks at the yard.")
 		return
 	job = ticket
 	if job.has("aftermath_key"):
@@ -904,6 +955,8 @@ func accept(ticket: Dictionary) -> void:
 		case_offer = {}
 	_start_fieldwork()
 	var call_text: String = job.dispatch
+	if job.has("aftermath_key") and sightings.is_departed():
+		call_text += " That one was on Jess’s sheet before we parked. Sheriff still wants it in storage."
 	if not survey.tracked_lead.is_empty() and not casework.lead_site().is_empty():
 		call_text += " I’ll hold that pickup for you. Your next stop is still %s." % casework.lead_label()
 	speak("DISPATCH",call_text)
@@ -950,6 +1003,11 @@ func _start_fieldwork() -> void:
 	else:
 		rig.end_job()
 	_place_pickup_triangle()
+	if Route2Mail.active(job):
+		Route2Mail.state(job)
+		route2.sync_visuals(self)
+	else:
+		route2.clear_visuals()
 	sync_survey_scene()
 	visits.sync(job)
 
@@ -967,20 +1025,36 @@ func _recover_to_yard() -> void:
 		return
 	casework.leave_tower()
 	sightings.finish(self,true)
-	rig.recover_to_yard(SPAWN,-PI/2)
+	if sightings.standstill.is_active():
+		sightings.standstill.release_attempt(self)
 	fuel_can.reset()
+	var unpaid := account.pay_yard_recovery()
+	if Route2Mail.active(job) and route2.on_yard_recovery(self):
+		var fee_note := "You and the wrecker are back at Brandt’s yard. Yard tow $%.2f." % ShopAccount.YARD_RECOVERY_PRICE
+		if unpaid > 0.0:
+			fee_note += " $%.2f on account." % unpaid
+		desk.start_play()
+		if protected_sub or not speech_queue.is_empty():
+			rig.show_note(fee_note, 6.0)
+		else:
+			show_message("COUNTY GARAGE",fee_note)
+		save()
+		return
+	rig.recover_to_yard(SPAWN,-PI/2)
 	var message := "You and the wrecker are back at Brandt’s yard."
 	if _restart_on_recovery():
 		if job.get("case_id") == "ride":
 			campaign.evidence.erase("passenger")
 		_start_fieldwork()
 		message += " Contract %04d restarts at the original call." % job.number
-	var unpaid := account.pay_yard_recovery()
 	message += " Yard tow $%.2f." % ShopAccount.YARD_RECOVERY_PRICE
 	if unpaid > 0.0:
 		message += " $%.2f on account." % unpaid
 	desk.start_play()
-	show_message("COUNTY GARAGE",message)
+	if protected_sub or not speech_queue.is_empty():
+		rig.show_note(message, 6.0)
+	else:
+		show_message("COUNTY GARAGE",message)
 	save()
 
 func _directions() -> void:
@@ -1033,7 +1107,7 @@ func _pickup_talk_in() -> String:
 	return "Look for the red triangle on the %s shoulder. The car is about %d feet beyond it%s." % [direction,feet,where]
 
 func _arrival_talk_in() -> void:
-	if mode != "fieldwork" or not rig.in_cab or sub_time > 0.0 or not survey.tracked_lead.is_empty(): return
+	if mode != "fieldwork" or not rig.in_cab or speech_busy() or not survey.tracked_lead.is_empty(): return
 	if rig.phase == "passenger" and not job.get("rider_called_turn",false):
 		var words := Rides.local_approach(job,rig.get_truck_position())
 		if not words.is_empty():
@@ -1062,7 +1136,7 @@ func _survey() -> void:
 	var street := current_road_map().driven_road(Vector2(pos.x,pos.z))
 	if not street.is_empty() and not street in roads_driven:
 		roads_driven.append(street)
-	if completed >= 2 and not plow_heard and pos.distance_to(SPAWN) > 110 and sightings.active.is_empty():
+	if completed >= 2 and not plow_heard and pos.distance_to(SPAWN) > 110 and sightings.active.is_empty() and not sightings.standstill.is_active():
 		plow_heard = scanner.plow_call(self)
 	if mode == "return" and (pos.distance_to(SPAWN) < 27 or _near(FAX,4.4)):
 		mode = "invoice"
@@ -1091,6 +1165,8 @@ func _site_action() -> String:
 	if rig.reserve_valve_in_reach(): return "reserve_valve"
 	if rig.in_cab or rig.at_dry_rig_door():
 		return ""
+	if route2.at_intake(self):
+		return "mail_intake"
 	var west_site := west_orders.site_action(self)
 	if not west_site.is_empty(): return west_site
 	if is_instance_valid(fleet.model) and is_facing(fleet.door(),2.45):
@@ -1175,6 +1251,9 @@ func _interact() -> void:
 		save()
 		return
 	match site:
+		"mail_intake":
+			route2.complete_intake(self)
+			return
 		"fleet_door":
 			var reason := _switch_reason()
 			if not reason.is_empty():
@@ -1309,7 +1388,7 @@ func _interact() -> void:
 			_refresh()
 			desk.show_document("reserve_transfer",state)
 		"mai":
-			if sightings.seen.has("streetlights_out") and not mai_lot_heard:
+			if sightings.seen.has("streetlights_out") and not mai_lot_heard and not sightings.is_departed():
 				mai_lot_heard = true
 				say("mai_lot")
 			else:
@@ -1361,11 +1440,17 @@ func _recovered(kind: String) -> void:
 		_prepare_offers()
 	else:
 		mode = "haul"
+		if Route2Mail.active(job):
+			route2.on_loaded(self)
 		if rig.berm: job.handling = "Over the cribbing" if rig.berm.used_blocks else "Backed off the ridge"
 		if rig.axle_fault:
 			job.handling = rig.axle_fault.method(rig)
 			job.diagnosis = rig.axle_fault.finding() if rig.axle_fault.checked else "Shop inspection requested."
-		speak("DISPATCH",job.get("haul_line","Copy, Brandt. Bring this one to %s." % rig.dropoff.sign))
+		var haul_words: String = job.get("haul_line","Copy, Brandt. Bring this one to %s." % rig.dropoff.sign)
+		if protected_sub or not speech_queue.is_empty():
+			queue_speech("DISPATCH",haul_words,true,false)
+		else:
+			speak("DISPATCH",haul_words)
 	_refresh()
 	save()
 
@@ -1435,6 +1520,8 @@ func _dropped() -> void:
 			"heavy_recovery":job.get("heavy_recovery",false),"vehicle":job.get("vehicle",""),"location":job.get("location",""),"time":drop_time,
 			"checked_tape":Rig.Scene.Tape.imprint(job),"untaped":job.get("untaped",false)})
 		var record := _storage_tag(stored.size()-1)
+		if job.get("case_id") == "bridge":
+			sightings.on_bridge_delivered(self)
 		if job.county_overflow:
 			rig.show_note("Yard full. County overflow takes this car and its $12 storage fee.",7.0)
 		elif not TutorialTow.matches(job):
@@ -1543,6 +1630,10 @@ func _current_slip() -> Dictionary:
 		slip.case_id = case_id
 	if job.has("receipt"):
 		slip.receipt = job.receipt
+	if job.has("angie_note"):
+		slip.angie_note = job.angie_note
+	elif case_id == "angie" and campaign.evidence.has("angie_consent"):
+		slip.angie_note = Casework.NOTES.angie_consent
 	return slip
 
 func record_visit() -> void:
@@ -1559,6 +1650,8 @@ func _clear_field_job() -> void:
 		route_cue = ""
 
 func _filing_blocker() -> String:
+	if Route2Mail.active(job) and Route2Mail.stage_of(job) != "intake_done":
+		return "Check RUH 220 into storage at the amber posts before filing the Route 2 slip."
 	if job.has("sheriff_order") and not west_orders.locked: return "Lock West Hold 2 before filing the signed order."
 	if job.get("kind") == "hold" and not bay_locked:
 		return "The hold bay needs locking before I file the custody card."
@@ -1591,7 +1684,7 @@ func _file_invoice() -> void:
 	if not at_office():
 		return
 	var blocker := ""
-	if mode in ["return","invoice"]:
+	if mode in ["return","invoice"] or (Route2Mail.active(job) and Route2Mail.stage_of(job) == "intake_waiting"):
 		blocker = _filing_blocker()
 		if blocker.is_empty():
 			pending_slips.append(_current_slip())
@@ -1611,7 +1704,7 @@ func _file_invoice() -> void:
 		show_message("BRANDT",blocker)
 	elif mode == "available":
 		if slips.back().get("case_id") == "angie":
-			speak("DISPATCH","Brandt, you on? I’ve got another one for you when you’re ready.")
+			speak("DISPATCH","When you’re back in the cab, Brandt, give me a call. I’ve been talking to the plow drivers.")
 		elif tutorial_filed:
 			speak("DISPATCH","Co-op slip received. You’re on your own now, Brandt. Radio me from the cab when you’re ready.")
 			speaker += "  ·  TUTORIAL COMPLETE"
@@ -1643,6 +1736,8 @@ func _file_slip(slip: Dictionary) -> void:
 		survey.hold_order = "filed"
 	elif case_id == "farm":
 		survey.farm_order = "filed"
+	elif case_id == "mail" and not slip.get("legacy_mail",false) and not sightings.once.has("mail_after_heard"):
+		sightings.once["mail_after_pending"] = true
 	fax_text = "TO  BRANDT TOWING & RECOVERY\nRE  SERVICE SLIP %04d\n\nReceived for county review.\nCall-out  $%d    Hookup  $%d\nWinch  $%d    Storage  $%d\nLoaded  %.1f mi @ $3.25" % [slip.number,slip.call_out,slip.hookup,slip.winch,slip.storage,slip.loaded]
 	if slip.get("county_overflow",false):
 		fax_text += "\nYard full at intake. Storage payable to county overflow."
@@ -1685,14 +1780,32 @@ func _file_slip(slip: Dictionary) -> void:
 			fax_text += "\n\n" + campaign.equipment_note()
 	faxes.append(fax_text)
 
+func speech_busy() -> bool:
+	return sub_time > 0.0 or not speech_queue.is_empty()
+
+func clear_speech_queue() -> void:
+	speech_queue.clear()
+	speech_gap = 0.0
+	protected_sub = false
+	current_speech_tag = ""
+
+func queue_speech(who: String, words: String, on_radio := false, protect := true, gap := 0.35, tag := "") -> void:
+	if sub_time <= 0.0 and speech_queue.is_empty() and speech_gap <= 0.0:
+		speak(who, words, on_radio)
+		protected_sub = protect
+		current_speech_tag = tag
+		speech_gap = gap
+	else:
+		speech_queue.append({"who":who,"words":words,"on_radio":on_radio,"protect":protect,"gap":gap,"tag":tag})
+
 func say(id: String) -> void:
 	var line: Array = audio.lines[id]
 	speak(line[0],line[1])
 
-func speak(who: String, words: String) -> void:
+func speak(who: String, words: String, on_radio := false) -> void:
 	show_message(who, words)
-	audio.speak(who,words)
-	if speaker in ["DISPATCH","COUNTY PLOW"]:
+	audio.speak(who,words,false,on_radio)
+	if on_radio or speaker in ["DISPATCH","COUNTY PLOW"]:
 		calls.append(speaker + "   " + subtitle)
 		if calls.size() > 3:
 			calls.pop_front()
@@ -1709,6 +1822,12 @@ func clock() -> String:
 	return ShiftClock.label(shift_seconds)
 
 func _procedure() -> String:
+	if sightings.standstill.is_active():
+		return sightings.standstill.hint_instruction(self)
+	if Route2Mail.active(job):
+		var mail_step := route2.procedure(self)
+		if not mail_step.is_empty():
+			return mail_step
 	if job.get("kind") == "field_visit":
 		return CountyVisits.instruction(job)
 	if job.has("case_id") and (mode == "fieldwork" or job.case_id == "ride"):
@@ -1767,6 +1886,8 @@ func _contract_hint(site: String, tutorial_step: String, tutorial_available: boo
 		return {"hint_title":"Next stop · " + casework.lead_label(),"hint_action":casework.lead_instruction()}
 	if not tutorial_step.is_empty():
 		return {"hint_title":TutorialTow.TITLE,"hint_action":tutorial_step}
+	if sightings.standstill.is_active():
+		return {"hint_title":"County standstill · Fuel & Food","hint_action":sightings.standstill.hint_instruction(self)}
 	match mode:
 		"available":
 			title = "First contract available"
@@ -1809,20 +1930,41 @@ func _contract_hint(site: String, tutorial_step: String, tutorial_available: boo
 				title = "Look-see · N5104 Kolpack"
 				instruction = _procedure()
 		"haul":
-			title = "Deliver to %s" % rig.dropoff.sign
-			instruction = rig.dropoff.approach
-			if rig.rollback_active:
-				instruction = rig.rollback_deck.instruction(rig)
-				if rig.at_dropoff() or rig.rollback_deck.unloading: title = "At %s" % rig.dropoff.sign
-			elif rig.at_dropoff():
-				title = "At %s" % rig.dropoff.sign
-				if rig.tanker and not rig.tanker.is_settled() and rig.is_stopped():
-					instruction = "Let the tank settle before lowering the lift. The load indicator returns to center."
-				elif rig.in_cab:
-					instruction = "Stop and get out. Walk to the wrecker’s left rear panel."
+			if Route2Mail.active(job):
+				var mail_stage := Route2Mail.stage_of(job)
+				if mail_stage == "waiting_approach":
+					title = "Route 2 wagon · RUH 220"
+					instruction = route2.procedure(self)
+				elif mail_stage == "intake_waiting":
+					title = "Check RUH 220 into storage"
+					instruction = route2.procedure(self)
+				elif mail_stage == "detaching_roll":
+					title = "Route 2 wagon · RUH 220"
+					instruction = Route2Mail.CAPTION_CLEAR
+				elif mail_stage == "lifting":
+					title = "Route 2 wagon · RUH 220"
+					instruction = "Watch the wagon."
+				elif mail_stage == "haul_attached" and bool(Route2Mail.state(job).get("missed_straight",false)):
+					title = "Check hookup · Kolpack Rd"
+					instruction = route2.procedure(self)
 				else:
-					var control := "Tap USE" if desk.is_touch_mode() else "Press E"
-					instruction = "%s at the left rear panel to unhook the vehicle." % control
+					title = "Deliver to %s" % rig.dropoff.sign
+					instruction = route2.procedure(self)
+			else:
+				title = "Deliver to %s" % rig.dropoff.sign
+				instruction = rig.dropoff.approach
+				if rig.rollback_active:
+					instruction = rig.rollback_deck.instruction(rig)
+					if rig.at_dropoff() or rig.rollback_deck.unloading: title = "At %s" % rig.dropoff.sign
+				elif rig.at_dropoff():
+					title = "At %s" % rig.dropoff.sign
+					if rig.tanker and not rig.tanker.is_settled() and rig.is_stopped():
+						instruction = "Let the tank settle before lowering the lift. The load indicator returns to center."
+					elif rig.in_cab:
+						instruction = "Stop and get out. Walk to the wrecker’s left rear panel."
+					else:
+						var control := "Tap USE" if desk.is_touch_mode() else "Press E"
+						instruction = "%s at the left rear panel to unhook the vehicle." % control
 		"return","invoice":
 			title = "Slip %d awaiting fax" % int(job.number)
 			if job.get("case_id") == "ride" and not campaign.released:
@@ -1842,6 +1984,7 @@ func _prompt(site: String = _site_action()) -> String:
 	if Casework.PROMPTS.has(site):
 		return Casework.PROMPTS[site]
 	match site:
+		"mail_intake": return "Check RUH 220 into storage"
 		"west_pickup_card": return "Read Deputy Pelz’s transfer order"
 		"west_release_card": return "Meet Deputy Pelz for the release"
 		"west_order_book": return "Read the west hold order book"
@@ -1866,7 +2009,7 @@ func _prompt(site: String = _site_action()) -> String:
 	if site == "let_out":
 		return "Let the passenger out at " + Rides.destination(job)
 	if site == "mai":
-		return "Ask Mai about the lot lights" if sightings.seen.has("streetlights_out") and not mai_lot_heard else "Talk to Mai"
+		return "Ask Mai about the lot lights" if sightings.seen.has("streetlights_out") and not mai_lot_heard and not sightings.is_departed() else "Talk to Mai"
 	var words := {"checked_tape":"Read the deputy’s mirror tape","impound_register":"Open the impound register","storage_tag":"Read the yard tag","bulk_pump":"Lift the bulk-tank nozzle","wipe_mirror":"Wipe the mirror glass","inspect_sighting":"Take a closer look","unit":"Read the lettering on the pickup","rod":"Turn over the survey rod case","house":"Look through the open door","farm_ring":"Inspect the bare ring in the drive","lock":"Lock the evidence bay","unlock":"Unlock the evidence bay","tripod":"Collect the survey tripod","sign":"Sign Kowalski’s custody card","deputy":"Ask Kowalski about the lights","driver":"Speak to the driver","field":"Read Tou’s field book" if hold_door_open else "Open the pickup · field book","close_unit_door":"Shut Unit 38’s door","fuel":"Check the diesel pump","fax":"Fax finished paperwork" if _can_file_here() else "Open yard office · diesel, parts & fax"}
 	if words.has(site):
 		return words[site]
@@ -1883,6 +2026,8 @@ func current_road_map() -> RoadDirections:
 func _road_note() -> Dictionary:
 	if fuel_can.en_route():
 		return {}
+	if sightings.standstill.is_active():
+		return sightings.standstill.directions_note(self)
 	if not survey.tracked_lead.is_empty() and active and rig.in_cab and not fuel_can.needed(self):
 		var stop := casework.lead_site()
 		var lead_note := {"title":"Next stop   /   " + casework.lead_label(),"instruction":casework.lead_instruction()}
@@ -1954,6 +2099,21 @@ func _route_note(favor_site := "") -> Dictionary:
 		var marked: bool = is_instance_valid(pickup_triangle) and rig.phase == "scene"
 		return _directions_to(target,_pickup_landmark(),"Route slip   /   %04d" % int(job.number),"",job.get("unmapped",false),marked)
 	if mode == "haul":
+		if Route2Mail.active(job):
+			var mail_stage := Route2Mail.stage_of(job)
+			var st := Route2Mail.state(job)
+			if mail_stage == "haul_attached" and bool(st.get("missed_straight",false)):
+				return _directions_to(Route2Mail.KOLPACK_CHECK_POINT,"Kolpack Rd straight","Check hookup   /   Kolpack Rd","Drive the straight stretch on Kolpack by the mailboxes to check the hookup.")
+			if mail_stage == "waiting_approach" and is_instance_valid(rig.car):
+				var car_at: Vector3 = rig.car.position
+				if at.distance_to(car_at) < 35.0:
+					return _local_directions("Route 2 wagon   /   RUH 220",Route2Mail.LOG_WALK_BACK if rig.is_stopped() else "Pull up near the loose wagon, stop, and step out with the line.")
+				return _directions_to(Vector2(car_at.x,car_at.z),"the loose wagon","Route 2 wagon   /   RUH 220","Pull up within cable reach and walk back with the line.")
+			if mail_stage == "intake_waiting":
+				var witness_note := str(st.get("witness_words",Route2Mail.KOWALSKI_STORAGE))
+				if county.inside_yard_gate(p):
+					return _local_directions("Storage intake   /   RUH 220",witness_note + " Walk up to RUH 220 between the amber STORAGE posts and check it into storage.")
+				return _directions_to(RoadDirections.DRIVEWAY,"Brandt’s yard","Storage intake   /   RUH 220",witness_note + " Drive back to Brandt’s yard and check RUH 220 into storage.")
 		return _delivery_directions(p)
 	var in_yard: bool = county.inside_yard_gate(p)
 	if mode == "available" and pending_slips.is_empty() and (in_yard or p.distance_to(RoadDirections.DRIVEWAY) < 90):
@@ -2049,9 +2209,9 @@ func _refresh() -> void:
 	var ticket := job.duplicate()
 	if not job.is_empty() and (not pickup_time.is_empty() or mode in ["haul","return","invoice"]):
 		ticket.pickup_odo = pickup_odo
-		if mode == "invoice" or mode == "return":
+		if mode == "invoice" or mode == "return" or job.has("attached_miles"):
 			ticket.drop_odo = drop_odo
-			ticket.loaded = 0.0 if job.kind == "ditch" else snappedf(maxf(0,drop_odo-pickup_odo),0.1)
+			ticket.loaded = 0.0 if job.kind == "ditch" else snappedf(maxf(0,float(job.attached_miles) if job.has("attached_miles") else (drop_odo-pickup_odo)),0.1)
 	var bearing := posmod(roundi(float(s.heading)/45.0),8)
 	var card := filed_card if held or campaign.released else (_custody_record() if signed_card else "")
 	var favor_site := casework.lead_site() if not survey.tracked_lead.is_empty() else ""
@@ -2065,6 +2225,16 @@ func _refresh() -> void:
 			rig.beacon_target = Rides.target(job)
 		else:
 			rig.beacon_target = rig.job_site
+	elif mode == "haul" and Route2Mail.active(job):
+		var mail_stage := Route2Mail.stage_of(job)
+		if mail_stage == "waiting_approach" and is_instance_valid(rig.car):
+			rig.beacon_target = rig.car.position
+		elif mail_stage == "intake_waiting":
+			rig.beacon_target = YardDrop.STORAGE.center
+		elif rig.loaded:
+			rig.beacon_target = rig.dropoff.center
+		else:
+			rig.beacon_target = Vector3.INF
 	elif mode == "haul" and rig.loaded:
 		rig.beacon_target = rig.dropoff.center
 	else:
@@ -2072,9 +2242,10 @@ func _refresh() -> void:
 	var guide_on: bool = mode == "haul" and rig.loaded and favor_site.is_empty()
 	county.freight_guide.visible = guide_on and rig.semi != null
 	county.milk_guide.visible = guide_on and rig.tanker != null
-	county.drop_guide.visible = guide_on and rig.semi == null and rig.tanker == null
+	var mail_intake_posts: bool = Route2Mail.active(job) and Route2Mail.stage_of(job) == "intake_waiting"
+	county.drop_guide.visible = (guide_on and rig.semi == null and rig.tanker == null) or mail_intake_posts
 	if county.drop_guide.visible:
-		county.drop_guide.position = rig.dropoff.center
+		county.drop_guide.position = YardDrop.STORAGE.center if mail_intake_posts else rig.dropoff.center
 	var site := _site_action()
 	var rig_action: String = rig.action_id()
 	var tutorial_available := TutorialTow.available(self)
@@ -2127,7 +2298,7 @@ func _refresh() -> void:
 	state["wrecker_waiting"] = rig.rollback_active and not fleet.alternate_offer.is_empty()
 	var parcel := Addresses.readable(rig,county) if active and not desk.is_blocking() and casework.tower_height < 0.0 else ""
 	state["readable_fire_plate"] = Addresses.number(parcel) if not parcel.is_empty() else ""
-	state["license_plate"] = rig.readable_license_plate() if active and not desk.is_blocking() and not casework.glasses else ""
+	state["license_plate"] = rig.readable_license_plate() if active and not desk.is_blocking() and not casework.glasses and casework.tower_height < 0.0 else ""
 	if desk.page=="west_custody" or site.begins_with("west_"):
 		state.merge(west_orders.view(self),true)
 	state["visit_offer"] = visit_offer if mode == "available" else {}
@@ -2156,8 +2327,10 @@ func _refresh() -> void:
 	state["tracked_lead"] = survey.tracked_lead
 	state["lead_label"] = casework.lead_label()
 	state["case_chapter"] = campaign.chapter()
+	state["standstill_offer"] = sightings.standstill.can_offer(self)
+	state["standstill_active"] = sightings.standstill.is_active()
 	var story_complete := campaign.chapter().is_empty() and sightings.finale_finished()
-	state["story_status"] = "Story complete" if story_complete else "Story in progress"
+	state["story_status"] = "Story complete" if story_complete else ("County standstill" if sightings.standstill.is_active() else "Story in progress")
 	state["story_next"] = "Regular dispatch jobs are still available." if story_complete else _story_next_step()
 	state["favor_point"] = favor_point
 	state["favor_available"] = state.can_track_lead and not casework.lead_site().is_empty()
@@ -2220,6 +2393,8 @@ func save() -> void:
 		push_warning("Could not save current tow ticket")
 
 func _restore(saved: Dictionary) -> void:
+	clear_speech_queue()
+	sub_time = 0.0
 	var s := SaveUpgrade.before_restore(saved,audio.lines)
 	desk.term_notes.restore(s.get("terms_read",[]))
 	_set_pool_receipt(s.get("received_pool",{}))
@@ -2280,7 +2455,7 @@ func _restore(saved: Dictionary) -> void:
 	case_offer = Dispatch.unpack(s.get("case_offer",{}))
 	job = Dispatch.unpack(s.get("ticket",{}))
 	survey.restore(s.get("survey",{}),held,job.get("kind",""))
-	if survey.notes.has("farm_ring") and not survey.farm_reported:
+	if survey.notes.has("farm_ring") and not survey.farm_reported and not sightings.is_departed():
 		sightings.observations.remember({"key":"farm_ring","kind":"farm_ring"})
 	SaveUpgrade.hold_offer(self,s)
 	campaign.restore(s.get("campaign",{}),survey,slips)
@@ -2294,12 +2469,14 @@ func _restore(saved: Dictionary) -> void:
 	sync_survey_scene()
 	visits.sync(job,true)
 	rig.restore_state(rig_state)
+	route2.restore(self)
+	sightings.restore_standstill(s.get("sightings",{}), self)
 	_place_pickup_triangle()
 	_prepare_offers()
 	if account.owns("rollback"):
 		if fleet.parked.is_empty(): fleet.receive(rig)
 		else: fleet.show_parked()
-	if s.get("tower") is Dictionary and not rig.in_cab and county.case_landmarks.has("car_ring"):
+	if s.get("tower") is Dictionary and not rig.in_cab and casework.tower_available():
 		casework.mount_tower(s.tower.get("height",0.0),s.tower.get("glasses",false))
 	fit_equipment()
 	# Older saves could close the chain around the operator or a parked rig.

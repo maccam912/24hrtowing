@@ -68,9 +68,25 @@ func refresh(game, enabled: bool) -> void:
 		_bay_visible = bay_in_view
 		_draw_marks()
 
+func invalidate_pickup() -> void:
+	_pickup_car_id = 0
+	_pickup_pose = {}
+	parking = {}
+
 # Keep the chosen approach and bumper for the life of this casualty, including
 # when the operator gets out, asks for directions or turns the guide off.
 func _destination(game) -> Dictionary:
+	if game.Route2Mail.active(game.job):
+		var stage: String = game.Route2Mail.stage_of(game.job)
+		if stage in ["detaching_roll", "lifting"]:
+			return {}
+		if stage == "waiting_approach":
+			return Parking.route2_loose(game)
+		if stage == "intake_waiting":
+			return Parking.pose(game.YardDrop.STORAGE.center + Vector3.RIGHT * 9.5, Vector3.LEFT)
+		if stage == "haul_attached" and bool(game.Route2Mail.state(game.job).get("missed_straight", false)):
+			var check_pt: Vector2 = game.Route2Mail.KOLPACK_CHECK_POINT
+			return Parking.pose(Vector3(check_pt.x, 0.0, check_pt.y), Vector3.FORWARD)
 	if game.mode != "fieldwork":
 		return Parking.destination(game)
 	var car: Node3D = game.rig.car

@@ -247,6 +247,8 @@ func story_point(id: String) -> Vector3:
 	if not CaseSites.POINTS.has(id):
 		return Vector3.INF
 	var point: Vector3 = CaseSites.POINTS[id]
+	if id == "hoffmann_field":
+		return surface_point(point) + Vector3.UP*point.y
 	point.y += ground_height(point.x,point.z)
 	return point
 
@@ -344,8 +346,8 @@ func advance_storm(dt: float) -> void:
 	snow_shader.set_shader_parameter(&"hanging", hanging)
 	powder_shader.set_shader_parameter(&"storm_travel", storm_travel)
 	spindrift_shader.set_shader_parameter(&"storm_travel", storm_travel)
-	storm_environment.fog_depth_begin = 420.0 if tower_view else lerpf(16.0,6.0,storm_gust)+75.0*calm
-	storm_environment.fog_depth_end = 760.0 if tower_view else lerpf(98.0,60.0,storm_gust)+100.0*calm
+	storm_environment.fog_depth_begin = 460.0 if tower_view else lerpf(16.0,6.0,storm_gust)+75.0*calm
+	storm_environment.fog_depth_end = 820.0 if tower_view else lerpf(98.0,60.0,storm_gust)+100.0*calm
 
 func follow_camera(pos: Vector3, in_cab := false, in_store := false) -> void:
 	if is_instance_valid(fuel_door):

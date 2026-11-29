@@ -5,10 +5,11 @@ const Scene := preload("res://scripts/sighting_scene.gd")
 const Dispatch := preload("res://scripts/dispatch.gd")
 const Reports := preload("res://scripts/sighting_reports.gd")
 const Observations := preload("res://scripts/sighting_observations.gd")
+const Standstill := preload("res://scripts/county_standstill.gd")
 const SET_DOWN_LINE := "Brandt, you on? I’ve got one on the shoulder right in front of you."
 const FAR := ["swamp_lights","the_calm","green_flash"]
 const PACING := ["pacing_lights","field_car","far_landing","cow_ring","deer_line","green_flash","electrics_fade","dry_road","moving_moon","plow_stopped","warm_air","compass_turns","power_lines","empty_ditch","thaw_glaze","radio_pulse","bare_ring"]
-const CLOSE := ["the_lift","woods_car","mirror_follow","empty_oncoming","streetlights_out","walker","yard_visit","snow_up","nose_car","roof_car","ice_car","tree_car","green_circle","pressed_lines","snow_column","missing_time"]
+const CLOSE := ["the_lift","woods_car","mirror_follow","empty_oncoming","streetlights_out","yard_visit","snow_up","nose_car","roof_car","ice_car","tree_car","green_circle","pressed_lines","snow_column","missing_time"]
 const HIGH := ["overhead","snow_roof","storm_hole","hanging_snow","gate_car"]
 const CASUALTIES := ["field_car","level_field_car","nose_car","roof_car","ice_car","tree_car","gate_car","shoulder_car","walker_car"]
 const FIXED := {
@@ -22,6 +23,7 @@ var used := false
 var seen := {} # last ticket on which each repeatable event appeared
 var once := {} # scripted moments, independent of ambient variations
 var observations := Observations.new()
+var standstill := Standstill.new()
 var aftermath := {}
 var yard_turned := false
 var active := ""
@@ -37,13 +39,39 @@ var time_lost := false
 var live_identity := {}
 var heard := false
 var credits_due := false
+const BRIDGE_WITNESS_LINE := "County’s got the ice car down at your place. Jess has the driver’s statement when you file."
+const BRIDGE_RECOLLECTION_LINE := "When you brought that ice car in, I could see those lights through your fence. Stayed there after you pulled clear."
+var bridge_linger := 0.0
+var bridge_fade := 0.0
+var bridge_radio_delay := 0.0
+var bridge_post_anchor := Vector3(-44.0, 10.5, -116.0)
 var reset_mix := false
 var last_filed := -1
 var delay := 0.0
 var landing_retry := 0.0
 
+func is_departed() -> bool:
+	return once.has("story_departed") or (once.has("story_set_down") and active != "set_down")
+
 func finale_finished() -> bool:
-	return once.has("story_set_down") and active != "set_down" and not credits_due
+	return is_departed() and not credits_due and not standstill.is_active()
+
+func standstill_active() -> bool:
+	return standstill.is_active()
+
+func clear_post_departure(game) -> void:
+	if not active.is_empty():
+		finish(game, true)
+	delay = 0.0
+	used = true
+	reset_mix = true
+	game.rig.set_sighting(0.0, Vector3.INF, 0.0)
+	game.rig.body.glass_material.set_shader_parameter("thaw", 0.0)
+	game.audio.set_sighting(0.0, 0.0)
+	game.county.set_sighting_weather("", 0.0, 0.0)
+	game.picture.self_modulate = Color.WHITE
+	if is_instance_valid(scene):
+		scene.set_story_lights(false)
 
 static func tier(filed: int, stage: int) -> int:
 	if filed < 2: return 0
@@ -62,7 +90,8 @@ func save_state() -> Dictionary:
 	return {"drive":drive,"used":used,"seen":seen.duplicate(),"once":once.duplicate(),
 		"observations":observations.save_state(),"aftermath":aftermath.duplicate(true),"yard_turned":yard_turned,
 		"active":active,"duration":duration,"elapsed":elapsed,"level":level,"origin":_pack(origin),"credits_due":credits_due,
-		"forward":_pack(forward),"shoulder":_pack(shoulder),"road":road,"jumped":jumped,"time_lost":time_lost,"delay":delay,"identity":live_identity.duplicate(),"heard":heard}
+		"forward":_pack(forward),"shoulder":_pack(shoulder),"road":road,"jumped":jumped,"time_lost":time_lost,"delay":delay,"identity":live_identity.duplicate(),"heard":heard,
+		"standstill":standstill.save_state()}
 
 func restore(data: Dictionary, county: Node3D) -> void:
 	if is_instance_valid(scene):
@@ -92,6 +121,9 @@ func restore(data: Dictionary, county: Node3D) -> void:
 	delay = data.get("delay",0.)
 	last_filed = -1
 	landing_retry = 0.0
+	bridge_linger = 0.0
+	bridge_fade = 0.0
+	bridge_radio_delay = 0.0
 	live_identity = data.get("identity",{}).duplicate()
 	heard = data.get("heard",false)
 	credits_due = data.get("credits_due",false)
@@ -109,8 +141,15 @@ func restore(data: Dictionary, county: Node3D) -> void:
 			aftermath[key].observation_key = "trace/%s/legacy" % key
 		scene.add_remnant(key,aftermath[key])
 	if not active.is_empty():
-		scene.begin(active,origin,forward,shoulder,level,live_identity)
-		scene.animate(active,clampf(elapsed/maxf(duration,.01),0.,1.),0.,origin,forward)
+		if is_departed():
+			# Retire any still-live actor after departure while keeping established traces.
+			active = ""
+		else:
+			scene.begin(active,origin,forward,shoulder,level,live_identity)
+			scene.animate(active,clampf(elapsed/maxf(duration,.01),0.,1.),0.,origin,forward)
+
+func restore_standstill(data: Dictionary, game) -> void:
+	standstill.restore(data.get("standstill",{}), game)
 
 func report_options() -> Array[Dictionary]:
 	return observations.options()
@@ -198,19 +237,9 @@ func recovery_offer(issued: int, county: Node3D, has_block := true, after_story 
 		return order
 	# A level car out in the hay can be brought in on the stock drum. Keep
 	# the reported rollover on its own card with its original VIN and pose.
-	if not waiting_roll.is_empty() and not once.has("field_tow/"+waiting_roll):
+	if not is_departed() and not waiting_roll.is_empty() and not once.has("field_tow/"+waiting_roll):
 		once["field_tow/"+waiting_roll] = true
 		_record("level_field_car",FIXED.level_field_car,PI*.5,issued,0.,"Kolpack Rd")
-		return recovery_offer(issued,county,has_block,after_story,second_drum)
-	# Keep the special procedures in rotation even if the player missed the
-	# original roadside encounter. The vehicle exists before dispatch calls.
-	if after_story and once.has("story_set_down") and has_block:
-		var options := ["roof_car","ice_car","tree_car","level_field_car","gate_car"]
-		if second_drum: options.append_array(["field_car","nose_car"])
-		var key: String = options[posmod((issued/11)*2+int(issued%11==5),options.size())]
-		var point: Vector3 = FIXED.get(key,Vector3(383,0,275))
-		var street: String = {"roof_car":"Highway 64","ice_car":"Highway 64","tree_car":"Swamp Rd","gate_car":"County K"}.get(key,"Kolpack Rd")
-		_record(key,point,0,issued,point.y,street)
 		return recovery_offer(issued,county,has_block,after_story,second_drum)
 	return {}
 
@@ -234,6 +263,8 @@ func _taped_ahead(at: Vector3, heading: Vector3) -> String:
 	return key
 
 func _choose(game, current_road: String, at: Vector3) -> String:
+	if is_departed():
+		return ""
 	var filed: int = game.completed
 	if level == 1:
 		if (filed-2)%3 == 0: return FAR[posmod((filed-2)/3,FAR.size())]
@@ -272,21 +303,16 @@ func _urban(at: Vector3) -> bool:
 	return absf(at.x)<146. and absf(at.z)<125.
 
 func _story(game, at: Vector3) -> String:
+	if is_departed():
+		return ""
 	var id: String = game.job.get("case_id","")
 	var evidence: Dictionary = game.campaign.evidence
 	match id:
-		"mail":
-			if game.rig.loaded and not once.has("carrier_follow"): return "mirror_follow"
 		"line":
 			if at.z < -476. and absf(at.x-441.)<25. and not once.has("alder_snow"): return "hanging_snow"
 		"ride":
 			if evidence.has("passenger") and not once.has("ride_overhead") and game.rig.in_cab and absf(game.rig.speed)>1.: return "overhead"
 			if not evidence.has("passenger") and at.z < -493. and absf(at.x-441.)<27. and not once.has("tou_sky"): return "storm_hole"
-		"angie":
-			if at.distance_to(Vector3(449,0,-468))<48. and not once.has("angie_lights"): return "angie_lights"
-		"":
-			if game.campaign.stage >= 8 and not once.has("story_set_down") and game.mode=="fieldwork" and game.rig.in_cab and game.rig.speed>2.:
-				return "set_down"
 	return ""
 
 func _landing_site(game, at: Vector3, heading: Vector3) -> Vector3:
@@ -331,6 +357,8 @@ func _landing_site(game, at: Vector3, heading: Vector3) -> Vector3:
 	return Vector3.INF
 
 func _start(id: String, game, location: Vector3, street: String, story: bool, landing := Vector3.INF) -> void:
+	if is_departed():
+		return
 	active = id
 	elapsed = 0.0
 	origin = location
@@ -485,9 +513,6 @@ func _advance_live(dt: float,game, at: Vector3) -> void:
 		elapsed = maxf(elapsed,clampf((at-origin).dot(forward)/span,0.,1.)*duration)
 	var t := clampf(elapsed/maxf(.01,duration),0.,1.)
 	var intensity := smoothstep(0.,.12,t)*(1.-smoothstep(.80,1.,t))
-	if active=="mirror_follow" and game.job.get("case_id")=="mail" and once.has("carrier_follow") and not once.has("carrier_words") and elapsed >= 2.3:
-		once["carrier_words"] = true
-		game.speak("DISPATCH","They follow you, Brandt. They always have. While you’re out, they’re not over anybody’s house.")
 	if active in ["snow_roof","dry_road"]:
 		var strip: Node3D = game.county.thawed_roads.get(active)
 		if active=="snow_roof": game.county.shelter_road_snow(intensity)
@@ -528,6 +553,55 @@ func _advance_live(dt: float,game, at: Vector3) -> void:
 				game.speak("DISPATCH","There you are. I’ve been calling for forty minutes, Brandt.")
 	if t >= 1.0: finish(game)
 
+func on_bridge_delivered(game) -> void:
+	once["bridge_witness"] = true
+	bridge_linger = 2.6
+	bridge_fade = 1.0
+	bridge_radio_delay = 1.4
+	bridge_post_anchor = Vector3(-44.0, 10.5, -116.0)
+
+func _advance_bridge_witness(dt: float, game) -> void:
+	if not is_instance_valid(scene):
+		return
+	var viewer: Vector3 = game.rig.get_player_position()
+	var truck: Vector3 = game.rig.get_truck_position()
+	var storage: Vector3 = game.YardDrop.STORAGE.center
+	# During the bridge haul approaching Brandt's yard, two quiet lights wait beyond the fence behind STORAGE.
+	if game.job.get("case_id") == "bridge" and game.mode == "haul" and not once.has("bridge_witness"):
+		var dist := truck.distance_to(storage)
+		if dist < 175.0:
+			var strength := clampf(1.0 - smoothstep(115.0, 175.0, dist), 0.0, 1.0)
+			var car_x := clampf(game.rig.car.global_position.x if is_instance_valid(game.rig.car) else truck.x, -56.0, -34.0)
+			var align := smoothstep(65.0, 18.0, dist)
+			var target_pos := Vector3(lerpf(-45.5, car_x, align), lerpf(12.0, 10.5, align), lerpf(-124.0, -114.0, align))
+			bridge_post_anchor = target_pos
+			scene.set_story_lights(true, target_pos, viewer, strength * 0.85, 0.92, 0.0)
+			return
+		scene.set_story_lights(false)
+		return
+	# After delivery at STORAGE, hold briefly over the posts once clear, then go out, and deliver Arlene's cue once.
+	if once.has("bridge_witness"):
+		var clear_of_equipment: bool = game.rig.phase == "idle" and not game.rig.working and not (game.rig.rollback_active and game.rig.rollback_deck.unloading)
+		var pulled_clear: bool = truck.distance_to(storage) > 8.5 or (not game.rig.in_cab and viewer.distance_to(storage) > 7.5)
+		if not once.has("bridge_witness_radio") and game.job.get("case_id") == "bridge" and game.mode == "invoice" and clear_of_equipment:
+			bridge_radio_delay = maxf(0.0, bridge_radio_delay - dt)
+			if bridge_radio_delay <= 0.0:
+				once["bridge_witness_radio"] = true
+				game.queue_speech("DISPATCH", BRIDGE_WITNESS_LINE, true, true, 0.35, "bridge_witness")
+				game.save()
+		if bridge_fade > 0.0:
+			if pulled_clear or bridge_linger <= 0.0:
+				bridge_linger = maxf(0.0, bridge_linger - dt)
+				if bridge_linger <= 0.0:
+					bridge_fade = maxf(0.0, bridge_fade - dt * 0.85)
+			else:
+				# Even if Brandt pauses by the truck, don't hold forever.
+				bridge_linger = maxf(0.0, bridge_linger - dt * 0.35)
+			scene.set_story_lights(bridge_fade > 0.01, bridge_post_anchor, viewer, bridge_fade * 0.85, 0.92, 0.0)
+			return
+	if game.job.get("case_id") != "mail" and not standstill_active():
+		scene.set_story_lights(false)
+
 func advance(dt: float,game) -> void:
 	if not is_instance_valid(scene): return
 	if reset_mix:
@@ -536,6 +610,16 @@ func advance(dt: float,game) -> void:
 		game.audio.set_sighting(0.,0.)
 		game.picture.self_modulate = Color.WHITE
 		game.rig.body.glass_material.set_shader_parameter("thaw",0.)
+	snow_over(game.completed)
+	if standstill.is_active():
+		if not active.is_empty():
+			finish(game,true)
+		return
+	if is_departed():
+		if not active.is_empty():
+			clear_post_departure(game)
+		return
+	_advance_bridge_witness(dt,game)
 	var rig = game.rig
 	var at: Vector3 = rig.get_truck_position()
 	var number := int(game.job.get("number",-1))

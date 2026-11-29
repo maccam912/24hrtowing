@@ -474,8 +474,8 @@ func _documents() -> void:
 	collecting_terms = true
 	docs.paint(self,p,desk.page,drawn)
 	_paper_term_note(space,top+14)
-	if desk.page in ["cab_heat","deputy_call"]:
-		button("close",Rect2(p.end.x-180,p.end.y,180,tab_height),"Back to cab" if desk.page == "cab_heat" else "End call",true)
+	if desk.page in ["cab_heat","deputy_call","mail_reply"]:
+		button("close",Rect2(p.end.x-180,p.end.y,180,tab_height),"End call" if desk.page == "deputy_call" else "Back to cab",true)
 		_term_lookup(Rect2(p.position.x,p.end.y,152,tab_height))
 		return
 	if desk.page in ["west_custody","bulk_pump","reserve_transfer","checked_tape","storage_tag","register_card","impound_register"]:
@@ -686,7 +686,7 @@ func _hud() -> void:
 	if drawn.has("milk_load") and (drawn.get("work_available",false) or drawn.get("in_cab",false) or drawn.get("phase","") == "loaded"):
 		_milk_load_dial(drawn.milk_load)
 
-const TOWER_LABELS := {"tower_ladder":"LADDER","tower_off":"STEP OFF","tower_glass":"GLASSES","tower_lower":"LOWER","tower_note":"NOTE RING"}
+const TOWER_LABELS := {"tower_ladder":"LADDER","tower_off":"STEP OFF","tower_glass":"GLASSES","tower_lower":"LOWER","tower_note":"NOTE CAR"}
 
 func _ladder_keys() -> void:
 	var action := str(drawn.get("tower_action",""))

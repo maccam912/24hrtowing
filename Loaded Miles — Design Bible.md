@@ -24,7 +24,7 @@ You are Brandt Towing & Recovery of Esker, Wisconsin: one owner, one heavy wreck
 1. **The ban has an exception.** A tow ban suspends every tow unless emergency personnel request it, so owner and motor-club calls stop and police calls continue ([Outagamie County](https://news.yahoo.com/outagamie-county-suspends-towing-41-110330581.html)).
 2. **Heavy work skips the rotation.** Sheriffs rotate ordinary tows through a list of approved companies, except for scenes that need heavy-duty equipment or expertise ([Sheboygan County ordinance](https://sheboygancounty.com/home/showpublisheddocument/6894/635895660988700000)). You own the only heavy wrecker for forty miles.
 3. **Video-game stretch: everyone else quit.** The other outfits parked their trucks when the ban started. The light-duty shop in Tamarack shut after one of its drivers lost three hours on Kolpack Road and came to with his truck in a hayfield, facing the way he'd come. Deputies now call nearly anything a hazard so it can be moved: "Everything's a hazard if I say it is."
-4. **The late reveal.** The lights follow the wrecker. On nights you stay in the yard, Duane sees them over the county garage. When you're out, they're with you. Sheriff Siebert keeps you on the road because while they're watching you, they aren't over anybody's house. Arlene knows what she's sending you out to do (Act 3).
+4. **Why the county keeps you running.** Arlene compares the number and location of calls when county equipment moves or parks. The sheriff keeps emergency tows moving under the ban, and the jobs gradually expose a pattern county workers can test together.
 
 ### The setting
 
@@ -95,7 +95,7 @@ Brandt orders equipment at the yard office and fits it with the wrecker parked o
 | Second hold bay | Book a separate sheriff’s order in West Hold 2, lock the entrance chain and meet the deputy there to countersign the release | $185 after extending the west lot |
 | Rollback (second truck) | Slide the bed to the snow, draw a light car up its runners and strap both sides. A heavy order waits for the wrecker while Arlene finds work for the carrier | $640 after twelve filed slips. Exchange keys at the parked truck’s driver door |
 
-The plat book grows too. Roads you've driven get inked in, roads that aren't printed get your pencil, and you can pencil a mark wherever you saw something. Good work for the sheriff opens heavier ordinary calls as the equipment becomes available. A particular evidence hold needs a deputy's order, and a retrieval needs a road you can reach. A driver who stays on the printed roads can make a living there indefinitely. After the story's last beat, the calls keep coming and so do the lights.
+The plat book grows too. Roads you've driven get inked in, roads that aren't printed get your pencil, and you can pencil a mark wherever you saw something. Good work for the sheriff opens heavier ordinary calls as the equipment becomes available. A particular evidence hold needs a deputy's order, and a retrieval needs a road you can reach. A driver who stays on the printed roads can make a living there indefinitely. After the coordinated standstill and departure, the storm and ordinary county work continue, existing aftermath remains recoverable at Doreen's rates, and no new sightings occur in 24 HR Towing.
 
 ## Job catalog
 
@@ -147,25 +147,25 @@ Something else is moving cars in Tamarack County. It came with the storm. Lights
 - **Something above the storm lifts cars off the roads and sets them down somewhere else.** Nothing is dented. Headlights stay on and engines keep running. It sets them down gently and level, in places no truck could reach: a field with no tracks, a roof, the flowage ice, the tops of the tamaracks.
 - **It takes what's out at night.** That's the ban: the fewer cars on the road, the fewer it moves. Taped ditch cars sit out every night, so they go first.
 - **People go along.** They come to in their cars, warm and calm, hours later and miles away. Some face back the way they came. Some arrive in summer clothes with a sunburn on one side of the face and say it was warm where they were. A few haven't come back.
-- **It arranges them.** The cars it sets down in the dairy grid form a ring, nose to tail, around the Lindquist section. You can only see it from the Esker water tower. The bare rings it leaves in open fields always sit on section corners, which is how Tou noticed.
-- **It's interested in the wrecker.** You're the only other thing in the county that moves cars, so it watches you work. The lights follow your truck at a distance, and they come closer as the game goes on.
+- **It arranges and repositions them.** From the Esker water tower, one blue Hoffmann sedan sits in the snowy stubble inside the Lindquist fence, headlights shining across unbroken snow toward its own farm lane at N5104. Bare wet rings at survey corners, living heifers on Kolpack and tracks ending in open snow remain distinct physical evidence.
+- **It watches changes in position.** It may repeat a physical separation it witnessed, put something somewhere familiar, and wait to see what moves next. It has yet to distinguish the driver, the car and the two moving together as sources of choice. Its imitation can reproduce a destination. Human language, dispatch authority, kinship, rescue and ownership are outside what the evidence establishes.
 - **When it's near, the storm stops.** The wind drops, the snow hangs or falls straight down, and the air warms enough to feel. The calm is the tell. It's pleasant, which is worse.
-- **It never touches the wrecker or what's on your hook.** Being near it makes the truck's electrics falter: the headlights and dash dim, the radio fills with a slow pulse, and the compass turns to point at it. The engine never dies.
-- **It's steady.** It never turns into a threat. It only comes closer and stays longer the more you're out.
-- **What and why are never answered.** What it is, where the missing go and what the ring is for all stay open. Tou's best guess: "I don't know if it's taking them or trying to put them back."
+- **It can take a car off a moving wheel-lift.** On Route 2 the wagon holds its attention as the wrecker drives on. Elsewhere it may wait for the operator to unhook or choose another moment suited to what it has seen. Brandt's truck stays controllable, the engine keeps running and the road stays clear. Ambient events still never interfere with rigging under tension; the first Route 2 break is authored mechanical failure on a rusted tow eye. Even when its effect reaches a car, the light source stays distant.
+- **It's steady.** It never turns into a threat. Being near it can make the truck's electrics falter, the radio fill with a slow pulse, and the compass swing, while the engine never dies.
+- **What and why are never answered.** What it is, where the missing go, why it leaves after the county holds still, and whether boredom or having learned enough look identical from a cab all stay open. Tou's best guess: "I don't know if it's taking them or trying to put them back."
 
 ### Rules for the unexplained
 
 - **Big enough to tell a friend.** If a player wouldn't mention it afterward, it's too small. No tell lives only on paper, in a number or in a VIN.
-- **The lights keep their distance.** You can watch them move, a car lift away or taillights glide into the trees, but until tier 4 the lights stay a field away or more. Up close, you only find what's left. The overhead passes in Act 4 and the car set down in the finale are the exceptions.
+- **The lights keep their distance.** You can watch them move, a car lift away or taillights glide into the trees, and even when an effect reaches a vehicle on Route 2 or at Mai's forecourt, the light source remains distant. Overhead passes in Act 4 are the rare close exception.
 - **Never what's behind the lights.** No craft, no beam source, no beings, no voices.
-- **Never a threat.** It doesn't chase you, touch the wrecker or block the road you need. Every event ends on its own.
+- **Never a threat.** It doesn't chase you, disable the wrecker or block the road you need. Every event ends on its own.
 - **Never required.** No ordinary job needs you to watch an event or go look. Story calls give you a reason; they never force it.
-- **Never during the delicate part.** Nothing starts while a line is under tension or a car is coming down off the boom. Lights can hang over the treeline while you rig; they don't interfere.
+- **Never during ambient rigging under tension.** No ambient event starts while a line is under tension or a car is coming down off the boom. Lights can hang beyond a treeline or yard fence while you work without interfering.
 - **Every sight has a second channel.** Its lights make no sound at all. The second channel is the wind stopping and the pulse on the radio.
 - **Its colors are its own.** Cold white-green light and bare dark ground. Never sodium orange, your amber or tape yellow.
 - **Visible when nothing else is.** The storm swallows the world past about 100 meters. Its lights ignore the storm and read at several hundred. That's the first thing wrong with them.
-- **It never copies anyone.** It doesn't learn from you, imitate procedure or impersonate people. It does things nothing in the county does.
+- **Behavior, not motive.** Describe only what it visibly watches, repeats and tests. Keep private hypotheses on the design side and leave the next encounter for the solo sailing game.
 
 ### What people will actually say
 
@@ -193,10 +193,10 @@ Each act builds on the last. Every step can wait while Brandt takes ordinary cal
 | --- | --- | --- | --- |
 | 0. Normal | Take local recoveries on the radio | Work and payment continue here indefinitely | Far lights over the swamp, short calms, a remark or two |
 | 1. The empty turnout | Find Unit 38 running in the Section 3 turnout, follow Tou's prints and tell Arlene | Kowalski opens the case on the surveyor and offers the hold | Prints that stop in open snow. A bare ring around the tripod |
-| 2. Where they can't be | Read Tou's field book in the bay, look in on N5104, then go up the water tower | Arlene and Kowalski start sending you to the cars it sets down | An empty house with supper on the table. The ring of cars from above |
-| 3. Recruited | Bring a car in off the flowage ice and the carrier's car from Route 2 | Kowalski brings you into the missing-time inquiry. Arlene tells you the lights follow you | Lights pacing your loaded haul in the mirror. Prints that end in a field |
+| 2. Where they can't be | Read Tou's field book in the bay, look in on N5104, then go up the water tower | Arlene and Kowalski start sending you to the cars it sets down | An empty house with supper on the table. One blue Hoffmann sedan in the stubble inside the Lindquist fence, headlights aimed at N5104 |
+| 3. Recruited | Bring a car in off the flowage ice (watched through the yard fence at STORAGE) and the carrier's wagon from Route 2 | Kowalski brings you into the missing-time inquiry. Route 2 demonstrates a repeated release and pre-arrival storage placement | A rusty tow eye breaks and is repaired; later the wagon lifts off the moving wheel-lift and turns up at STORAGE before Brandt arrives |
 | 4. The ride | Drive up Alder Cut on chains, find Tou in the calm and bring him home | Tou's notes go to the county. Unit 38 is released | The snow hanging in the air, the hole in the storm, the lights directly overhead |
-| 5. Afterward | Answer Angie's call | The county prices the impossible into its rate schedule. The calls keep coming | It sets a car down in front of the wrecker |
+| 5. Afterward | Answer Angie's call at N5420, then join the county standstill at Esker Fuel & Food | The county prices existing aftermath into the rate schedule, tests holding completely still together, and watches the lights leave | Two parked cars nudge across the stripe while everyone stays parked; the distant light slides away and ordinary winter work continues |
 
 ### The eight calls on the case file
 
@@ -206,12 +206,12 @@ The totals below count ordinary slips when Brandt takes each case as soon as it 
 | --- | --- | --- |
 | 5 | Get the door number off the white truck at the Section 3 turnout | Unit 38 idling with its headlights on and the driver's door open. The tripod stands in a ring of bare, wet ground. Tou's prints head north and stop mid-stride in open snow, with his rod case at the end of them, dry. Kowalski can put the truck on a custody card |
 | 11 | Look in on N5104 Kolpack. The milk hauler says every light is on and nobody's answering | The Hoffmann place: the door open, supper on the table, nobody home. The car is gone from the drive, and a bare ring sits where it was parked. Tou had N5104 circled in his book |
-| 16 | Go up the Esker water tower for Kowalski and see what Tou drew | From the tank, the cars it has set down across the dairy grid make a ring nose to tail around the Lindquist section. The Hoffmanns' car is in it |
-| 23 | Bring a car in off the flowage ice above the dam | A sedan sits level in the middle of the ice with its headlights on the dam and no tracks around it. It takes every foot of cable. Kowalski's report tells you about missing time and why the ban stays on |
-| 29 | Recover the relief carrier's car on Route 2 | Her car idles at the N5104 boxes with the mail on the seat. Her prints go into the field and stop. Arlene: she turned up in Marathon County, fine, and wants her car. On the haul back the lights follow you in the mirror, and Arlene finally says it: "They follow you, Brandt. They always have" |
+| 16 | Go up the Esker water tower for Kowalski and see where the headlights past the Lindquist fence point | From the tank, one blue sedan sits in the snowy stubble inside the Lindquist fence, headlights shining across unbroken snow toward the Hoffmann lane (N5104). At ground level the plate reads WLP 504 |
+| 23 | Bring a car in off the flowage ice above the dam | A sedan sits level in the middle of the ice with its headlights on the dam and no tracks around it. It takes every foot of cable. Two quiet distant lights watch through the yard fence behind STORAGE during the unload. Kowalski's report tells you about missing time and why the ban stays on |
+| 29 | Recover the relief carrier's wagon (RUH 220) on Route 2 | Her wagon idles at the N5104 boxes with the mail on the seat and footprints ending in the field. On first winch take-up a rusty tow eye snaps off in the hook; Brandt reconnects to the sound tow point beside it. On a clear straight on Kolpack, the wind drops and the wagon separates off the moving wheel-lift with intact straps. Approaching on foot lifts it level away, leaving four tire prints; Kowalski immediately radios from STORAGE that RUH 220 is already there |
 | 37 | Follow Tou's line up Alder Cut | Past the Kraemer place, Alder Cut is an old logging road on the 1936 plat that the modern plat dropped. On chains to the striped witness stakes. The wind stops, then the snow stops in the air around the truck. Tou's pencil lies in the snow beside the cap. Arlene picks up his portable |
 | 42 | Bring the surveyor back to his truck | Tou stands in a bare ring at the end of Alder Cut under a hole in the storm, stars showing. He thinks he's been out forty minutes. His thermos is still warm and one side of his face is sunburned. On the way out, the lights pass directly over the cab. Ask him what you like on the ride home, then countersign Unit 38's release at the yard |
-| 48 | Answer N5420 Alder Cut | Angie wants her car taken to storage. She's walking up Alder Cut to wait for them and doesn't want a ride. While you rig, the lights settle over the trees ahead of her |
+| 48 | Answer N5420 Alder Cut | Angie needs her sedan towed to storage so her ride to Memorial can use the drive. She signs at the porch and notes that the lights sat while Duane idled the plow and went right with him when he lifted the blade and pulled out. Lot 3 on the auction notice documents WLP 504's collection |
 
 ### Unit 38, from roadside sighting to evidence hold
 
@@ -229,10 +229,10 @@ You drive and pick questions. Tou answers short and dry.
 
 - **Where were you?** "Taking a shot on the corner. The wind quit. Forty minutes, maybe." When you tell him how long it's been: "Then my book's wrong."
 - **The sunburn?** "It was warm where I was. That's all I've got."
-- **The rings?** "The ones out in the fields all sit on section corners. It knows where the corners are. Took me twenty years to learn them."
+- **The rings?** "On section corners. I'd set my rod, take the shot, walk on to the next. That's where I found the bare spots."
 - **The cars?** "Not a dent on one of them. I don't know if it's taking them or trying to put them back."
 - **The people?** "Most come back. They're all fine. That's the part I don't like."
-- **Why does it follow me?** "You're the only other thing out here that moves cars."
+- **Why does it follow me?** "I stopped to set the rod. They stopped too. I walked the chain out and there they were again."
 - **Is it stopping?** "It hasn't hurried once since the snow started."
 - **Why go back out?** "Somebody ought to keep the corners."
 
@@ -241,13 +241,12 @@ He asks to be dropped at your yard and leaves his field book for the county. Kow
 ### The ending
 
 1. A fax from the county board's emergency session. The tow ban stays in effect "pending conditions," and the sheriff is authorized to recover vehicles "wherever found."
-2. Doreen's revised rate schedule. New lines sit between winch time and storage: *vehicle on structure*, *vehicle on ice*, *vehicle inverted, no approach*. The county prices the impossible and moves on.
-3. A call from N5420 Alder Cut, the last case call. Angie is calm and herself. If you pulled her out on an earlier shift, she remembers the tow. "I'm not scared of it. I'd just like to see." She walks up Alder Cut. You tow her car to storage.
-4. A fax: a public auction notice for the vehicles in storage whose owners never came back. The Hoffmanns' car is lot 3.
-5. On a later ordinary call, the wind stops on the drive out. The lights come down over the road ahead, and something sets a car on the shoulder at the edge of your headlights, gently and level, its own headlights on. Then the snow starts again. Arlene: "Brandt, you on? I've got one on the shoulder right in front of you."
-6. The game goes on.
-
-After the story, the calls never stop, the lights keep pace with you, and impossible recoveries join the regular rotation. Now and then you pull into the yard and find a car set down outside your gate, running, with nobody in it.
+2. Doreen's revised rate schedule. New lines sit between winch time and storage: *vehicle on structure*, *vehicle on ice*, *vehicle inverted, no approach*. The county prices the work already on the books and moves on.
+3. A call from N5420 Alder Cut, the last case call. Angie needs her blue sedan towed to storage so her ride to Memorial can use the drive. If you pulled her out on an earlier shift, she remembers the tow. As she turns to the door she adds what she saw: Duane idled the plow and the lights sat too; when he lifted the blade and pulled out, they went right with him. You tow her car to storage.
+4. A fax: a public auction notice for unclaimed vehicles in storage. Lot 3 records WLP 504 (Hoffmann) collected under sheriff's order, owner notice returned.
+5. Back in the cab, Arlene offers a standing request to meet at Esker Fuel & Food with the plow drivers and sheriff's deputies (or stay on rotation). When Brandt accepts, Duane and Arlene brief the county channel on what stops the lights. Brandt pulls off into Mai's forecourt facing two parked cars while county units park across the road.
+6. The wind drops. Everyone holds still. After ~5 seconds, the closer car rolls half a tire turn across the white parking stripe; headlights shift on the storefront. After ~11 seconds, the second car shifts sideways a few inches. If Brandt moves or steps out, the lights linger and Arlene asks Brandt to park again. After ~8 uninterrupted quiet seconds, the distant light slides across the empty road and dwindles behind the trees. Wind and snow return, wipers sweep, and dispatch clears the county. Credits frame the two ordinary cars and the tire across the stripe.
+7. The storm and work continue. Existing unusual aftermath on the books remains recoverable at Doreen's rates; all new sightings in Towing end at departure.
 
 ## Sightings
 
@@ -287,7 +286,7 @@ Every event is listed with its ID, the tier it starts at and what it leaves behi
 | `the_lift` | 3 | Far ahead, lights settle over a taped car in a ditch. The car rises off the shoulder, level, headlights still on, and is carried off over the treeline | An empty, bare ditch. The car turns up later as an impossible recovery |
 | `yard_visit` | 3 | As you come up K, lights hang over your storage stalls, then slide north | Every car in storage now faces the same way (`yard_turned`) |
 | `snow_column` | 3 | Far off, a column of light where the snow falls upward | A bare ring |
-| `overhead` | 4 | The lights pass directly over the wrecker, low. The cab fills with cold light, the dash goes dark and the snow stops. Then they're gone | Nothing. Once on the way out of Alder Cut, rare afterward |
+| `overhead` | 4 | The lights pass directly over the wrecker, low. The cab fills with cold light, the dash goes dark and the snow stops. Then they're gone | Nothing. Once on the way out of Alder Cut, and rare before departure |
 
 #### On the road, happening live
 
@@ -298,7 +297,6 @@ Every event is listed with its ID, the tier it starts at and what it leaves behi
 | `deer_line` | 2 | A line of deer stands across the road, every head tipped up. They don't move for the horn or the lights. When the calm ends, they walk off together | Hoofprints in a straight line |
 | `plow_stopped` | 2 | Duane's plow sits in the road with its lights going and the blade down. He's in the cab looking up. He waves you around | On the scanner after: "Garage, I'm going to sit here a minute." |
 | `power_lines` | 2 | The power lines along the road hum loud enough to hear in the cab, and the snow shakes off them in one long wave | Nothing |
-| `walker` | 3 | A driver walks along the shoulder toward a far light. Stop and they say, "I'm fine. I just want to see." They keep walking | Their prints end in the field. Their car is a hazard tow on a later call |
 | `dry_road` | 2 | A quarter mile of pavement is bare, wet and steaming, and the air in the cab warms. Past it, the road is glazed | The wet stretch refreezes over a few jobs |
 | `snow_roof` | 4 | You drive under something you can't see. For two hundred meters no snow falls, the road is dry and the storm's noise drops away. Then the snow starts again behind you | A dry strip of road for a while |
 
@@ -317,8 +315,8 @@ Every event is listed with its ID, the tier it starts at and what it leaves behi
 | `green_circle` | 3 | A circle of summer grass steams in a snowfield, with dandelions in it | Snowed over in a few jobs |
 | `pressed_lines` | 3 | Long straight lines pressed into the snow across a field, too regular to be drifts | Part of the pattern you can see from the water tower |
 | `yard_turned` | 3 | You come back to find every car in storage turned to face north | Stays. Nobody comments unless you ask |
-| `car_ring` | 3 | From the Esker water tower, the cars set down across the dairy grid make a ring nose to tail around the Lindquist section | Story call 3 sends you up. After that you can climb any time |
-| `gate_car` | 4 | A car sits outside your yard gate, running, nobody in it, set down square to the gate | Arlene: "That's not one of mine." The sheriff authorizes the tow. Repeatable after the story |
+| `hoffmann_field` | 3 | From the Esker water tower, one blue sedan sits in the snowy stubble inside the Lindquist fence, headlights aimed across unbroken snow at the Hoffmann lane | Story call 3 sends you up; ground-level plate reads WLP 504 until sheriff collection for Lot 3 |
+| `gate_car` | 4 | A car sits outside your yard gate, running, nobody in it, set down square to the gate | Arlene: "That's not one of mine." The sheriff authorizes the tow (pre-departure only) |
 
 #### Weather
 
@@ -329,8 +327,8 @@ Every event is listed with its ID, the tier it starts at and what it leaves behi
 | `warm_air` | 2 | Frost on the windshield runs. On foot, the warmth meter fills instead of draining | The relief is the tell |
 | `thaw_glaze` | 2 | Water drips off the mirrors and the light bar, then everything glazes as the cold comes back | Cosmetic |
 | `snow_up` | 3 | In a field nearby, the snow falls upward | A bare ring |
-| `hanging_snow` | 4 | The flakes stop in the air. Your headlights light them like dust. Drive through and they part around the truck | Nothing. Once on Alder Cut, rare afterward |
-| `storm_hole` | 4 | The clouds open in a circle overhead: stars, with the storm walled around them. It closes over a minute | Once at the end of Alder Cut, then very rare |
+| `hanging_snow` | 4 | The flakes stop in the air. Your headlights light them like dust. Drive through and they part around the truck | Nothing. Once on Alder Cut, and rare before departure |
+| `storm_hole` | 4 | The clouds open in a circle overhead: stars, with the storm walled around them. It closes over a minute | Once at the end of Alder Cut, then very rare before departure |
 
 #### The wrecker
 
@@ -362,10 +360,10 @@ The cast is small and almost everyone works nights. Most contact is by radio, fa
 
 | Name | Role | Where you meet them | What they know | Voice |
 | --- | --- | --- | --- | --- |
-| Arlene Kujawa | Overnight dispatcher, Tamarack County 911 | The radio, every job | That the ban isn't about the weather, and that the lights follow your truck. She logs every sighting as "no action" and won't say more on the air | Flat, warm, efficient. Uses your call sign and never hurries |
-| Deputy Jess Kowalski | Night-shift deputy on her third double | Scenes, holds, the bay | Every missing-time case since the snow started, but not why. She tapes everything | Tired and dry; honest when asked straight |
-| Tou Vang | County surveyor, 20 years setting corners | Absent until Act 4; present through his field book and his truck | That the rings in the fields sit on section corners, and what it's like where they take you | Precise, unbothered, won't speculate |
-| Sheriff Ron Siebert | Keeps the ban in place | Signatures on faxes, one radio call | Everything the county knows, including why he keeps sending you | Never more than one sentence at a time |
+| Arlene Kujawa | Overnight dispatcher, Tamarack County 911 | The radio, every job | Compares the timing and location of county calls against moving and parked trucks; logs sightings as "no action" and coordinates the county standstill | Flat, warm, efficient. Uses your call sign and never hurries |
+| Deputy Jess Kowalski | Night-shift deputy on her third double | Scenes, holds, the bay | Every missing-time case since the snow started, witnesses the lights at storage, and finds RUH 220 waiting at the amber posts | Tired and dry; honest when asked straight |
+| Tou Vang | County surveyor, 20 years setting corners | Absent until Act 4; present through his field book and his truck | That bare spots appear at section corners he worked, and the lights paused and moved with his chain | Precise, unbothered, won't speculate |
+| Sheriff Ron Siebert | Keeps the ban in place | Signatures on faxes, one radio call | Authorizes emergency tows and unclaimed storage collection under the ban | Never more than one sentence at a time |
 | Doreen Pfaff | Clerk's office, accounts payable | Faxes only | How to bill for a car on a roof | Typed memos with underlines |
 | Duane Ruesch | County plow driver, 31 winters | Stuck plows, radio chatter | Every road by feel, and where the lights sit over his routes | Talks through the whole pull. His jokes slowly stop being jokes |
 | Mai Xiong | Night clerk at Esker Fuel & Food | At the counter | When the lot lights go out, and who has stopped coming in. She keeps a tally of regulars on register tape | Quick and funny |
@@ -387,7 +385,7 @@ Every spoke starts at the yard in Esker. The lights show up everywhere, but they
 | District | Where | What's there | Roads | Jobs |
 | --- | --- | --- | --- | --- |
 | Esker | Center-west | Your yard on the north edge, Esker Fuel & Food (open 24 hours), St. Hedwig's twin steeples, Zion Lutheran, the fire hall, the feed co-op, the Esker Tap (closed, sign still lit), a shut cheese factory, the water tower | Highway 64 (Main Street), County K | Ditch pulls, look-sees. The water tower overlooks the dairy grid |
-| The dairy grid | South and east | Section-line town roads named for families, farms with orange sodium yard lights and bunker silos, the 24-hour Brzezinski Dairy with its lit freestall barns, the Hoffmann place at N5104 | Kolpack Rd, Hendricks Rd, Zielinski Rd, County FF | Ditch pulls, milk tankers, hazard tows. Most of the cars it sets down end up here, in the ring |
+| The dairy grid | South and east | Section-line town roads named for families, farms with orange sodium yard lights and bunker silos, the 24-hour Brzezinski Dairy with its lit freestall barns, the Hoffmann place at N5104 | Kolpack Rd, Hendricks Rd, Zielinski Rd, County FF | Ditch pulls, milk tankers, hazard tows. The Hoffmann sedan sits in the stubble behind the Lindquist fence facing N5104 |
 | Ginseng gardens and the swamp | North | Rows of bare shade frames (posts and wire) over straw-covered beds; the Tamarack Swamp, which is state land; Swamp Road, which dead-ends at it; Alder Cut, printed as far as the Kraemer place | County K north, Swamp Rd, Garden Ln, Alder Cut Rd | Ditch pulls and checked hazards. Unit 38 stands in its turnout. Where the lights settle |
 | River and the four-lane | West | The Tamarack River, the Esker dam and flowage, the river bridge, the four-lane US 59 with a truck stop at the interchange and a wayside rest area | US 59, the Highway 64 bridge, River Rd | Jackknifed semis, emergency vehicles, cars on the flowage ice |
 | Tamarack (county seat) | East end of Highway 64 | Sheriff's office and 911 center, courthouse, county highway garage, Tamarack Memorial hospital, a radio tower with a red beacon you can see from most of the map | Highway 64 | Stuck plows, emergency vehicles |
@@ -403,12 +401,12 @@ Every spoke starts at the yard in Esker. The lights show up everywhere, but they
 
 ### How sightings are built
 
-- **During the story**, set pieces are hand-placed: Unit 38's turnout, N5104, the ring of cars, the flowage car, the Route 2 boxes and Alder Cut.
+- **During the story**, set pieces are hand-placed: Unit 38's turnout, N5104, the Hoffmann field sedan behind the Lindquist fence, the flowage car and storage witness, the Route 2 boxes and Kolpack straight, Alder Cut, and Mai's forecourt for the standstill.
 - **Ambient events** come from the sighting director. Each one picks a spot along your route ahead of the truck, past the edge of the storm, and runs on its own clock.
 - **The lights** are emissive sprites with small lights of their own that ignore the storm fog, so they read at 300 meters while the ground fades at 100. They hold a set distance from the truck and drop behind terrain or a treeline if you close in.
 - **The calm** is an override on the storm: wind to zero, flakes falling straight or frozen, fog pushed back, the wind audio ducked.
 - **Aftermath props** (an upside-down car, a bare ring, pressed lines) are placed out of sight, beyond the fog, and saved with the world.
-- **After the story**, impossible recoveries are generated from the aftermath pool, and the director stays at tier 4.
+- **After departure**, all new live sightings, weather overrides, and synthetic aftermath generation stop. Existing pre-hold aftermath stays recoverable at Doreen's rates while ordinary snowy county work continues indefinitely.
 
 ## Visual style
 

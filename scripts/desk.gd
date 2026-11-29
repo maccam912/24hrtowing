@@ -421,7 +421,7 @@ func _activate(id: String) -> void:
 		"respond", "directions", "send_fax":
 			_change_page("")
 			action.emit({"respond":"rotation", "directions":"talk_in", "send_fax":"fax"}[id])
-		"tutorial_tow", "report_unit", "take_case", "ask_farm", "report_farm", "take_detail", "report_detail", "report_notes", "talk_tou", "tou_0", "tou_1", "tou_2", "tou_3", "tou_4", "tou_5", "tou_6", "tou_7", "roadside_fuel":
+		"tutorial_tow", "report_unit", "take_case", "ask_farm", "report_farm", "take_detail", "report_detail", "report_notes", "talk_tou", "tou_0", "tou_1", "tou_2", "tou_3", "tou_4", "tou_5", "tou_6", "tou_7", "mail_reply_menu", "mail_reply_road", "mail_reply_twice", "mail_reply_mail", "standstill_accept", "standstill_defer", "roadside_fuel":
 			_change_page("")
 			action.emit(id)
 		"open_scanner","close_scanner":

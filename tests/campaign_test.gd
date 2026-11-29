@@ -55,15 +55,15 @@ func run() -> void:
 			break
 	if not failures:
 		check(game.completed == 57 and game.campaign.chapter().is_empty(), "48 scheduled ordinary calls, one deferred call, eight case slips")
-		check("Lot 3" in game.faxes.back() and game.slips.back().vin == game.Dispatch.Legacy.JOBS.angie.vin, "final fax and Angie's original identity on file")
+		check("Lot 3 · WLP 504 · Hoffmann. County garage collected under sheriff’s order. Owner notice returned." in game.faxes.back() and game.slips.back().vin == game.Dispatch.Legacy.JOBS.angie.vin, "final fax and Angie's original identity on file")
 		resume_shift()
 		await process_frame
-		check(game.state.story_status == "Story in progress" and "regular call" in game.state.story_next,
-			"after filing the last case, the log points to an ordinary drive for the ending")
+		check(game.state.story_status == "Story in progress" and "Esker Fuel & Food" in game.state.story_next and game.state.standstill_offer,
+			"after filing the last case, Arlene offers the Esker Fuel & Food standstill on the cab radio")
 		check(game.campaign.released and not game.held and "RELEASE" in game.filed_card, "released custody survives the ending")
-		check(game.state.pencil_notes.has(game.Casework.NOTES.car_ring) and game.state.pencil_notes.has(game.Casework.NOTES.angie_consent), "field evidence remains in the plat")
+		check(game.state.pencil_notes.has(game.Casework.NOTES.hoffmann_field) and game.state.pencil_notes.has(game.Casework.NOTES.angie_consent), "field evidence remains in the plat")
 		check(game._radio_contact().is_empty() and not game.county.survey_pickup.visible, "settled case stays closed")
-		check(not game.county.case_models.has("hoffmann_ring") and game.county.case_models.auction_car.get_node("HoffmannSedan").get_meta("plate")=="WLP 504","the empty space in the ring belongs to the blue sedan now at auction")
+		check(not game.county.case_models.has("hoffmann_field") and game.county.case_models.auction_car.get_node("HoffmannSedan").get_meta("plate")=="WLP 504","the blue sedan leaves Lindquist's field once collected for auction")
 		file_rotation()
 		check(game.completed == 58 and not game.slips.back().has("case_id"), "ordinary dispatch pays after the last case")
 	game.free()
@@ -130,7 +130,7 @@ func glass_lindquist_section() -> void:
 		game._physics_process(DT)
 	game.desk.stick = Vector2.ZERO
 	var height: float = game.casework.tower_height
-	check(height > 3.0 and height < game.County.CaseSites.TANK_PLATFORM and not game.campaign.evidence.has("car_ring"),"the first rungs are climbed manually")
+	check(height > 3.0 and height < game.County.CaseSites.TANK_PLATFORM and not game.campaign.has_tower_note(),"the first rungs are climbed manually")
 	resume_shift()
 	var heading: float = rig.camera_yaw
 	game._physics_process(DT)
@@ -142,19 +142,19 @@ func glass_lindquist_section() -> void:
 	for tick in 530:
 		game._physics_process(DT)
 	game.desk.stick = Vector2.ZERO
-	check(game._site_action()=="tower_glass" and not game.campaign.evidence.has("car_ring"),"reaching the tank does not enter an observation")
+	check(game._site_action()=="tower_glass" and not game.campaign.has_tower_note(),"reaching the tank does not enter an observation")
 	game._action("interact")
-	check(game._site_action()=="tower_lower" and rig.eyes.fov < 15 and not game.campaign.evidence.has("car_ring"),"looking through glasses in the wrong direction leaves the notebook blank")
-	var toward: Vector3 = rig.eyes.global_position.direction_to(game.county.story_point("car_ring"))
+	check(game._site_action()=="tower_lower" and rig.eyes.fov < 15 and not game.campaign.has_tower_note(),"looking through glasses in the wrong direction leaves the notebook blank")
+	var toward: Vector3 = rig.eyes.global_position.direction_to(game.county.story_point("hoffmann_field"))
 	var yaw := atan2(-toward.x,-toward.z)
 	var pitch := asin(toward.y)
 	game.mouse_motion = Vector2(angle_difference(yaw,rig.camera_yaw),rig.camera_pitch-pitch) / (.0023*.19)
 	game._physics_process(DT)
-	check(game._site_action()=="tower_note" and not game.campaign.evidence.has("car_ring"),"aim at the actual car ring before using the glasses to record it")
+	check(game._site_action()=="tower_note" and not game.campaign.has_tower_note(),"aim at the blue sedan and lane before using the glasses to record it")
 	resume_shift()
 	check(game.casework.glasses and game._site_action()=="tower_note","the view and the unrecorded observation survive quitting on the landing")
 	game._action("interact")
-	check(game.campaign.evidence.has("car_ring") and game._site_action()=="tower_lower","deliberately record the ring once")
+	check(game.campaign.evidence.has("hoffmann_field") and game._site_action()=="tower_lower","deliberately record the sedan and lane once")
 	game.desk.stick = Vector2.DOWN
 	for tick in 510:
 		game._physics_process(DT)
@@ -228,11 +228,8 @@ func follow_detail(id: String) -> void:
 		"commission":
 			inspect_at("tower_ladder",game.county.story_point("tower_ladder"))
 			glass_lindquist_section()
-		"bridge","mail":
-			if id == "bridge":
-				check(game.job.get("recovery")=="ice" and game.rig.car.position.distance_to(Vector3(-477,-2,-135))<2,"the running sedan sits in the middle of the flowage")
-			else:
-				inspect_at("carrier_prints",game.county.story_point("carrier_prints"))
+		"bridge":
+			check(game.job.get("recovery")=="ice" and game.rig.car.position.distance_to(Vector3(-477,-2,-135))<2,"the running sedan sits in the middle of the flowage")
 			resume_shift()
 			check(game.job.case_id==id and game.job.kind=="hazard" and is_instance_valid(rig.car),"reload retains the active physical case recovery")
 			var car: Vector3 = rig.car.position
@@ -248,6 +245,79 @@ func follow_detail(id: String) -> void:
 			stand(panel-rig.truck.global_basis.x,panel)
 			game._action("interact")
 			check(game.mode=="invoice" and not rig.loaded,"case recovery requires a physical storage delivery")
+			check(game.sightings.once.has("bridge_witness"),"delivering the flowage sedan records the storage witness")
+			return
+		"mail":
+			inspect_at("carrier_prints",game.county.story_point("carrier_prints"))
+			resume_shift()
+			check(game.job.case_id==id and game.job.kind=="hazard" and is_instance_valid(rig.car),"reload retains the active Route 2 wagon")
+			var car: Vector3 = rig.car.position
+			var nose := Vector3.FORWARD.rotated(Vector3.UP, rig.car.rotation.y)
+			rig.set_spawn(car - nose * 11.0, rig.car.rotation.y + PI)
+			rig.in_cab = false
+			rig.phase = "rigged"
+			rig.line_end = rig.nearest_eyelet()
+			var panel: Vector3 = rig.panel_point()
+			stand(panel - rig.truck.global_basis.x, panel)
+			for tick in 120:
+				rig._winch(true, DT)
+				game.route2.advance(DT, game, true)
+				if game.Route2Mail.stage_of(game.job) == "broken_roll":
+					break
+			check(game.Route2Mail.stage_of(game.job) == "broken_roll","first winch pull snaps the rusty tow eye on RUH 220")
+			for tick in 200:
+				game.route2.advance(DT, game, true)
+				if game.Route2Mail.stage_of(game.job) == "reconnect":
+					break
+			check(game.Route2Mail.stage_of(game.job) == "reconnect","wagon settles after rolling back from the broken eye")
+			var sound_pt: Vector3 = rig.eyelet_point(rig.nearest_eyelet())
+			stand(sound_pt + Vector3(0.0, 0.0, 0.7), sound_pt)
+			game._action("interact")
+			check(rig.phase == "rigged" and game.Route2Mail.stage_of(game.job) == "reconnected","Brandt reconnects to the sound tow point")
+			rig.phase = "at_lift"
+			panel = rig.panel_point()
+			stand(panel-rig.truck.global_basis.x,panel)
+			game._action("interact")
+			check(rig.loaded and game.mode=="haul" and game.Route2Mail.stage_of(game.job)=="haul_attached","repaired wagon straps onto the wheel-lift")
+			rig.in_cab = true
+			rig.set_spawn(Vector3(400.0, 0.0, 295.0), 0.0)
+			rig.speed = 6.0
+			rig.odo += 1.4
+			for tick in 600:
+				rig.truck.position.z -= rig.speed * DT
+				rig.car.position = rig.truck.to_global(Vector3(0.0, 0.0, 6.2))
+				game.route2.advance(DT, game, true)
+				if game.Route2Mail.stage_of(game.job) == "detaching_roll":
+					break
+			rig.stop_motion()
+			check(game.Route2Mail.stage_of(game.job) == "detaching_roll" and not rig.loaded,"wagon releases while moving on the Kolpack straight")
+			for tick in 240:
+				game.route2.advance(DT, game, true)
+				if game.Route2Mail.stage_of(game.job) == "waiting_approach":
+					break
+			var loose: Vector3 = rig.car.position
+			rig.set_spawn(loose + Vector3(0.0, 0.0, 9.0), 0.0)
+			rig.in_cab = false
+			rig.phase = "cable"
+			rig.foot = loose + Vector3(0.0, 0.0, 8.0)
+			game.route2.advance(DT, game, true)
+			for step in 45:
+				rig.foot.z -= 0.14
+				game.route2.advance(DT, game, true)
+				if game.Route2Mail.stage_of(game.job) == "lifting":
+					break
+			check(game.Route2Mail.stage_of(game.job) == "lifting","approaching the loose wagon on foot triggers the lift")
+			for tick in 260:
+				game.route2.advance(DT, game, true)
+				if game.Route2Mail.stage_of(game.job) == "intake_waiting":
+					break
+			check(game.Route2Mail.stage_of(game.job) == "intake_waiting" and is_instance_valid(game.route2.intake_wagon),"wagon arrives at STORAGE ahead of Brandt")
+			rig.in_cab = false
+			var intake_pos: Vector3 = game.route2.intake_wagon.global_position
+			stand(intake_pos + Vector3(0.0, 0.0, 2.2), intake_pos)
+			check(game._site_action() == "mail_intake","RUH 220 can be checked into storage at the amber posts")
+			game._action("interact")
+			check(game.mode=="invoice" and game.Route2Mail.stage_of(game.job)=="intake_done","checking RUH 220 into storage enters invoice mode")
 			return
 		"line": inspect_at("last_cap",game.county.story_point("last_cap"))
 		"ride":
@@ -261,19 +331,15 @@ func follow_detail(id: String) -> void:
 			game._action("interact")
 			check(rig.phase == "scene" and not game.campaign.evidence.has("angie_consent"), "cannot start rigging before getting the owner's signature")
 			inspect_at("angie",game.county.story_point("angie"))
-			game.casework.advance_departure(20.0)
-			var walked: float = game.campaign.angie_walked
+			check(game.campaign.evidence.has("angie_consent") and not game.county.case_landmarks.has("angie"), "Angie signs at the porch and goes back inside")
 			# Older rigs saved the case number on the ticket only.
 			rig.vehicle_identity.erase("case_id")
 			resume_shift()
 			await process_frame
 			check(rig.vehicle_identity.get("case_id") == "angie", "the porch tow recovers its case identity when an older rig snapshot resumes")
-			game.casework.advance_departure(0.0)
-			check(is_equal_approx(game.campaign.angie_walked,walked) and game.county.case_models.angie_walking.get_node("AngieKraemer").position.z < -470.0,"Angie resumes up Alder Cut, past the porch")
-			game.casework.advance_departure(90.0)
-			resume_shift()
-			await process_frame
-			check(game.campaign.evidence.has("angie_left") and not game.county.case_landmarks.has("angie_walking"),"Angie stays gone after leaving the clearing")
+			check(game.campaign.evidence.has("angie_consent") and not game.county.case_landmarks.has("angie"),"Angie stays inside after resuming")
+			stand(game.county.story_point("angie")+Vector3(0,0,1),game.county.story_point("angie"))
+			check(game._site_action() == "angie_signed","rechecking the porch shows the signed storage order")
 			rig.in_cab = false
 			stand(car+Vector3(2,0,0),car)
 			game._action("interact")
@@ -302,7 +368,7 @@ func pick_up_tou() -> void:
 	use_contact("talk_tou")
 	check(game.desk.page == "passenger", "passenger questions open in the cab")
 	game.desk._activate("tou_5")
-	check(game.speaker == "TOU" and "moves cars" in game.subtitle, "Tou answers why the lights follow the wrecker")
+	check(game.speaker == "TOU" and "walked the chain out" in game.subtitle, "Tou answers how the lights moved along his line")
 	resume_shift()
 	check(game.mode == "return" and game.campaign.asked == [5] and game._radio_contact().get("id") == "talk_tou", "resume keeps Tou on the ride and remembers the question")
 	check(is_instance_valid(rig.survey_passenger) and rig.survey_passenger.is_visible_in_tree(), "Tou is physically in the passenger seat after resuming")

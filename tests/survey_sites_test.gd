@@ -65,7 +65,7 @@ func run() -> void:
 	quit(1 if failed else 0)
 
 func check_case_landmarks(county: Node3D, rig: Node3D) -> void:
-	var landmarks := ["car_ring","hoffmann_ring","carrier_prints","last_cap","tou","angie"]
+	var landmarks := ["hoffmann_field","carrier_prints","last_cap","tou","angie"]
 	var alder = county.map_roads().filter(func(r): return r.name == "Alder Cut Rd")
 	check(alder.size()==1 and alder.front().points[-1].y > -490,"the printed Alder road stops at N5420")
 	check(county.road_distance(441,-505) > 20 and county.case_models.has("angie_house"),"the house predates discovery of the logging road")
@@ -73,7 +73,14 @@ func check_case_landmarks(county: Node3D, rig: Node3D) -> void:
 	await process_frame
 	await physics_frame
 	await physics_frame
-	check(county.case_models.has("car_ring") and county.case_models.hoffmann_ring.has_node("HoffmannSedan"),"the car ring includes the missing blue sedan")
+	check(county.case_models.has("hoffmann_field") and county.case_models.hoffmann_field.has_node("HoffmannSedan"),"the Lindquist field holds the missing blue sedan")
+	var field_sedan: Node3D = county.case_models.hoffmann_field.get_node("HoffmannSedan")
+	check(field_sedan.get_meta("plate") == "WLP 504","the field sedan keeps plate WLP 504 at ground level")
+	check(is_equal_approx(field_sedan.global_position.y,county.surface_point(field_sedan.global_position).y),"the field sedan sits on the rendered snow")
+	var tank_eye: Vector3 = county.story_point("tower_ladder") + Vector3(0.58, County.CaseSites.TANK_PLATFORM + 1.65, 0.0)
+	var sedan_aim: Vector3 = county.story_point("hoffmann_field") + Vector3(0.0, 1.0, 0.0)
+	var sight_hit: Dictionary = rig.cast_ray(tank_eye, sedan_aim)
+	check(sight_hit.is_empty(),"the water tower sightline to the field sedan is unobstructed")
 	check(county.case_models.mailboxes != null and county.case_models.carrier_prints != null,"the mail route has a witness trail and its pair of boxes")
 	check(not county.survey_pickup.visible and not county.tripod.visible and is_equal_approx(county.rod_case.rotation.x,PI),"rebuilding the logging road preserves custody and the rod case")
 	var ladder: Vector3 = county.story_point("tower_ladder")

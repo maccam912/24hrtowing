@@ -129,8 +129,8 @@ func check_tower() -> void:
 	game.accept(game.campaign.ticket(1001+game.completed))
 	inspect_at("tower_ladder",game.county.story_point("tower_ladder"))
 	confirm_from_pause()
-	check(game.casework.tower_height < 0 and rig.eyes.current and game.mode == "fieldwork" and not game.campaign.evidence.has("car_ring"),
-		"a recovery during the tower climb releases the view and keeps the unobserved ring unreported")
+	check(game.casework.tower_height < 0 and rig.eyes.current and game.mode == "fieldwork" and not game.campaign.has_tower_note(),
+		"a recovery during the tower climb releases the view and keeps the unobserved sedan unreported")
 
 func check_passenger_and_release() -> void:
 	game.campaign.stage = game.Campaign.ORDER.find("ride")
@@ -170,13 +170,12 @@ func check_angie() -> void:
 	game.accept(game.campaign.ticket(1001+game.completed))
 	inspect_at("angie",game.county.story_point("angie"))
 	await process_frame
-	game.casework.advance_departure(130.0)
 	confirm_from_pause()
-	check(game.campaign.evidence.has("angie_left") and not game.county.case_landmarks.has("angie"), "restarting the tow preserves Angie's walk and consent")
+	check(game.campaign.evidence.has("angie_consent") and not game.county.case_landmarks.has("angie"), "restarting the tow preserves Angie's signed consent")
 	rig.in_cab = false
 	stand(rig.car.position + Vector3(2,0,0),rig.car.position)
 	game._action("interact")
-	check(rig.phase == "flared", "operator can rig Angie's car after she has left")
+	check(rig.phase == "flared", "operator can rig Angie's car after she goes inside")
 
 func confirm_from_pause() -> void:
 	game._refresh()

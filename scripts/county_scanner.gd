@@ -51,6 +51,7 @@ func tune(next: String, fitted: bool) -> bool:
 
 func _reception(game) -> bool:
 	return game.active and game.rig.in_cab and channel != "off" and game.rig.fuel > 0 and not game.fuel_can.en_route() \
+		and not game.sightings.standstill.is_holding() and game.speech_queue.is_empty() \
 		and (not game.desk.is_blocking() or (game.desk.page == "radio" and game.desk.scanner_open)) \
 		and not (is_instance_valid(game.rig.survey_passenger) and game.rig.survey_passenger.visible) \
 		and game.rig.phase not in ["flared","cable","rigged","at_lift","dollies"]
@@ -69,14 +70,14 @@ func advance(dt: float, game) -> void:
 		return
 	rx_left = maxf(0,rx_left-dt)
 	var monitoring: bool = game.desk.scanner_open
-	if game.sub_time > 0 or game.audio.cue_busy() or (not monitoring and (game.completed < 1 or absf(game.rig.speed) < 1.0)):
+	if game.speech_busy() or game.audio.cue_busy() or (not monitoring and (game.completed < 1 or absf(game.rig.speed) < 1.0)):
 		return
 	wait_seconds = maxf(0,wait_seconds-dt)
 	if wait_seconds > 0:
 		return
 	var turn := int(cursor.get(channel,0))
 	var line: Array = []
-	if channel == "sheriff":
+	if channel == "sheriff" and not game.sightings.is_departed():
 		for event: String in REPORTS:
 			if not reported.has(event) and game.sightings.seen.has(event) and game.sightings.drive-int(game.sightings.seen[event]) <= 3:
 				reported[event] = true

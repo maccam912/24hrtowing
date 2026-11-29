@@ -46,6 +46,18 @@ func target_for(game) -> Vector3:
 		if game.County.Sites.inside_office(rig.foot): return game.FAX + Vector3.UP*.2
 		var office: Vector3 = game.County.Sites.OFFICE_DOOR
 		return office + Vector3.UP*1.25 if rig.flat_distance(rig.foot,office) < 85. else _door(rig)
+	if game.Route2Mail.active(game.job):
+		var mail_stage: String = game.Route2Mail.stage_of(game.job)
+		if mail_stage in ["detaching_roll", "lifting"]:
+			return Vector3.INF
+		if mail_stage == "intake_waiting":
+			if is_instance_valid(game.route2.intake_wagon) and rig.flat_distance(rig.foot, game.route2.intake_wagon.global_position) < 85.0:
+				return game.route2.intake_wagon.global_position + Vector3.UP * 1.05
+			return _door(rig)
+		if mail_stage == "waiting_approach" and is_instance_valid(rig.car):
+			if rig.phase == "cable":
+				return rig.car.global_position + Vector3.UP * 0.9
+			return _panel(rig) if rig.flat_distance(rig.foot, rig.car.global_position) < 42.0 else _door(rig)
 	if not is_instance_valid(rig.car): return Vector3.INF
 	if rig.phase == "scene":
 		if not rig.near_casualty(65.): return _door(rig)
