@@ -1,6 +1,7 @@
 extends RefCounted
 ## County architecture is built in site-local coordinates, then baked in culling cells.
 const SignMount = preload("res://scripts/sign_mount.gd")
+const SignFaces = preload("res://scripts/county_sign_faces.gd")
 const OFFICE_FLOOR := Rect2(-42.0,-42.2,10.0,7.7)
 const OFFICE_DOOR := Vector3(-39.55,0,-42.2)
 const OFFICE_TUBES := Vector3(-39.3,2.95,-36.4)
@@ -61,10 +62,29 @@ func label(at: Vector3, words: String, height: float, yaw: float, ink: Color, al
 func placard(at: Vector3, words: String, width: float, height: float, yaw: float, panel := "green", both := false) -> void:
 	var front := Basis(Vector3.UP,yaw)*Vector3.BACK
 	draw.box(origin+at,Vector3(width,height,.095),panel,false,Vector3(0,yaw,0))
+	if SignFaces.REGIONS.has(words):
+		sign_face(at+front*.053,words,width,height,yaw)
+		if both:
+			sign_face(at-front*.054,words,width,height,yaw+PI)
+		return
 	var font_height := minf(height*.82,width/maxi(1,words.length())*1.75)
 	label(at+front*.053,words,font_height,yaw,Color("#ece9d5"))
 	if both:
 		label(at-front*.054,words,font_height,yaw+PI,Color("#ece9d5"))
+
+func sign_face(at: Vector3, words: String, width: float, height: float, yaw: float) -> void:
+	var region: Rect2i = SignFaces.REGIONS[words]
+	var atlas_size: Vector2 = draw.materials.utility_signs.albedo_texture.get_size()
+	var top_left := Vector2(region.position)/atlas_size
+	var bottom_right := Vector2(region.end)/atlas_size
+	var uv := PackedVector2Array([
+		Vector2(top_left.x,bottom_right.y),top_left,
+		Vector2(bottom_right.x,top_left.y),bottom_right,
+	])
+	var center := origin+at
+	var across := Vector3.RIGHT.rotated(Vector3.UP,yaw)*width*.5
+	var up := Vector3.UP*height*.5
+	draw.quad(center-across-up,center-across+up,center+across+up,center+across-up,"utility_signs",uv)
 
 func enamel_board(at: Vector3, width: float, yaw: float, artwork: String, both := false) -> void:
 	var angle := Vector3(0,yaw,0)
@@ -269,7 +289,9 @@ func yard() -> void:
 	b(-50.6,4.44,-46.8,7.0,.13,.32,"fluoro")
 	placard(Vector3(-50.7,5.42,-51.5),YardDrop.EVIDENCE.sign,7.4,.92,PI,"black")
 	placard(Vector3(-41.75,5.42,-44.8),YardDrop.EVIDENCE.sign,6.8,.92,PI*.5,"black")
-	placard(Vector3(-57.2,1.45,-84.9),"STORAGE",4.2,.67,0,"dark")
+	for x: float in [-57.15,-54.05]:
+		footing(x,-85,2.02,.13,.16,"post")
+	placard(Vector3(-55.6,1.83,-84.9),"STORAGE",4.2,.67,0,"dark")
 	yard_office()
 	# Shop equipment sits just inside the fence outside the drop and parking lanes.
 	for i in 5:

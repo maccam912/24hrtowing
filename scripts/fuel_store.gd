@@ -164,10 +164,6 @@ func _pumps() -> void:
 	b(-12.8,2.0,-8.4,.29,4.0,.29,"silver",true)
 	# The pole sign faces east and west along Highway 64.
 	b(-12.8,5.18,-8.4,.32,2.64,4.72,"oxide")
-	b(-12.8,5.52,-8.4,.34,1.55,4.47,"window")
 	for side: float in [-1.0,1.0]:
-		var yaw := side*PI*.5
-		var face := -12.8+side*.18
-		label(Vector3(face,5.55,-8.40),"FUEL",1.46,yaw,Color("#432c21"))
-		label(Vector3(face,4.34,-8.40),"OPEN 24 HR",.52,yaw,Color("#ffe5bb"))
+		sign_face(Vector3(-12.8+side*.17,5.18,-8.4),"FUEL\nOPEN 24 HR",4.72,2.64,side*PI*.5)
 	lamp(-6.5,-5,4.1)

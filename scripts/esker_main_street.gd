@@ -43,13 +43,6 @@ func _tap_blade() -> void:
 	draw.parent.add_child(spill)
 	placard(Vector3(0,1.67,2.29),"CLOSED",.78,.26,PI,"black")
 
-func _painted_board(at: Vector3, words: String, width: float, height: float, yaw: float, both := false) -> void:
-	draw.box(origin+at,Vector3(width,height,.10),"cream",false,Vector3(0,yaw,0))
-	var front := Basis(Vector3.UP,yaw)*Vector3.BACK
-	var size := minf(height*.81,width/words.length()*1.75)
-	label(at+front*.06,words,size,yaw,Color("#4a4036"))
-	if both: label(at-front*.06,words,size,yaw+PI,Color("#4a4036"))
-
 func _cheese_factory() -> void:
 	site(-164,-20)
 	# The receiving platform still has its overhead can rail and scale.
@@ -57,7 +50,7 @@ func _cheese_factory() -> void:
 	b(-3,5.98,-2,22.90,.26,17.5,"snow")
 	b(-3,5.69,6.58,22.63,.37,.20,"cream")
 	b(9.15,2.36,0,2.05,4.72,11,"silver",true)
-	_painted_board(Vector3(-3,4.84,6.62),"ESKER CHEESE FACTORY",17,1.09,0.0)
+	placard(Vector3(-3,4.84,6.62),"ESKER CHEESE FACTORY",17,1.09,0.0,"cream")
 	# A tall square boiler chimney and the twin receiving vents stand above the block.
 	b(-11.2,6.76,-7.42,2.22,13.52,2.22,"brick",true)
 	b(-11.2,13.58,-7.42,2.50,.30,2.49,"dark")
@@ -85,7 +78,7 @@ func _cheese_factory() -> void:
 	site(-147.3,-8.0)
 	b(0,1.56,0,.16,3.12,.17,"wood")
 	placard(Vector3(0,2.92,0),"CHEESE",3.69,.89,PI*.5,"oxide",true)
-	_painted_board(Vector3(0,2.18,0),"PLANT CLOSED",3.69,.57,PI*.5,true)
+	placard(Vector3(0,2.18,0),"PLANT CLOSED",3.69,.57,PI*.5,"cream",true)
 
 func _zion() -> void:
 	# The back of the nave meets the slope beyond the flat porch yard.

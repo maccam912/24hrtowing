@@ -26,7 +26,11 @@ func build(world) -> void:
 			for x: float in [-2.71,-.91,.91,2.71]:
 				gate.box(Vector3(x,0,-.099),Vector3(1.50,.44,.042),Color("#7f989b"))
 		if i == 7:
-			Kit.label(panel,"TANKER  2",Vector3(0,0,-.11),.52,CREAM,Vector3(0,PI,0)).visibility_range_end = 75
+			var sign = world.Sites.new(world,world.Batch.new(panel,world.materials))
+			sign.sign_face(Vector3(0,0,-.11),"TANKER  2",3.25,.44,PI)
+			sign.draw.finish()
+			var face := panel.get_child(-1) as MeshInstance3D
+			face.visibility_range_end = 75
 		gate.finish().visibility_range_end = 145
 	var frame := StaticBody3D.new()
 	door.add_child(frame)

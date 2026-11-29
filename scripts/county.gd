@@ -496,12 +496,12 @@ func _make_materials() -> void:
 		["sign","ffffff","brandt_enamel"],
 	]:
 		materials[item[0]] = _paint(item[1],item[2] if item.size()>2 else "",item[3] if item.size()>3 else 0.0)
-	for sign_name: String in ["esker_tap","esker_fuel_food","esker_fire","tamarack_offices","brandt_impound"]:
+	for sign_name: String in ["esker_tap","esker_fuel_food","esker_fire","tamarack_offices","brandt_impound","utility_signs"]:
 		var enamel := _paint("ffffff","signs/"+sign_name)
 		# A little reflected light keeps the lettering legible on the night shift.
 		enamel.emission_enabled = true
 		enamel.emission_texture = enamel.albedo_texture
-		enamel.emission_energy_multiplier = .28
+		enamel.emission_energy_multiplier = .38 if sign_name == "utility_signs" else .28
 		materials[sign_name] = enamel
 	var ice := ShaderMaterial.new()
 	ice.shader = preload("res://assets/county/frozen_channel.gdshader")
