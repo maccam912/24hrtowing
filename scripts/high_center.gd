@@ -235,11 +235,15 @@ func handle(rig, id: String) -> void:
 			rig.show_note("Both wheels supported." if placed==3 else "One wheel supported. Take the other pack around the car.",4.)
 	refresh_kit(rig)
 
+func pull_direction(rig) -> Vector3:
+	return (rig.drum_point()-car.position).slide(Vector3.UP).normalized()
+
+func pull_alignment(direction: Vector3) -> float:
+	return direction.dot(patch.global_basis.z)*high_end
+
 func pull(rig, dt: float) -> void:
-	var direction: Vector3 = rig.drum_point()-car.position
-	direction.y=0.
-	direction=direction.normalized()
-	var alignment := direction.dot(patch.global_basis.z)*high_end
+	var direction := pull_direction(rig)
+	var alignment := pull_alignment(direction)
 	var over: bool = alignment>.54 and rig.line_end==high_end
 	var back: bool = alignment<-.54 and rig.line_end==-high_end
 	blocked = not back and not (over and placed==3)

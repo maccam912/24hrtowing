@@ -6,7 +6,7 @@ You run Brandt Towing & Recovery in Esker, Wisconsin. The county is under a tow 
 
 ## Your first call
 
-Start the engine. Tap **RADIO** or press **R** on desktop and choose **Tutorial tow**. Arlene sends you to a stalled blue sedan at Esker Co-op. The white stripes on the apron give you a straight pull. The prompts walk you through setting a flare, hooking the cable, working the winch and strapping the axle. Bring the sedan back to the amber lights at **STORAGE**, release it, then follow the on-screen directions to the lit **OFFICE / FAX** door. Arlene signs off as soon as you send the fax.
+Start the engine. Tap **RADIO** or press **R** on desktop and choose **Tutorial tow**. Arlene sends you to a stalled blue sedan at Esker Co-op. Follow the cream dashes around to the co-op apron. Park inside the four marked corners with the hood at the pointed end for a straight pull. On foot, open brackets frame the next thing to use. The prompts walk you through setting a flare, hooking the cable, working the winch and strapping the axle. Bring the sedan back to the amber lights at **STORAGE**, release it, then follow the on-screen directions to the lit **OFFICE / FAX** door. Arlene signs off as soon as you send the fax.
 
 **Take contract** starts ordinary rotation with a nearby ditch pull. You can still take the tutorial later from the stopped wrecker at the yard whenever you’re between jobs. Once its slip is filed, the tutorial leaves the radio.
 
@@ -14,7 +14,7 @@ On ordinary pulls, hazard tows, and tracked stops, your wrecker’s amber roof b
 
 Tap **DIRECTIONS** in the cab or press **T** for the whole route from where you’re facing. Arlene gives each turn in order and tells you which side to look on. After the transmission, the next turn stays on the dash and updates as you drive, even if you miss a turn. You can ask again at any time or read the remaining route under **Pause → Directions & next action**. Past the edge of her map, use the plat, fire numbers and your own pencil marks.
 
-The dash compass is visible in both driving views. On desktop and Android, action prompts appear during the tutorial and for the first three completed tows. You can change them in **Cab settings**. At the scene, **Directions & next action** shows the recovery procedure and what you can do where you’re standing.
+The dash compass is visible in both driving views. On desktop and Android, action prompts appear during the tutorial and for the first three completed tows. You can change them in **Cab settings**. Under **Assists**, turn on **Tow guide** to keep the driving line, parking marks and worksite highlights on later tows. Leave it off to navigate by road signs and Arlene’s landmarks. At the scene, **Directions & next action** shows the recovery procedure and what you can do where you’re standing.
 
 A paper note explains unfamiliar towing terms the first time they come up. Tap the note or press **F1** for the glossary. On compact paperwork, the **Define** tab names the term it will explain. You can also open **Glossary** from the truck log at any point in a job.
 

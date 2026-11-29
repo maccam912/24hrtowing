@@ -407,7 +407,7 @@ func _activate(id: String) -> void:
 		"yard_recovery":
 			if page == "pause" and state.get("can_recover_to_yard",false):
 				show_document(id,state)
-		"return_deputy_call","told_open","told_closed","cab_heat","blower_off","blower_low","blower_high","window_latch","confirm_yard_recovery","settings_anchors","settings_prompts":
+		"return_deputy_call","told_open","told_closed","cab_heat","blower_off","blower_low","blower_high","window_latch","confirm_yard_recovery","settings_anchors","settings_prompts","settings_tow_guidance":
 			action.emit(id)
 		"title":
 			started = false

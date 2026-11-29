@@ -5,6 +5,34 @@ func expect_step(words: String) -> void:
 	check(words in game.state.feedback and game.state.hint_action == game.state.feedback,
 		"expected tutorial step with '%s', got '%s'" % [words,game.state.feedback])
 
+func expect_mark(point: Vector3, fitting: String) -> void:
+	check(game.work_mark.visible and game.work_mark.global_position.distance_to(point) < .26,
+		"the on-foot guide should mark " + fitting)
+
+# Use the same path and progress as the windshield markings. A little steering
+# lookahead lets the physical truck negotiate the curves instead of pivoting.
+func drive_marked_route() -> void:
+	var guide = game.drive_marks
+	for tick in 6000:
+		if tick % 8 == 0:
+			game._refresh()
+		if guide.path.size() < 2:
+			check(false, "the tutorial supplies a driving path")
+			return
+		var at := Vector2(rig.truck.position.x, rig.truck.position.z)
+		if at.distance_to(guide.path[-1]) < 2.5:
+			return
+		var aim := minf(guide.progress + 8.5, guide.distances[-1])
+		var next := clampi(guide.distances.bsearch(aim), 1, guide.path.size() - 1)
+		var direction: Vector2 = guide.path[next - 1].direction_to(guide.path[next])
+		var offset: Vector2 = guide.path[next - 1] + direction * (aim - guide.distances[next - 1]) - at
+		var desired := atan2(-offset.x, -offset.y)
+		var error := angle_difference(rig.heading, desired)
+		var target := 4.2 if absf(error) > .15 or at.distance_to(guide.path[-1]) < 13. else 7.0
+		rig.set_controls(Vector2(clampf(-error * 2.4, -1., 1.), -1. if rig.speed < target else 0.),
+			Vector2.ZERO, false, rig.speed > target + .4, DT)
+	check(false, "the steered wrecker can follow the ground marks to its parking place")
+
 func run() -> void:
 	game = load("res://game.tscn").instantiate()
 	root.add_child(game)
@@ -28,24 +56,25 @@ func run() -> void:
 	check(game.rotation_offer == waiting, "taking the tutorial holds the county call")
 	game._survey()
 	expect_step("W to drive")
+	check(not game.work_mark.visible,"the on-foot mark stays out of the driving view")
 	game._action("tutorial_tow")
 	check(game.job.number == 1001 and not game.state.tutorial_available,"an open ticket cannot be interrupted by another tutorial")
 
 	# Drive past the co-op, turn in the open apron and pull into its painted pocket.
-	for point: Vector2 in [Vector2(-7,-64),Vector2(0,-54),Vector2(0,-12),Vector2(8,0),
-			Vector2(53,1),Vector2(68,6),Vector2(77,16),Vector2(72,26),Vector2(60,24),
-			Vector2(50,12),Vector2(41,1),Vector2(34,-2),Vector2(23,-7.2)]:
-		drive_to(Vector3(point.x,0,point.y))
+	drive_marked_route()
 	stop()
 	expect_step("Press E to step out")
 	press_key(KEY_E)
 	var car_at: Vector3 = rig.car.position
 	stand(car_at + Vector3.BACK * 2,car_at)
 	expect_step("Press E beside the sedan")
+	check(game.work_mark.visible and game.work_mark.global_position.distance_to(car_at) < 3.0,
+		"the first mark gives the operator a spot to flare the sedan")
 	press_key(KEY_E)
 	expect_step("left rear wheels")
 	var panel: Vector3 = rig.panel_point()
 	var outside: Vector3 = -rig.truck.global_basis.x
+	expect_mark(rig.body.get_node("Hydraulics").global_position,"the winch panel after the flare")
 	stand(panel+outside,panel)
 	expect_step("chock")
 	press_key(KEY_E)
@@ -55,12 +84,14 @@ func run() -> void:
 	expect_step("Walk around to the tow eye")
 	check(rig.action_id()=="other_bumper","the guided tow leads back around the sedan at the wrong bumper")
 	var eye: Vector3 = rig.eyelet_point(-1)
+	expect_mark(eye,"the correct tow eye even from the other bumper")
 	stand(eye-rig.car.global_basis.z,eye)
 	expect_step("hook the tow eye")
 	press_key(KEY_E)
 	expect_step("left rear panel")
 	resume_shift()
 	expect_step("left rear panel")
+	expect_mark(rig.body.get_node("Hydraulics").global_position,"the live panel after resuming an attached line")
 	check(rig.phase == "rigged" and rig.flame != null, "continuing keeps the attached line and flare")
 	game.action_prompts = "off"
 	game._refresh()
@@ -104,13 +135,12 @@ func run() -> void:
 	await tap_control("interact")
 	check(rig.loaded and game.mode == "haul" and game.county.drop_guide.visible, "lifting assigns the lit storage pad")
 	expect_step("ENTER CAB")
+	expect_mark(rig.body.to_global(rig.Truck.DOOR_HANDLE*Vector3(-1.,1.,1.)),"the cab door when it is time to haul")
 	stand_at_cab_door(-1)
 	await tap_control("interact")
 	resume_shift()
 	check(rig.loaded and game.mode == "haul" and rig.in_cab, "continuing the haul keeps the strapped sedan")
-	for point: Vector2 in [Vector2(8,-5),Vector2(0,-16),Vector2(0,-51),
-			Vector2(-5,-62),Vector2(-19,-66),Vector2(-32,-74),Vector2(-44,-77)]:
-		drive_to(Vector3(point.x,0,point.y))
+	drive_marked_route()
 	stop()
 	check(rig.at_dropoff() and rig.odo-game.pickup_odo > .2, "the hooked sedan can be driven into storage")
 	expect_step("EXIT CAB")
@@ -118,6 +148,7 @@ func run() -> void:
 	panel = rig.panel_point()
 	stand(panel-rig.truck.global_basis.x,panel)
 	expect_step("release the sedan")
+	expect_mark(rig.body.get_node("Hydraulics").global_position,"the panel that releases the stored car")
 	await tap_control("interact")
 	check(game.mode == "invoice" and not rig.loaded and game.stored.size() == 1, "unloading stores the same sedan")
 	expect_step("Walk south to the lit OFFICE / FAX door beside EVIDENCE HOLD")
@@ -125,15 +156,18 @@ func run() -> void:
 	await physics_frame
 	expect_step("Walk south to the lit OFFICE / FAX door beside EVIDENCE HOLD")
 	var door: Vector3 = game.County.Sites.OFFICE_DOOR
+	expect_mark(door+Vector3.UP*1.25,"the open office door from the storage bay")
 	walk_to(door+Vector3.FORWARD*3.0)
 	expect_step("Go through the open OFFICE / FAX door")
 	walk_to(door+Vector3.BACK*1.5)
 	expect_step("face the cream fax machine")
+	expect_mark(game.FAX+Vector3.UP*.2,"the fax machine from inside the office")
 	walk_to(game.FAX+Vector3.FORWARD*1.5)
 	expect_step("send the fax and finish the tutorial")
 	await tap_control("interact")
 	check(game.mode == "available" and game.desk.page.is_empty() and game.completed == 1 and
 		game.account.earned == game.slips[0].pay and game.slips[0].loaded > 0, "filing pays a normal loaded tow exactly once")
+	check(not game.work_mark.visible,"filing the tutorial clears its last world mark")
 	check("TUTORIAL COMPLETE" in game.state.speaker and "on your own now" in game.state.subtitle and
 		"from the cab" in game.state.subtitle, "Arlene ends the lesson on the gameplay HUD and points to the next call")
 	game._action("fax")

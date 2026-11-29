@@ -23,7 +23,7 @@ static func ticket(number: int) -> Dictionary:
 		"point":PICKUP, "angle":PI/2, "variant":0, "vehicle":Dispatch.VEHICLES[0],
 		"plate":"WIS 214", "vin":VIN, "untaped":true, "reply":"clear",
 		"schedule":Dispatch.scheduled_miles(Vector2(PICKUP.x, 0)),
-		"dispatch":"Blue sedan at Esker Co-op. Starter quit. Turn right out of the yard, then left at Main. I'll walk you through the hookup.",
+		"dispatch":"Blue sedan at Esker Co-op. Starter quit. Follow the cream dashes. Right out of the yard, then left at Main. I'll walk you through the hookup.",
 		"directions":"Take County K south to Main. Turn left and look for the blue sedan by the co-op bins.",
 		"haul_line":"Axle’s up and strapped. Come back to the yard, Brandt. Storage is on your right inside the gate."
 	}

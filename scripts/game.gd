@@ -110,6 +110,8 @@ var ui_timer := 0.0
 var direction_timer := 0.0
 var road_directions := RoadDirections.new()
 var route_cue := ""
+var drive_marks := preload("res://scripts/tow_drive_marks.gd").new()
+var work_mark := preload("res://scripts/tow_work_mark.gd").new()
 var pickup_triangle: Node3D
 var plow_heard := false
 var grower_visits := 0
@@ -122,6 +124,7 @@ var state := {}
 var test_session := false
 var shutting_down := false
 var action_prompts := "auto"
+var tow_guidance := false
 
 func _ready() -> void:
 	# Scripted SceneTree entry points (tests and screenshot captures) use their
@@ -142,6 +145,8 @@ func _ready() -> void:
 	rig = Rig.new()
 	world.add_child(rig)
 	rig.setup(county)
+	world.add_child(drive_marks)
+	world.add_child(work_mark)
 	rig.set_spawn(SPAWN,-PI/2)
 	_stage_title()
 	rig.recovered.connect(_recovered)
@@ -176,6 +181,7 @@ func _ready() -> void:
 	desk.fps = Engine.max_fps
 	rig.assist = preferences.get_value("rig","suggested_anchors",true)
 	action_prompts = str(preferences.get_value("cab","action_prompts","auto"))
+	tow_guidance = bool(preferences.get_value("cab","tow_guidance",false))
 	_refresh()
 	print("24 HR Towing | dispatch ready")
 
@@ -538,6 +544,9 @@ func _action(id: String) -> void:
 			rig.assist = not rig.assist
 			rig.update_highlight()
 			_save_options()
+		"settings_tow_guidance":
+			tow_guidance = not tow_guidance
+			_save_options()
 		"settings_prompts":
 			var order := ["auto","on","off"]
 			action_prompts = order[(order.find(action_prompts) + 1) % order.size()]
@@ -580,6 +589,7 @@ func _save_options() -> void:
 		preferences.set_value("rig","suggested_anchors",rig.assist)
 		preferences.set_value("cab","fps",Engine.max_fps)
 		preferences.set_value("cab","action_prompts",action_prompts)
+		preferences.set_value("cab","tow_guidance",tow_guidance)
 		if preferences.save(OPTIONS_FILE) != OK:
 			push_warning("Could not save cab settings")
 	save()
@@ -1605,6 +1615,8 @@ func _file_invoice() -> void:
 		elif tutorial_filed:
 			speak("DISPATCH","Co-op slip received. You’re on your own now, Brandt. Radio me from the cab when you’re ready.")
 			speaker += "  ·  TUTORIAL COMPLETE"
+			if not tow_guidance:
+				rig.show_note("For marked routes on later tows, open Cab settings → Assists → Tow guide.",8.0)
 		else:
 			show_message("DISPATCH","Standing by, Brandt. Call when you're ready.")
 	sync_survey_scene()
@@ -2026,6 +2038,9 @@ func _directions_to(target: Vector2, landmark: String, title: String, approach :
 	return note
 
 func _refresh() -> void:
+	var guide_enabled := drive_marks.Parking.enabled(self)
+	drive_marks.refresh(self,guide_enabled)
+	work_mark.refresh(self,guide_enabled)
 	if not rig.in_cab:
 		route_cue = ""
 	if is_instance_valid(pickup_triangle):
@@ -2067,7 +2082,7 @@ func _refresh() -> void:
 	state = {"prompt":_prompt(site),"subtitle":caption.current(sub_time),"speaker":speaker,"route_cue":route_cue,
 		"feedback":fuel_can.eta_text() if fuel_can.en_route() else (rig.info if rig.info_timer > 0 else ""),
 		"can_inspect_sighting":site == "inspect_sighting","can_wipe":site == "wipe_mirror",
-		"suggested_anchors":rig.assist,"action_prompts":action_prompts,"completed":completed,"heated_mirrors":account.owns("mirrors"),"aux_lamps":account.owns("lamps"),"spot_on":rig.spot_on,
+		"suggested_anchors":rig.assist,"action_prompts":action_prompts,"tow_guidance":tow_guidance,"completed":completed,"heated_mirrors":account.owns("mirrors"),"aux_lamps":account.owns("lamps"),"spot_on":rig.spot_on,
 		"has_save":not saved_data.is_empty(),"newer_save":Ledger.newer_build,"in_cab":s.in_cab,"speed_mph":s.speed_mph,
 		"driving_view":rig.driving_view,"truck_stopped":rig.is_stopped(),"beacons_active":rig.beacons_active(),
 		"can_enter_cab":rig_action == "enter" and (not rig.is_chocked() or rig.fuel <= 0.0) and site.is_empty(),
@@ -2095,6 +2110,13 @@ func _refresh() -> void:
 		"progress":_procedure() if tutorial_step.is_empty() else tutorial_step,"phase":s.phase,"work_available":s.fuel > 0.0 and rig_action=="winch",
 		"warmth":s.warmth,"mode":mode,"rig_hint":s.get("hint","")}
 	state.merge(_contract_hint(site,tutorial_step,tutorial_available))
+	state["tow_work_bounds"] = work_mark.screen_bounds(rig.eyes)
+	state["guided_cab"] = drive_marks.visible and rig.driving_view == "cab"
+	if drive_marks.visible and state.feedback.is_empty() and tutorial_step.is_empty() and action_prompts != "off":
+		if rig.is_stopped() and (rig.at_dropoff() or drive_marks.in_parking_spot(rig)):
+			state.feedback = "Tap EXIT CAB to step out." if desk.is_touch_mode() else "Press E to step out."
+		elif not rig.at_dropoff():
+			state.feedback = drive_marks.driving_instruction(rig)
 	if not tutorial_step.is_empty() and action_prompts != "off" and state.feedback.is_empty():
 		state.feedback = state.hint_action
 	state.merge(nozzle.view(self))

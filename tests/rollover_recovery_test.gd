@@ -22,14 +22,18 @@ func land_and_file() -> void:
 	game.desk.dismiss()
 
 func operate_both(id: String, at: Vector3) -> void:
+	game.tow_guidance = true
 	game.sightings._record(id,at,0,game.completed,0,"Kolpack Rd")
 	var order: Dictionary = game.sightings.recovery_offer(11,game.county,true,false,true)
 	check(order.get("id")==id and order.two_drum_roll,"the sheriff releases the same car when both winches are available")
 	game.accept(order)
 	var vin: String = order.vin
-	var side := -1.
-	if id=="field_car": rig.set_spawn(at+Vector3.RIGHT*side*16.,-side*PI*.5)
-	else: rig.set_spawn(at+Vector3.FORWARD*16.,0)
+	rig.in_cab = true
+	game._refresh()
+	var parking: Dictionary = game.drive_marks.parking
+	var hood: Vector3 = parking.forward
+	rig.set_spawn(parking.point,atan2(-hood.x,-hood.z))
+	check(rig.roll_geometry.has_leverage(rig),"the marked parking spot gives the drums leverage")
 	rig.in_cab = false
 	await touch_at(rig.car.position+Vector3.LEFT*2.,rig.car.position)
 	await use_panel()
@@ -45,7 +49,7 @@ func operate_both(id: String, at: Vector3) -> void:
 	await process_frame
 	var notes = game.desk.term_notes
 	if id == "field_car":
-		check(notes.current_id=="ground_block" and notes.on_screen,"the first ground-block definition appears at the hook even with action prompts off")
+		check(game.work_mark.visible and notes.current_id=="ground_block" and notes.on_screen,"the close-up hook guide and first ground-block definition both fit with action prompts off")
 		notes.advance(0.5)
 		game.save()
 		check("ground_block" in game.saved_data.terms_read,"a displayed definition is saved even if the operator moves on quickly")
@@ -70,7 +74,7 @@ func operate_both(id: String, at: Vector3) -> void:
 	stroke(haul,105)
 	if id=="field_car":
 		var moved: Vector3 = rig.car.to_global(Vector3.UP*.74)-(initial*(Vector3.UP*.74))
-		check(moved.x*side>.2,"the overturned shell travels toward the drum on its planted roof rail")
+		check(moved.dot(hood)>.2,"the overturned shell travels toward the drum on its planted roof rail")
 	var progress: float = rig.special_work
 	var pose: Transform3D = rig.car.transform
 	resume_shift()

@@ -1256,6 +1256,32 @@ func _in_panel_reach() -> bool:
 	var at_controls := working or slip_cooldown > 0.0
 	return in_range(panel_point(),2.70 if at_controls else 2.65,not at_controls)
 
+# Querying the controls from a distance lets guidance lead to the cab when the
+# next action is to reposition. Keep the same checks used at the controls.
+func cable_setup_action() -> String:
+	if redirect:
+		var setup := redirect.action(self,true)
+		if not setup.is_empty(): return setup
+	if rollback_active and rollback_deck.hauls(self): return rollback_deck.action(self,true)
+	if roof: return roof.action(self,true)
+	if flowage:
+		var setup := flowage.action(self,true)
+		if not setup.is_empty(): return setup
+	if rollover:
+		var setup := rollover.action(self,true)
+		if not setup.is_empty(): return setup
+	if tanker and not tanker.checked: return "milk_seal"
+	if not _reaches(): return "too_far"
+	if (semi or rollover) and not second_winch: return "need_second_winch"
+	if semi or tanker:
+		var set_up := car.to_local(drum_point())
+		var nose:float = car.get_meta("body_size").z
+		if set_up.z > -nose-.6 or absf(set_up.x)>12.: return "milk_position" if tanker else "freight_position"
+	if boom_job() and not _clear_to_lower(): return "boom_space"
+	if not flowage and recovery_kind()=="ice" and (flat_distance(drum_point(),job_site)<22.0 or ground_height(truck.position)< -1.0): return "shore"
+	if needs_winch_position(): return "turn_wrecker"
+	return "need_block" if vehicle_identity.heavy_recovery and not snatch_block else "cable"
+
 func action_id() -> String:
 	if in_cab:
 		return "exit" if is_stopped() else ""
@@ -1267,11 +1293,14 @@ func action_id() -> String:
 	if berm:
 		var field_action := berm.action(self)
 		if not field_action.is_empty(): return field_action
-	if redirect:
-		var task := redirect.action(self,panel_range)
-		if not task.is_empty(): return task
 	if axle_fault:
 		var task := axle_fault.action(self,panel_range)
+		if not task.is_empty(): return task
+	if phase=="flared":
+		if tanker and not tanker.checked and in_range(tanker.to_global(Tanker.CABINET),2.5): return "milk_manifest"
+		if panel_range: return cable_setup_action()
+	if redirect:
+		var task := redirect.action(self,panel_range)
 		if not task.is_empty(): return task
 	if rollback_active and rollback_deck.hauls(self):
 		var deck_action := rollback_deck.action(self,panel_range)
@@ -1295,20 +1324,6 @@ func action_id() -> String:
 		return "flare"
 	if phase=="scene" and near_casualty(8.5) and (in_range(car.position+Vector3.UP,8.5) or not at_door()):
 		return "flare"
-	if phase=="flared" and tanker and not tanker.checked:
-		if in_range(tanker.to_global(Tanker.CABINET),2.5): return "milk_manifest"
-		if panel_range: return "milk_seal"
-	if phase=="flared" and panel_range:
-		if not _reaches(): return "too_far"
-		if (semi or rollover) and not second_winch: return "need_second_winch"
-		if semi or tanker:
-			var set_up := car.to_local(drum_point())
-			var nose:float = car.get_meta("body_size").z
-			if set_up.z > -nose-.6 or absf(set_up.x)>12.: return "milk_position" if tanker else "freight_position"
-		if boom_job() and not _clear_to_lower(): return "boom_space"
-		if not flowage and recovery_kind()=="ice" and (flat_distance(drum_point(),job_site)<22.0 or ground_height(truck.position)< -1.0): return "shore"
-		if needs_winch_position(): return "turn_wrecker"
-		return "need_block" if vehicle_identity.heavy_recovery and not snatch_block else "cable"
 	if phase=="cable":
 		if semi: return semi.cable_action(self,panel_range)
 		if boom_job() and special_work<1. and panel_range: return "sling"

@@ -331,6 +331,8 @@ func _menu() -> void:
 		height += PAUSE_STATUS_HEIGHT
 	elif desk.page == "guidance":
 		height = mini(568,floori(dim.y-32))
+	elif desk.page == "options":
+		height = 552 if touch else 464
 	var p := Rect2((space-width)*0.5,(dim.y-height)*0.5,width,height)
 	switch_face(p.grow(9),Color("#533f32"))
 	sheet(p,PAPER)
@@ -397,14 +399,20 @@ func _menu() -> void:
 			var current: int = int(drawn.get("frame_rate",desk.fps))
 			var height_key := 78 if touch else 52
 			var row_gap := 10 if touch else 12
-			button("settings_30",Rect2(x,y+118,166,height_key), "30 FPS", current==30)
-			button("settings_60",Rect2(x+178,y+118,166,height_key), "60 FPS", current==60)
-			var row2 := y+118+height_key+row_gap
+			button("settings_30",Rect2(x,y+106,166,height_key), "30 FPS", current==30)
+			button("settings_60",Rect2(x+178,y+106,166,height_key), "60 FPS", current==60)
+			var assists_y := y+106+height_key+28
+			text(Vector2(x,assists_y),"ASSISTS",MONO,14,BLUE)
+			var row2 := assists_y+10
 			var half := (width-68)*0.5
 			button("settings_anchors",Rect2(x,row2,half,height_key),"Tow eyes   /   %s" % ("On" if drawn.get("suggested_anchors",true) else "Off"))
 			var prompt_mode := str(drawn.get("action_prompts","auto"))
 			var prompt_label: String = str({"auto":"First 3 tows","on":"Always on","off":"Off"}.get(prompt_mode,"First 3 tows"))
 			button("settings_prompts",Rect2(x+half+12,row2,half,height_key),"Prompts   /   %s" % prompt_label)
+			var guide_y := row2+height_key+row_gap
+			var guide_on := bool(drawn.get("tow_guidance",false))
+			button("settings_tow_guidance",Rect2(x,guide_y,208,height_key),"Tow guide   /   %s" % ("On" if guide_on else "Off"),guide_on)
+			multiline(Vector2(x+222,guide_y+(31 if touch else 19)),"Marks the route, parking spot and next action. On for the tutorial. Try following the signs on your next call.",print_face,18,INK,width-278)
 			button("close",Rect2(x,p.end.y-(90 if touch else 67),155,height_key),"Back")
 			button("privacy",Rect2(x+width-248,p.end.y-(90 if touch else 67),192,height_key),"Privacy policy")
 		"help":
@@ -589,6 +597,9 @@ func _pencil_arrow(center: Vector2, maneuver: String) -> void:
 		draw_polyline(stroke,BLUE,3.6,true)
 
 func _hud() -> void:
+	var work_bounds: Rect2 = drawn.get("tow_work_bounds",Rect2())
+	work_bounds = Rect2(work_bounds.position*dim,work_bounds.size*dim)
+	if work_bounds.has_area(): hud_panels.append(work_bounds)
 	if drawn.get("tower_glasses",false):
 		_field_glasses()
 	if drawn.has("boom_instruction") or drawn.has("drum_instruction"): _recovery_levers()
@@ -612,18 +623,9 @@ func _hud() -> void:
 			fitted(Rect2(tag.position+Vector2(4,3),Vector2(136,15)),"LICENSE PLATE",MONO,12,INK)
 			fitted(Rect2(tag.position+Vector2(4,18),Vector2(136,27)),plate_number,MONO,22,DARK)
 	var feedback := str(drawn.get("feedback",""))
-	if not feedback.is_empty() and not desk.glance:
-		var line_width := minf(dim.x-180,580)
-		var size_prompt := 19
-		var length := minf(line_width,ceilf(subtle.get_string_size(feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,size_prompt).x))
-		var height := subtle.get_multiline_string_size(feedback,HORIZONTAL_ALIGNMENT_CENTER,length,size_prompt).y
-		var box := Rect2((dim.x-length)*.5-10,dim.y*.555,length+20,maxf(33,height+10))
-		hud_panels.append(box)
-		draw_rect(box, Color(0.045,0.065,0.07,0.77))
-		draw_rect(Rect2(box.position,Vector2(2,box.size.y)),AMBER)
-		multiline(box.position+Vector2(10,5+subtle.get_ascent(size_prompt)),feedback,subtle,size_prompt,WHITE,length,-1,HORIZONTAL_ALIGNMENT_CENTER)
 	var words: String = str(drawn.get("subtitle","")).strip_edges()
 	var has_subtitle := not words.is_empty()
+	var dash_bottom := dim.y-HUD_MARGIN
 	if words.is_empty() and feedback.is_empty() and drawn.get("in_cab",true):
 		words = drawn.get("route_cue","")
 	if not words.is_empty() and not desk.glance:
@@ -634,6 +636,7 @@ func _hud() -> void:
 		var height := maxf(73,32+line_height) if has_subtitle else line_height+14
 		var top := TOP_ROW_Y+TOP_ROW_HEIGHT+10 if desk.is_touch_mode() else dim.y-24-height
 		var box := Rect2((dim.x-available)*0.5,top,available,height)
+		if not desk.is_touch_mode(): dash_bottom = top-8
 		hud_panels.append(box)
 		draw_rect(box,Color(0.035,0.048,0.055,0.86))
 		draw_rect(Rect2(box.position,Vector2(3,box.size.y)),AMBER)
@@ -641,6 +644,24 @@ func _hud() -> void:
 			var who := str(drawn.get("speaker","DISPATCH")).to_upper()
 			text(box.position+Vector2(15,17),who,MONO,13,AMBER)
 		multiline(box.position+Vector2(15,39 if has_subtitle else 7+subtle.get_ascent(18)),words,subtle,18,WHITE,box.size.x-30)
+	if not feedback.is_empty() and not desk.glance:
+		var line_width := minf(dim.x-180,580)
+		var on_dash: bool = drawn.get("guided_cab",false)
+		if on_dash and desk.is_touch_mode():
+			var controls_width := HUD_MARGIN+2*THUMB_WIDTH+THUMB_GAP
+			line_width = minf(line_width,dim.x-2*(controls_width+20))
+		var size_prompt := 18 if on_dash else 19
+		var length := minf(line_width,ceilf(subtle.get_string_size(feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,size_prompt).x))
+		var height := subtle.get_multiline_string_size(feedback,HORIZONTAL_ALIGNMENT_CENTER,length,size_prompt).y
+		var box := Rect2((dim.x-length)*.5-10,dim.y*.555,length+20,maxf(33,height+10))
+		if on_dash:
+			box.position.y = dash_bottom-box.size.y
+		elif work_bounds.has_area() and work_bounds.grow(6).intersects(box):
+			box.position.y = dim.y*.44-box.size.y
+		hud_panels.append(box)
+		draw_rect(box, Color(0.045,0.065,0.07,0.77))
+		draw_rect(Rect2(box.position,Vector2(2,box.size.y)),AMBER)
+		multiline(box.position+Vector2(10,5+subtle.get_ascent(size_prompt)),feedback,subtle,size_prompt,WHITE,length,-1,HORIZONTAL_ALIGNMENT_CENTER)
 	if not str(drawn.get("readable_fire_plate","")).is_empty() and not desk.is_touch_mode():
 		var read_key := Rect2(16,60,197,36)
 		hud_panels.append(read_key)
