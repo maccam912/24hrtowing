@@ -47,6 +47,15 @@ static func paint(surface, id: String, bounds: Rect2, caption: String, down: boo
 		"gas": texture = ACCELERATOR
 		"brake": texture = BRAKE
 		"radio": texture = RADIO
+		"talk_in":
+			var cap := Rect2(art.get_center()-Vector2(25,22),Vector2(50,44))
+			surface.switch_face(cap.grow(3),INK,true)
+			surface.switch_face(cap,Color("#48574c"),down)
+			var center := cap.get_center()+Vector2(0,2 if down else 0)
+			var arrow := PackedVector2Array([
+				center+Vector2(-9,13),center+Vector2(-9,-4),center+Vector2(11,-4),
+				center+Vector2(4,-11),center+Vector2(11,-4),center+Vector2(4,3)])
+			surface.draw_polyline(arrow,AMBER if down else LETTERING,3.3,true)
 		"map": texture = PLAT
 		"slip": texture = SLIP
 		"interact": texture = LATCH if caption.ends_with("CAB") else GLOVE
@@ -88,7 +97,7 @@ static func _draw_hardware(surface, texture: Texture2D, rect: Rect2, down: bool)
 	surface.draw_texture_rect(texture, rect, false, Color("#ffe1a9") if down else Color.WHITE)
 
 static func _caption(surface, bounds: Rect2, caption: String, down: bool) -> void:
-	var width: float = surface.scaled.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_SIZE).x + 18
+	var width: float = minf(bounds.size.x,surface.scaled.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_SIZE).x + 18)
 	var tag := Rect2(bounds.get_center().x - width / 2, bounds.end.y - LABEL_HEIGHT, width, LABEL_HEIGHT)
 	var top_left := tag.position
 	var bottom_right := tag.end

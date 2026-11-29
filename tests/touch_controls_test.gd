@@ -1,7 +1,7 @@
 extends SceneTree
 
 const Game := preload("res://scripts/game.gd")
-const CAB_CONTROLS := ["steer_l", "steer_r", "gas", "horn", "brake", "interact", "radio", "map", "slip", "camera", "pause"]
+const CAB_CONTROLS := ["steer_l", "steer_r", "gas", "horn", "brake", "interact", "radio", "talk_in", "map", "slip", "camera", "pause"]
 const PAPER_TABS := ["radio", "slip", "map", "fax", "parts", "custody", "field"]
 const PAPER_STATE := {
 	"in_cab": true, "field_available": true, "custody_text": "Evidence hold",
@@ -99,6 +99,24 @@ func tap_key(id: String) -> void:
 	touch(0,centers[id],false)
 	await process_frame
 
+func check_guidance_pages() -> void:
+	var route := "Go west to get back to the road at Alder Cut Rd. Head south on Alder Cut Rd. Take the first right onto Swamp Rd and head west. "
+	route += "Take the first left onto County K and head south. Take the first left onto Highway 64 at the co-op and head east. "
+	route += "Take the first right onto Kolpack Rd and head south. Take the second left onto Hendricks Rd and head east. Take the first right onto County FF and head south. Look on the left shoulder."
+	var procedure := "Pull up with the passenger door clear. Step out and offer the driver a ride."
+	desk.road_note = {"title":"Route slip","instruction":route,"maneuver":"ahead"}
+	desk.show_document("guidance",PAPER_STATE.merged({"hint_title":"Passenger","hint_action":procedure,"prompt":"Step out of cab."}))
+	await process_frame
+	check_layout(["close","next_guidance"])
+	check(route in desk.surface.paper_copy,"The full route is printed together on the first sheet")
+	await tap_key("next_guidance")
+	check("Step out of cab." in desk.surface.paper_copy,"The remaining instructions can be read on the next sheet")
+	await tap_key("next_guidance")
+	check(route in desk.surface.paper_copy,"The final page returns to the route")
+	await tap_key("close")
+	desk.dismiss()
+	await process_frame
+
 func check_sighting_pages() -> void:
 	await tap_key("report_sighting")
 	for id: String in desk.surface.key_choices():
@@ -167,6 +185,14 @@ func check_driving(centers: Dictionary) -> void:
 	touch(0, centers.steer_l, true)
 	touch(1, centers.gas, true)
 	check(desk.get_move() == Vector2(-1, -1), "Steering and gas should work together")
+	var actions := []
+	var record := func(id: String): actions.append(id)
+	desk.action.connect(record)
+	touch(2, centers.talk_in, true)
+	touch(2, centers.talk_in, false)
+	desk.action.disconnect(record)
+	check(actions == ["talk_in"] and desk.page.is_empty(), "The directions key asks dispatch directly from the cab")
+	check(desk.get_move() == Vector2(-1, -1), "Asking for directions keeps both steering and gas held")
 	drag(0, centers.steer_l, centers.steer_r)
 	check(desk.get_move() == Vector2(1, -1), "Sliding across the wheel should steer right while holding gas")
 	# Start rolling between pressing and releasing the exit latch, before the next HUD redraw.
@@ -245,6 +271,7 @@ func run() -> void:
 		await check_driving(centers)
 		if failed:
 			break
+		await check_guidance_pages()
 		desk.update_view(PAPER_STATE)
 		for tab in PAPER_TABS:
 			touch(0, centers[tab], true)
@@ -272,7 +299,7 @@ func run() -> void:
 		desk.update_view(foot_state)
 		await process_frame
 		centers = check_layout(["stick", "interact", "work", "pause"])
-		check(not centers.has("camera") and not centers.has("horn"), "Cab controls stay in the truck when Brandt steps out")
+		check(not centers.has("camera") and not centers.has("horn") and not centers.has("talk_in"), "Cab controls stay in the truck when Brandt steps out")
 		if failed:
 			break
 		touch(0, centers.work, true)

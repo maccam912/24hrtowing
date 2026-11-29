@@ -8,9 +8,11 @@ You run Brandt Towing & Recovery in Esker, Wisconsin. The county is under a tow 
 
 Start the engine. Tap **RADIO** or press **R** on desktop, then choose **Take contract**. Arlene starts you with a nearby ditch pull. Listen for the road, the landmark and the side the car went off. Your first call might take you past St. Hedwig’s, the co-op or the ginseng frames.
 
-On ordinary pulls, hazard tows, and tracked stops, your wrecker’s amber roof beacons start flashing as you approach the destination. For a call farther off the road, look for a red warning triangle at the shoulder. Arlene gives the side of the road and the distance from the triangle to the car as you approach. If two cars look alike, ask Arlene for directions. She’ll read back the vehicle and plate from your slip.
+On ordinary pulls, hazard tows, and tracked stops, your wrecker’s amber roof beacons start flashing as you approach the destination. For a call farther off the road, look for a red warning triangle at the shoulder. Arlene gives the side of the road and the distance from the triangle to the car as you approach. If two cars look alike, check the vehicle and plate on your tow slip.
 
-The dash compass is visible in both driving views. Action prompts appear automatically for your first three completed tows on both desktop and Android, then tuck away unless turned back on in **Cab settings**. If you lose your way or forget the next step, pause and open **Directions & next action**. In the cab, the truck log gives the next turn from your current road. At the scene, it shows the recovery procedure and what you can do where you’re standing. You can also tap **RADIO → Ask for directions** or press **T** to hear Arlene’s talk-in. Past the edge of her map, use the plat, fire numbers and your own pencil marks.
+Tap **DIRECTIONS** in the cab or press **T** for the whole route from where you’re facing. Arlene gives each turn in order and tells you which side to look on. After the transmission, the next turn stays on the dash and updates as you drive, even if you miss a turn. You can ask again at any time or read the remaining route under **Pause → Directions & next action**. Past the edge of her map, use the plat, fire numbers and your own pencil marks.
+
+The dash compass is visible in both driving views. Action prompts appear automatically for your first three completed tows on both desktop and Android, then tuck away unless turned back on in **Cab settings**. At the scene, **Directions & next action** shows the recovery procedure and what you can do where you’re standing.
 
 A paper note explains unfamiliar equipment when you encounter it. Tap the note or press **F1** for the glossary. On compact paperwork, the **Define** tab names the term it will explain. You can also open **Glossary** from the truck log at any point in a job.
 
@@ -38,7 +40,8 @@ When you’re back at the yard, walk to the fax under the **OFFICE / FAX** sign 
 | Walk | Left thumb pad | WASD or arrows |
 | Step out, enter, or handle equipment | EXIT CAB appears at a full stop. On foot, tap ENTER CAB or USE. | E |
 | Operate the winch at its panel | Hold WINCH | Hold Space or F |
-| Take a call, report a sighting, or ask for directions | Tap RADIO, then choose a response | Press R to open the radio, or T for directions |
+| Take a call or report a sighting | Tap RADIO, then choose a response | R |
+| Ask for the remaining route | Tap DIRECTIONS | T |
 | Plat book and current slip | PLAT or SLIP | M or J |
 | Set down paper or pause | Stow or pause button, Android Back | Escape |
 

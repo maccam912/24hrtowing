@@ -108,6 +108,7 @@ var save_timer := 0.0
 var ui_timer := 0.0
 var direction_timer := 0.0
 var road_directions := RoadDirections.new()
+var route_cue := ""
 var pickup_triangle: Node3D
 var plow_heard := false
 var grower_visits := 0
@@ -902,7 +903,7 @@ func accept(ticket: Dictionary) -> void:
 	speak("DISPATCH",call_text)
 	speaker = "DISPATCH  ·  CONTRACT %d ACCEPTED" % job.number
 	if _show_action_prompts():
-		speaker += "  ·  " + ("RADIO FOR DIRECTIONS" if desk.is_touch_mode() else "T FOR DIRECTIONS")
+		speaker += "  ·  " + ("TAP DIRECTIONS" if desk.is_touch_mode() else "T FOR DIRECTIONS")
 	save()
 
 func _close_visit(reported: bool) -> void:
@@ -925,6 +926,8 @@ func _start_fieldwork() -> void:
 	mode = "fieldwork"
 	if not _can_track_lead():
 		survey.tracked_lead = ""
+	if survey.tracked_lead.is_empty():
+		route_cue = ""
 	dispatch_odo = rig.get_status().odo
 	pickup_odo = dispatch_odo
 	drop_odo = dispatch_odo
@@ -967,28 +970,19 @@ func _recover_to_yard() -> void:
 	save()
 
 func _directions() -> void:
+	route_cue = ""
 	if fuel_can.en_route():
 		speak("DISPATCH",fuel_can.eta_text())
 		return
 	if fuel_can.needed(self):
 		speak("DISPATCH",rig.reserve_hint() if rig.reserve_fuel > .0001 else "Duane can bring diesel. Request a fuel can on the cab radio.")
 		return
-	var words: String = _road_note().get("instruction","")
-	if not words.is_empty():
-		if mode == "haul" and survey.tracked_lead.is_empty() and not words.contains(rig.dropoff.sign):
-			words += " You're delivering to %s." % rig.dropoff.sign
-		speak("DISPATCH",words)
+	var note := _road_note()
+	if not note.is_empty():
+		route_cue = note.get("next_instruction","")
+		speak("DISPATCH",note.instruction)
 	elif mode == "available":
 		speak("DISPATCH","Standing by when you're ready to take the contract.")
-	elif job.get("kind") == "passenger" and rig.phase == "passenger":
-		speak("DISPATCH",Rides.approach(job))
-	elif mode == "haul":
-		if job.has("sheriff_order") or rig.axle_fault: speak("DISPATCH",rig.dropoff.approach)
-		else: say(rig.dropoff.radio)
-	elif mode in ["return","invoice"]:
-		say("yard_dir")
-	else:
-		speak("DISPATCH",job.directions)
 
 func sync_survey_scene() -> void:
 	county.set_case_landmarks(campaign.landmarks())
@@ -1039,6 +1033,8 @@ func _arrival_talk_in() -> void:
 
 func _survey() -> void:
 	var pos: Vector3 = rig.get_truck_position()
+	if not route_cue.is_empty():
+		route_cue = _road_note().get("next_instruction","") if rig.in_cab else ""
 	_arrival_talk_in()
 	if received_pool_car and pos.distance_to(received_pool_car.global_position)>190 and not _near(received_pool_car.global_position,190):
 		_set_pool_receipt({})
@@ -1545,6 +1541,8 @@ func _clear_field_job() -> void:
 	pending_slips.append(_current_slip())
 	job = {}
 	mode = "available"
+	if survey.tracked_lead.is_empty():
+		route_cue = ""
 
 func _filing_blocker() -> String:
 	if job.has("sheriff_order") and not west_orders.locked: return "Lock West Hold 2 before filing the signed order."
@@ -1853,19 +1851,9 @@ func _road_note() -> Dictionary:
 		var stop := casework.lead_site()
 		var lead_note := {"title":"Next stop   /   " + casework.lead_label(),"instruction":casework.lead_instruction()}
 		if not stop.is_empty():
-			if stop == "last_cap":
-				var at: Vector3 = rig.get_truck_position()
-				var entrance := casework.lead_point(stop)
-				if at.z <= entrance.z and absf(at.x-County.CaseSites.ALDER_X) < 43.0:
-					lead_note.title = "Pencil note   /   Old logging road"
-					lead_note.instruction = "Past N5420, follow the striped stakes north along the old logging road."
-					if at.distance_to(county.story_point("last_cap")) < 23.0:
-						lead_note.instruction = "Park at the striped stakes. Step out and check the corner cap for Tou’s pencil."
-					return lead_note
 			var route := _route_note(stop)
 			if not route.is_empty():
-				lead_note = route
-			lead_note.instruction += " Your amber beacons flash as you approach %s." % casework.lead_label()
+				return route
 			return lead_note
 		# An observed lead can be called in from wherever the operator parked.
 		if mode == "available" or survey.can_report_unit():
@@ -1877,87 +1865,145 @@ func _road_note() -> Dictionary:
 	var note := _route_note()
 	if job.get("kind") == "field_visit" and rig.in_cab and (int(job.visit_step) >= 2 or note.is_empty()):
 		return {"title":job.title,"instruction":CountyVisits.instruction(job)}
-	if not active or mode != "fieldwork" or rig.phase != "scene" or fuel_can.needed(self):
-		return note
-	if job.get("kind") not in ["ditch","hazard","hold","passenger"]:
-		return note
-	var identity := "%s, plate %s." % [job.vehicle,job.plate]
-	if job.kind == "passenger":
-		identity += " %s is waiting by the car." % Rides.rider(job).person
-	var nearby := _pickup_talk_in()
-	if not nearby.is_empty():
-		return {"title":"Pickup   /   %s" % job.location,"instruction":nearby + " " + identity}
-	if note.is_empty():
+	if active and not rig.in_cab and mode == "fieldwork" and rig.phase == "scene" and job.get("kind") in ["ditch","hazard","hold","passenger"]:
+		var identity := "%s, plate %s." % [job.vehicle,job.plate]
+		if job.kind == "passenger":
+			identity += " %s is waiting by the car." % Rides.rider(job).person
 		return {"title":"Pickup   /   %s" % job.location,"instruction":identity}
-	note.instruction += " " + identity
 	return note
+
+func _pickup_landmark() -> String:
+	var label := str(job.location).get_slice(" · ",1)
+	if label.is_empty():
+		label = job.location
+	# Sighting slips can describe the vehicle in the location field.
+	if job.id in ["field_car","nose_car","walker_car","shoulder_car"]:
+		return "the pickup"
+	return label.get_slice(" (",0)
+
+func _local_directions(title: String, instruction: String) -> Dictionary:
+	return {"title":title,"instruction":instruction,"next_instruction":instruction}
 
 func _route_note(favor_site := "") -> Dictionary:
 	if not active or not rig.in_cab or fuel_can.needed(self):
 		return {}
 	var at: Vector3 = rig.get_truck_position()
-	var p := Vector2(at.x, at.z)
-	var in_yard: bool = county.yard_contains(p) and p.x < -4
-	var target := RoadDirections.DRIVEWAY
-	var landmark := "Brandt’s yard"
-	var title := "Route slip   /   Brandt yard"
-	var unmapped := false
-	var heading: float = fposmod(-rad_to_deg(rig.heading),360.0)
-	if favor_site.is_empty() and mode == "haul" and (rig.semi or rig.tanker or rig.axle_fault):
-		var apron := County.Dairy.APRON if rig.tanker else County.RiverLanes.LOT
-		var receiver := "Brzezinski milk house" if rig.tanker else "River Lanes truck stop"
-		if rig.axle_fault:
-			apron = County.East.LOT
-			receiver = "County highway garage · REPAIR 03"
-		if apron.grow(3).has_point(p):
-			return {"title":rig.dropoff.sign,"instruction":rig.dropoff.approach}
-		var center:Vector3 = rig.dropoff.center
-		var freight: Dictionary = current_road_map().cue(p,heading,Vector2(center.x,center.z),receiver)
-		freight.title = "Delivery   /   "+receiver
-		return freight
-	if county.alder_open and p.y < -478 and absf(p.x-441) < 43:
-		if mode == "fieldwork" and job.get("case_id") in ["line","ride"]:
-			return {}
-		return {"title":"Pencil note   /   Alder Cut","instruction":"Follow the stakes south to Swamp Road. County K is west of the barricade."}
+	var p := Vector2(at.x,at.z)
 	if not favor_site.is_empty():
-		var location: Vector3 = casework.lead_point(favor_site)
-		target = Vector2(location.x,location.z)
-		landmark = casework.lead_label()
-		title = "Unpaid stop   /   " + landmark
-	elif mode == "fieldwork" and not job.is_empty():
-		var location: Vector3 = county.resolve_point(job.point) if job.kind in ["looksee","field_visit"] else rig.job_site
-		target = Vector2(location.x, location.z)
-		unmapped = job.get("unmapped", false)
-		landmark = str(job.location).get_slice(" · ", 1)
-		if landmark.is_empty():
-			landmark = job.location
-		title = "Route slip   /   %04d" % int(job.number)
+		if favor_site == "last_cap":
+			return _logging_directions("last_cap",at)
+		var stop := casework.lead_point(favor_site)
+		var label := casework.lead_label()
+		return _directions_to(Vector2(stop.x,stop.z),label,"Unpaid stop   /   " + label)
+	if mode == "fieldwork" and not job.is_empty():
+		if job.get("case_id") in ["line","ride"]:
+			return _logging_directions("tou" if job.case_id == "ride" else "last_cap",at)
+		if rig.flowage:
+			var landing := County.Flowage.LANDING
+			var approach := "Park on the bank with the rear drum toward the ice."
+			if rig.flowage.west_salvage:
+				return _local_directions("West bank","Park on the solid west bank with the rear drum toward the ice.")
+			if landing.has_point(p):
+				return _local_directions("Dam landing",approach)
+			return _directions_to(landing.get_center(),"the marked landing","Dam landing",approach)
 		if job.kind == "passenger" and rig.phase == "passenger":
 			var drop := Rides.target(job)
-			target = Vector2(drop.x,drop.z)
-			landmark = Rides.destination(job)
-			var approach := Rides.local_approach(job,at)
-			if not approach.is_empty():
-				return {"title":"Passenger   /   " + landmark,"instruction":approach}
-	if not favor_site.is_empty() or (mode == "fieldwork" and not job.is_empty()):
-		if p.distance_to(target) < 23.0:
-			return {}
-		if in_yard:
+			var place := Rides.destination(job)
+			var title := "Passenger   /   " + place
+			if Rides.at_drop(job,at):
+				return _local_directions(title,Rides.local_approach(job,at))
+			return _directions_to(Vector2(drop.x,drop.z),place,title,Rides.drop_directions(job))
+		var site: Vector3 = county.resolve_point(job.point) if job.kind in ["looksee","field_visit"] else rig.job_site
+		var target := Vector2(site.x,site.z)
+		var marked: bool = is_instance_valid(pickup_triangle) and rig.phase == "scene"
+		return _directions_to(target,_pickup_landmark(),"Route slip   /   %04d" % int(job.number),"",job.get("unmapped",false),marked)
+	if mode == "haul":
+		return _delivery_directions(p)
+	var in_yard: bool = county.yard_contains(p) and p.x < -4
+	if mode == "available" and pending_slips.is_empty() and (in_yard or p.distance_to(RoadDirections.DRIVEWAY) < 90):
+		return {}
+	var title := "Office fax   /   Optional return" if mode == "available" else "Return   /   Office fax"
+	var approach := "Park by the OFFICE / FAX sign."
+	if job.get("case_id") == "ride" and not campaign.released:
+		approach = "Bear left by the office to EVIDENCE HOLD."
+	if in_yard:
+		return _local_directions(title,approach)
+	return _directions_to(RoadDirections.DRIVEWAY,"Brandt’s yard",title,approach)
+
+func _delivery_directions(p: Vector2) -> Dictionary:
+	var sign_text: String = rig.dropoff.sign
+	var title := "Delivery   /   " + sign_text
+	var approach: String
+	if rig.semi or rig.tanker or rig.axle_fault:
+		var center: Vector3 = rig.dropoff.center
+		var apron := County.RiverLanes.LOT
+		var place := "River Lanes"
+		approach = "Pull through the amber receiving lane beside the diner."
+		if rig.tanker:
+			apron = County.Dairy.APRON
+			place = "the Brzezinski milk house"
+			approach = "Stop inside the white stripes on the transfer pad."
+		elif rig.axle_fault:
+			apron = County.East.LOT
+			place = "the county highway garage"
+			approach = "Back into the striped REPAIR 03 pad."
+		title = "Delivery   /   %s · %s" % [place,sign_text]
+		if apron.has_point(p):
+			return _local_directions(title,approach)
+		return _directions_to(Vector2(center.x,center.z),place,title,approach)
+	match sign_text:
+		"WEST HOLD 2": approach = "Go through the west gate to WEST HOLD 2."
+		"EVIDENCE HOLD": approach = "Bear left by the office to EVIDENCE HOLD."
+		_: approach = "Bear right inside the gate to STORAGE."
+	if county.yard_contains(p) and p.x < -4:
+		return _local_directions(title,approach)
+	return _directions_to(RoadDirections.DRIVEWAY,"Brandt’s yard",title,approach)
+
+func _logging_directions(stop: String, at: Vector3) -> Dictionary:
+	var title := "Pencil note   /   Old logging road"
+	var entrance := casework.lead_point("last_cap")
+	var approach := "Follow the striped stakes north along the old logging road."
+	if stop == "tou":
+		approach += " Stop at the clearing beyond the stakes."
+	if absf(at.x-entrance.x) < 43.0 and at.z <= entrance.z:
+		var destination: Vector3 = county.story_point(stop)
+		if at.distance_to(destination) < 23.0:
+			approach = "Park at the striped stakes. Step out and check the corner cap for Tou’s pencil." if stop == "last_cap" else "Stop here at the clearing for Tou."
+		elif at.z < destination.z:
+			approach = "Follow the stakes south to the clearing."
+		return _local_directions(title,approach)
+	return _directions_to(Vector2(County.CaseSites.ALDER_X,entrance.z),"N5420 on Alder Cut",title,approach)
+
+func _directions_to(target: Vector2, landmark: String, title: String, approach := "", unmapped := false, marked_pickup := false) -> Dictionary:
+	var at: Vector3 = rig.get_truck_position()
+	var p := Vector2(at.x,at.z)
+	var heading := fposmod(-rad_to_deg(rig.heading),360.0)
+	var rejoin := ""
+	if county.alder_open and p.y < -478 and absf(p.x-County.CaseSites.ALDER_X) < 43:
+		# The striped stakes connect to the printed road at N5420.
+		rejoin = "Follow the stakes south to N5420."
+		p = Vector2(County.CaseSites.ALDER_X,casework.lead_point("last_cap").z)
+		heading = 180.0
+	elif county.yard_contains(p) and p.x < -4 and p.distance_to(target) > 10.0:
+		# The mapped driveway starts inside the gate. Keep the truck's real heading on it.
+		var driveway := Geometry2D.get_closest_point_to_segment(p,RoadDirections.DRIVEWAY,RoadDirections.JUNCTION)
+		if p.distance_to(driveway) > 6.0:
+			rejoin = "Pull up to the yard gate."
 			p = RoadDirections.DRIVEWAY
 			heading = 90.0
-	elif in_yard or (mode == "available" and p.distance_to(target) < 90):
-		return {}
-	elif mode == "available" and not pending_slips.is_empty():
-		title = "Office fax   /   Optional return"
-	elif mode == "haul":
-		title = "Return   /   %s" % rig.dropoff.sign
-	elif mode in ["return", "invoice"]:
-		title = "Return   /   Office fax"
-	var note := current_road_map().cue(p, heading, target, landmark, unmapped)
-	note.title = title
+	var note := current_road_map().cue(p,heading,target,landmark,unmapped,marked_pickup)
+	if not note.is_empty():
+		note.title = title
+		if not rejoin.is_empty():
+			note.instruction = rejoin + " " + str(note.instruction)
+			note.next_instruction = rejoin
+		if not approach.is_empty():
+			note.instruction += " " + approach
 	return note
 
 func _refresh() -> void:
+	if not rig.in_cab:
+		route_cue = ""
 	if is_instance_valid(pickup_triangle):
 		pickup_triangle.visible = mode == "fieldwork" and rig.phase == "scene"
 	var s: Dictionary = rig.get_status()
@@ -1992,7 +2038,7 @@ func _refresh() -> void:
 		county.drop_guide.position = rig.dropoff.center
 	var site := _site_action()
 	var rig_action: String = rig.action_id()
-	state = {"prompt":_prompt(site),"subtitle":caption.current(sub_time),"speaker":speaker,
+	state = {"prompt":_prompt(site),"subtitle":caption.current(sub_time),"speaker":speaker,"route_cue":route_cue,
 		"feedback":fuel_can.eta_text() if fuel_can.en_route() else (rig.info if rig.info_timer > 0 else ""),
 		"can_inspect_sighting":site == "inspect_sighting","can_wipe":site == "wipe_mirror",
 		"suggested_anchors":rig.assist,"action_prompts":action_prompts,"completed":completed,"heated_mirrors":account.owns("mirrors"),"aux_lamps":account.owns("lamps"),"spot_on":rig.spot_on,

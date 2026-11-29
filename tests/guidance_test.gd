@@ -28,6 +28,11 @@ func check_text(words: String, visible: bool) -> void:
 	check(not words.is_empty() and ("\n".join(surface.words).contains(words) == visible),
 		("Missing text: " if visible else "Unexpected text: ") + words)
 
+func check_driving_directions(words: String) -> void:
+	check(not words.is_empty(), "Dispatch should give a driving direction")
+	for detail: String in [game.job.plate,game.job.vehicle]:
+		check(words.findn(detail) < 0,"Driving directions repeated the ticket detail “" + detail + "”: " + words)
+
 func redraw() -> void:
 	surface.words.clear()
 	surface.queue_redraw()
@@ -94,7 +99,7 @@ func run() -> void:
 	check(game.rig.beacon_target.is_equal_approx(game.rig.job_site), "Accepting an ordinary job selects its pickup for proximity guidance")
 	var route := str(game._road_note().get("instruction", ""))
 	var procedure := str(game.state.progress)
-	check(game.job.plate in route and game.job.vehicle in route, "The talk-in should name the car on the current slip")
+	check_driving_directions(route)
 	check_text(route, false)
 	check_text(procedure, false)
 	# First contact enables the touch HUD on a desktop or headless runner.
@@ -142,24 +147,55 @@ func run() -> void:
 	check_text("BEACONS", false)
 	game.rig.set_spawn(game.rig.job_site + Vector3.BACK * 12.0)
 	key(KEY_T)
-	check(game.job.plate in game.subtitle and game.job.vehicle in game.subtitle,
-		"Asking again at the shoulder should identify the pickup")
+	check_driving_directions(game.subtitle)
 	var field: Dictionary = game.Dispatch.impossible(3,"level_field_car",Vector3(367,0,180),"farm","Kolpack Rd","west hay strip","Follow Kolpack south.")
 	game.accept(field)
-	game.rig.set_spawn(Vector3(400,0,140))
+	game.rig.set_spawn(Vector3(-100,0,0),-PI/2)
+	game._refresh()
+	await redraw()
+	await tap("talk_in")
+	var from_highway := game.subtitle
+	check(game.desk.page.is_empty() and "Highway 64" in from_highway and "Kolpack" in from_highway and "right" in from_highway,
+		"One tap from the driving HUD should give the turn off 64 and the side of the pickup")
+	check_driving_directions(from_highway)
+	var highway_cue := str(game.state.get("route_cue",""))
+	check(not highway_cue.is_empty(),"The directions shortcut starts the live cab cue")
+	game.rig.set_spawn(Vector3(400,0,80),PI)
+	game.sub_time = 0.0
+	game.rig.info_timer = 0.0
+	game._survey()
+	game._refresh()
+	var on_kolpack := str(game.state.get("route_cue",""))
+	check(not on_kolpack.is_empty() and on_kolpack != highway_cue and "Highway 64" not in on_kolpack,
+		"The cab cue updates after turning onto Kolpack without asking dispatch again")
+	await redraw()
+	check_text(on_kolpack,true)
+	key(KEY_T)
+	check("Highway 64" not in game.subtitle and "right" in game.subtitle,
+		"Requesting directions on the final road should give the side ahead")
+	game.rig.set_spawn(Vector3(400,0,140),PI)
 	game.sub_time = 0.0
 	game._survey()
 	check(is_instance_valid(game.pickup_triangle) and is_equal_approx(game.pickup_triangle.position.x,394.8),"field pickup has a visible triangle at the road edge on the car's side")
 	check("west shoulder" in game.subtitle and "90 feet" in game.subtitle,"dispatch calls the true shoulder and distance beyond it")
+	key(KEY_R)
+	await redraw()
 	key(KEY_T)
-	check(field.plate in game.subtitle and "triangle" in game.subtitle,"talk-in connects the assigned plate with the triangle")
+	check_driving_directions(game.subtitle)
+	check(game.desk.page.is_empty() and "right" in game.subtitle and "triangle" in game.subtitle,
+		"The radio shortcut returns to the cab with the triangle on the southbound truck's right")
 	game.rig.phase = "flared"
 	game._refresh()
 	check(not game.pickup_triangle.visible,"the roadside triangle clears after the operator marks the scene")
+	game.sightings._record("shoulder_car",Vector3(585,0,6),0.,game.completed,0.,"Highway 64")
+	game.accept(game.sightings.recovery_offer(5,game.county))
+	key(KEY_T)
+	check_driving_directions(game.subtitle)
+	check("Highway 64" in game.subtitle and game.subtitle.findn("sedan") < 0,
+		"The aftermath ticket's vehicle description should not become a spoken landmark")
 	game.accept(game.campaign.ticket(1002,"mail"))
 	key(KEY_T)
-	check(game.job.plate in game.subtitle and game.job.vehicle in game.subtitle,
-		"The talk-in should identify the carrier's wagon from its own slip")
+	check_driving_directions(game.subtitle)
 	game.rig.phase = "loaded"
 	game.mode = "haul"
 	key(KEY_T)

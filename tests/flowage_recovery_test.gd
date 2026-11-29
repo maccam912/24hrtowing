@@ -22,6 +22,8 @@ func run() -> void:
 	check(rig.flowage != null and rig.car_lamps.visible,"the case sedan is running on the frozen flowage")
 	var directions: Dictionary = game.current_road_map().nearest_section(Vector2(-434.,-85.))
 	check(directions.section.name=="River Rd","the east approach has a road in the printed road graph")
+	game._action("talk_in")
+	check("Highway 64" in game.subtitle and "River Rd" in game.subtitle and "Park on the bank" in game.subtitle,"the complete route ends at the wrecker landing")
 	# Drive from the highway through the actual turn and parking apron.
 	rig.set_spawn(Vector3(-393,0,0),PI/2)
 	drive_to(Vector3(-424,0,0))
@@ -31,6 +33,8 @@ func run() -> void:
 	drive_to(Vector3(-424,0,-143))
 	stop()
 	check(rig.flowage.supported(rig),"the drivable highway turn and landing allow a fully banked wrecker aimed toward the sedan")
+	game._action("talk_in")
+	check(game.subtitle.begins_with("Park on the bank") and "River Rd" not in game.subtitle,"a truck on the landing only needs parking directions")
 	var parked: Vector3 = rig.truck.position
 	var aim: float = rig.heading
 	game._action("interact")

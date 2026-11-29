@@ -20,7 +20,8 @@ func run() -> void:
 	rig.in_cab = true
 	game._refresh()
 	var talk_in: String = game._road_note().instruction
-	check("left" in talk_in and "north" in talk_in and "beacons" in talk_in and "Section 3" in talk_in,"the survey radio gives the real turn at the gate and the roadside landmarks")
+	check("left" in talk_in and "Swamp" in talk_in and "Section 3" in talk_in and "beacons" not in talk_in,
+		"the survey radio gives the route from the gate through Swamp Road to the marked turnout")
 	check(rig.beacon_target.distance_to(game.county.survey_pickup.position) < 7,"the tracked survey pickup drives the wrecker's proximity beacons")
 	game._action("radio")
 	await tap_control("respond")

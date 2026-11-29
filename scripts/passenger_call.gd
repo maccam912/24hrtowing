@@ -48,6 +48,12 @@ static func target(ticket: Dictionary) -> Vector3:
 		"highway_shop": return Highway.CURB
 		_: return Vector3(-71,0,14)
 
+static func drop_directions(ticket: Dictionary) -> String:
+	match rider(ticket).drop:
+		"memorial": return "Pull in at the blue H and stop by the NIGHT ENTRANCE."
+		"highway_shop": return "Pull up to the CREW DOOR."
+		_: return "Pull in under the FUEL sign and stop beside the pumps."
+
 static func at_drop(ticket: Dictionary, truck: Vector3) -> bool:
 	# Use the whole frontage between the highway shoulder and the front wall.
 	var lot := Rect2(-94,6.5,42,15.8)

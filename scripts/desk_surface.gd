@@ -26,6 +26,8 @@ const THUMB_GAP := 12.0
 const HUD_MARGIN := 20.0
 const TOP_ROW_Y := 16.0
 const TOP_ROW_HEIGHT := 94.0
+const COMPASS_WIDTH := 92.0
+const COMPASS_GAP := 9.0
 
 var desk
 var docs := Documents.new()
@@ -321,6 +323,8 @@ func _menu() -> void:
 	var width := minf(730, space-52)
 	var touch: bool = desk.is_touch_mode()
 	var height := 506 if touch else 452
+	if desk.page == "guidance":
+		height = mini(568,floori(dim.y-32))
 	var p := Rect2((space-width)*0.5,(dim.y-height)*0.5,width,height)
 	switch_face(p.grow(9),Color("#533f32"))
 	sheet(p,PAPER)
@@ -366,10 +370,15 @@ func _menu() -> void:
 			button("confirm_yard_recovery",Rect2(x+half+12,top,half,h),"Recover   ·   $%.2f" % charge,true)
 		"guidance":
 			collecting_terms = true
-			_guidance(Vector2(x,y+98),width-56)
+			var footer_y := p.end.y-(100 if touch else 68)
+			var pages := _guidance(Vector2(x,y+98),width-56,footer_y-y-106)
 			_paper_term_note(space,p.position.y+12)
-			button("close",Rect2(x,p.end.y-(100 if touch else 68),148,78 if touch else 44),"Back")
-			_term_lookup(Rect2(p.end.x-250,p.end.y-(100 if touch else 68),222,78 if touch else 44))
+			var key_height := 82 if touch else 44
+			button("close",Rect2(x,footer_y,148,key_height),"Back")
+			if pages > 1:
+				var label := "More" if desk.guidance_page+1 < pages else "First"
+				button("next_guidance",Rect2(x+160,footer_y,180,key_height),"%s  %d/%d" % [label,desk.guidance_page+1,pages])
+			_term_lookup(Rect2(p.end.x-250,footer_y,222,key_height))
 		"options":
 			text(Vector2(x,y+96), "FRAME RATE", MONO, 14, BLUE)
 			var current: int = int(drawn.get("frame_rate",desk.fps))
@@ -389,7 +398,7 @@ func _menu() -> void:
 			var line_y := y+94
 			var entries: Array
 			if desk.is_touch_mode():
-				entries = [["DRIVE","Hold either side of the wheel to steer. Hold GAS to accelerate. Pull the horn cord to sound the air horns."],["BRAKE / REV","Hold the brake to stop. Press it again from rest to back up."],["CAMERA","Tap CAB VIEW or CHASE VIEW to switch while driving."],["ON FOOT","Stop and tap EXIT CAB. Walk with the pad. Drag to look."],["SIDE PANEL","Hold WINCH to reel. Release it to let tension ease."],["DISPATCH","Tap RADIO to take a call or report a sighting."],["PAPER","PLAT and SLIP open a lap view while moving."]]
+				entries = [["DRIVE","Hold either side of the wheel to steer. Hold GAS to accelerate. Pull the horn cord to sound the air horns."],["BRAKE / REV","Hold the brake to stop. Press it again from rest to back up."],["CAMERA","Tap CAB VIEW or CHASE VIEW to switch while driving."],["ON FOOT","Stop and tap EXIT CAB. Walk with the pad. Drag to look."],["SIDE PANEL","Hold WINCH to reel. Release it to let tension ease."],["DISPATCH","Tap DIRECTIONS for your route. Tap RADIO for calls and reports."],["PAPER","PLAT and SLIP open a lap view while moving."]]
 			else:
 				entries = [["W A S D","Drive or walk. Use the mouse to look around."],["E","Step out, climb aboard, or use the point you face."],["SPACE","Brake in the cab. Hold at the side panel to winch."],["R   /   T","R opens the cab radio. T asks Arlene for directions."],["M   /   J","Open the plat book or tow slip. Press again to stow."],["C","Switch between chase and cab view while driving."],["ESC","Put down a document or open the truck log."]]
 			for entry in entries:
@@ -490,34 +499,47 @@ func _glance() -> void:
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE*unit)
 	hit("close",p)
 
-func _guidance(at: Vector2, width: float) -> void:
+func _guidance(at: Vector2, width: float, height: float) -> int:
+	var entries: Array[Dictionary] = []
 	var route: Dictionary = desk.road_note
 	if not route.is_empty():
-		at.y += _guidance_entry(at,width,route.title,route.instruction,route.get("maneuver",""))
+		entries.append(route)
 	var title := str(drawn.get("hint_title",""))
 	var instruction := str(drawn.get("hint_action",""))
 	if instruction.is_empty():
 		title = str(drawn.get("job",{}).get("title","Recovery procedure"))
 		instruction = str(drawn.get("progress",""))
 	if not instruction.is_empty():
-		at.y += _guidance_entry(at,width,title,instruction)
+		entries.append({"title":title,"instruction":instruction})
 	var prompt := str(drawn.get("prompt",""))
 	if not prompt.is_empty() and prompt != instruction:
 		var label := "Nearby action   /   USE" if desk.is_touch_mode() else "Nearby action   /   E"
 		if drawn.get("work_available",false):
 			label = "Winch control"
-		_guidance_entry(at,width,label,prompt)
+		entries.append({"title":label,"instruction":prompt})
 
-func _guidance_entry(at: Vector2, width: float, title: String, instruction: String, maneuver := "") -> float:
-	text(at,title.to_upper(),MONO,15,OXBLOOD)
-	var inset := 49.0 if not maneuver.is_empty() else 0.0
-	var body := at + Vector2(inset,7)
-	if not maneuver.is_empty():
-		_pencil_arrow(body+Vector2(-28,16),maneuver)
-	multiline(body+Vector2(0,subtle.get_ascent(21)),instruction,subtle,21,INK,width-inset)
-	var bottom := 7 + maxf(32,subtle.get_multiline_string_size(instruction,HORIZONTAL_ALIGNMENT_LEFT,width-inset,21).y)
-	rule(at.x,at.y+bottom+8,width,Color("#b4b7a9"))
-	return bottom+34
+	var pages: Array = [[]]
+	var used := 0.0
+	for entry in entries:
+		var maneuver := str(entry.get("maneuver",""))
+		var inset := 0.0 if maneuver.is_empty() else 49.0
+		var body_height := subtle.get_multiline_string_size(entry.instruction,HORIZONTAL_ALIGNMENT_LEFT,width-inset,21).y
+		var separator := 15 + maxf(32,body_height)
+		if used > 0 and used+separator > height:
+			pages.append([])
+			used = 0.0
+		pages.back().append({"entry":entry,"y":used,"inset":inset,"rule_y":used+separator})
+		used += separator+26
+	desk.guidance_page = posmod(desk.guidance_page,pages.size())
+	for row: Dictionary in pages[desk.guidance_page]:
+		var entry: Dictionary = row.entry
+		text(at+Vector2(0,row.y),str(entry.title).to_upper(),MONO,15,OXBLOOD)
+		var body := at+Vector2(row.inset,row.y+7)
+		if row.inset > 0:
+			_pencil_arrow(body+Vector2(-28,16),entry.maneuver)
+		multiline(body+Vector2(0,subtle.get_ascent(21)),entry.instruction,subtle,21,INK,width-row.inset)
+		rule(at.x,at.y+row.rule_y,width,Color("#b4b7a9"))
+	return pages.size()
 
 func _recovery_levers() -> void:
 	var width := minf(365,dim.x-32.)
@@ -577,18 +599,24 @@ func _hud() -> void:
 		draw_rect(Rect2(box.position,Vector2(2,box.size.y)),AMBER)
 		multiline(box.position+Vector2(10,5+subtle.get_ascent(size_prompt)),feedback,subtle,size_prompt,WHITE,length,-1,HORIZONTAL_ALIGNMENT_CENTER)
 	var words: String = str(drawn.get("subtitle","")).strip_edges()
+	var has_subtitle := not words.is_empty()
+	if words.is_empty() and feedback.is_empty() and drawn.get("in_cab",true):
+		words = drawn.get("route_cue","")
 	if not words.is_empty() and not desk.glance:
 		var available := minf(665,dim.x-90)
+		if not has_subtitle:
+			available = minf(available,ceilf(subtle.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x)+30)
 		var line_height := subtle.get_multiline_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,available-30,18).y
-		var height := maxf(73,32+line_height)
+		var height := maxf(73,32+line_height) if has_subtitle else line_height+14
 		var top := TOP_ROW_Y+TOP_ROW_HEIGHT+10 if desk.is_touch_mode() else dim.y-24-height
 		var box := Rect2((dim.x-available)*0.5,top,available,height)
 		hud_panels.append(box)
 		draw_rect(box,Color(0.035,0.048,0.055,0.86))
 		draw_rect(Rect2(box.position,Vector2(3,box.size.y)),AMBER)
-		var who := str(drawn.get("speaker","DISPATCH")).to_upper()
-		text(box.position+Vector2(15,17),who,MONO,13,AMBER)
-		multiline(box.position+Vector2(15,39),words,subtle,18,WHITE,box.size.x-30)
+		if has_subtitle:
+			var who := str(drawn.get("speaker","DISPATCH")).to_upper()
+			text(box.position+Vector2(15,17),who,MONO,13,AMBER)
+		multiline(box.position+Vector2(15,39 if has_subtitle else 7+subtle.get_ascent(18)),words,subtle,18,WHITE,box.size.x-30)
 	if not str(drawn.get("readable_fire_plate","")).is_empty() and not desk.is_touch_mode():
 		var read_key := Rect2(16,60,197,36)
 		hud_panels.append(read_key)
@@ -656,23 +684,33 @@ func _field_glasses() -> void:
 	draw_rect(plate,Color("#101417"))
 	fitted(plate,compass,MONO,18,CREAM)
 
+func _touch_camera_box() -> Rect2:
+	return Rect2(dim.x-HUD_MARGIN-TOP_ROW_HEIGHT-THUMB_GAP-140,TOP_ROW_Y,140,TOP_ROW_HEIGHT)
+
+func _dash_key(box: Rect2, key_label: String, caption: String) -> void:
+	hud_panels.append(box)
+	switch_face(box,RUBBER)
+	var key := Rect2(box.position+Vector2(6,5),Vector2(27,26))
+	switch_face(key,CREAM)
+	fitted(key,key_label,scaled,18,DARK)
+	fitted(box.grow_individual(-37,-2,-6,-2),caption,subtle,17,WHITE)
+
 func _driving_view() -> void:
 	var chase: bool = drawn.get("driving_view","chase") == "chase"
 	var right := dim.x-HUD_MARGIN
 	var destination := "CAB VIEW" if chase else "CHASE VIEW"
 	var camera_box: Rect2
 	if desk.is_touch_mode():
-		camera_box = Rect2(right-TOP_ROW_HEIGHT-THUMB_GAP-140,TOP_ROW_Y,140,TOP_ROW_HEIGHT)
+		camera_box = _touch_camera_box()
 		_control("camera",camera_box,destination)
 	else:
 		camera_box = Rect2(right-165,16,165,37)
-		hud_panels.append(camera_box)
-		switch_face(camera_box,RUBBER)
-		var key := Rect2(camera_box.position+Vector2(6,5),Vector2(27,26))
-		switch_face(key,CREAM)
-		fitted(key,"C",scaled,18,DARK)
-		fitted(camera_box.grow_individual(-37,-2,-6,-2), "Switch to cab" if chase else "Switch to chase",subtle,17,WHITE)
-	var compass := Rect2(camera_box.position.x-101,maxf(6, camera_box.get_center().y-(36 if chase else 20)),92,41)
+		_dash_key(camera_box,"C","Switch to cab" if chase else "Switch to chase")
+	var compass := Rect2(camera_box.position.x-COMPASS_WIDTH-COMPASS_GAP,maxf(6, camera_box.get_center().y-(36 if chase else 20)),COMPASS_WIDTH,41)
+	if not desk.is_touch_mode() and not desk.glance:
+		var route_key := Rect2(compass.position.x-COMPASS_GAP-135,16,135,37)
+		_dash_key(route_key,"T","Directions")
+		hit("talk_in",route_key)
 	hud_panels.append(compass)
 	_dash_compass(compass)
 	if chase:
@@ -708,9 +746,15 @@ func _dash_compass(box: Rect2) -> void:
 
 func _mobile() -> void:
 	var left := HUD_MARGIN
-	for tab in [["radio","RADIO"],["map","PLAT"],["slip","SLIP"]]:
-		_control(tab[0],Rect2(left,TOP_ROW_Y,118,TOP_ROW_HEIGHT),tab[1])
-		left+=118+THUMB_GAP
+	var tabs := [["radio","RADIO"],["map","PLAT"],["slip","SLIP"]]
+	var tab_width := 118.0
+	if drawn.get("in_cab",true) and not desk.glance:
+		tabs.insert(1,["talk_in","DIRECTIONS"])
+		var compass_left := _touch_camera_box().position.x-COMPASS_WIDTH-COMPASS_GAP
+		tab_width = minf(tab_width,(compass_left-left)/tabs.size()-THUMB_GAP)
+	for tab in tabs:
+		_control(tab[0],Rect2(left,TOP_ROW_Y,tab_width,TOP_ROW_HEIGHT),tab[1])
+		left+=tab_width+THUMB_GAP
 	var right := dim.x-HUD_MARGIN
 	var bottom := dim.y-HUD_MARGIN
 	if not str(drawn.get("readable_fire_plate","")).is_empty():

@@ -57,12 +57,19 @@ func ride_to_counter(call: Dictionary) -> void:
 	check(rig.phase == "passenger" and rig.survey_passenger.get_meta("model")==inside_model and rig.survey_passenger.get_node("AnimationPlayer").current_animation=="seated","restart keeps the rider and seated animation")
 	rig.in_cab = true
 	var curb: Vector3 = game.Rides.target(call)
-	rig.set_spawn(Vector3(curb.x,0,0))
+	rig.set_spawn(Vector3(curb.x,0,0),-PI/2)
 	game.sub_time = 0.0
 	game._survey()
 	check(game._site_action() != "let_out" and game.mode == "fieldwork","stopping on the highway does not drop anyone at a building")
 	check(game.speaker == "DRIVER" and game.subtitle == game.Rides.local_approach(call,rig.truck.position),"rider identifies their entrance before the turn")
-	check(game.subtitle == game._road_note().instruction,"asking for directions near the destination describes the frontage")
+	var frontage: String = {"memorial":"NIGHT ENTRANCE","highway_shop":"CREW DOOR","esker":"pumps"}[game.Rides.rider(call).drop]
+	game._action("talk_in")
+	check(game.speaker == "DISPATCH" and frontage in game.subtitle and "right" in game.subtitle,
+		"dispatch gives the eastbound arrival side and the passenger's entrance")
+	rig.set_spawn(Vector3(curb.x,0,0),PI/2)
+	game._action("talk_in")
+	check(frontage in game.subtitle and "left" in game.subtitle and call.vehicle not in game.subtitle,
+		"facing west reverses the arrival side while keeping the same frontage")
 	# Park at the edge of each frontage, outside the original narrow drop box.
 	var parking := Vector3(curb.x-17,0,9)
 	if game.Rides.rider(call).drop == "highway_shop": parking = Vector3(curb.x+22,0,17)

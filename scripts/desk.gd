@@ -29,6 +29,7 @@ var parts_page := 0
 var notes_page := 0
 var sighting_page := -1
 var transmission_page := 0
+var guidance_page := 0
 var scanner_open := false
 var broadcast_open := false
 var fps := 30
@@ -164,6 +165,7 @@ func _change_page(id: String) -> void:
 	fax_sheet = -1
 	sighting_page = -1
 	transmission_page = 0
+	guidance_page = 0
 	scanner_open = false
 	broadcast_open = false
 	_clear_controls()
@@ -286,6 +288,10 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		var choices: Array = surface.key_choices()
+		if event.physical_keycode == KEY_T and page == "radio" and "directions" in choices:
+			_activate("directions")
+			get_viewport().set_input_as_handled()
+			return
 		if choices.is_empty():
 			return
 		var focus := choices.find(surface.hover)
@@ -394,6 +400,10 @@ func _activate(id: String) -> void:
 			toggle_pause()
 		"guidance":
 			action.emit("guidance")
+		"next_guidance":
+			guidance_page += 1
+			surface.hit_boxes.clear()
+			surface.queue_redraw()
 		"yard_recovery":
 			if page == "pause":
 				show_document(id,state)
@@ -474,7 +484,7 @@ func _activate(id: String) -> void:
 		"take_visit","pass_visit","report_visit":
 			_change_page("")
 			action.emit(id)
-		"read_fire_plate":
+		"read_fire_plate", "talk_in":
 			action.emit(id)
 		"plat_pencil":
 			fire_leaf = -1

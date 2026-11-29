@@ -2,18 +2,22 @@ extends RefCounted
 ## The roads on Arlene's desk map, including the driveway through Brandt's gate.
 ## Positions are in the current county. Unprinted roads never enter the graph.
 
+const Speech := preload("res://scripts/county_speech.gd")
 const GATE := "Brandt yard"
 const DRIVEWAY := Vector2(-28, -64)
 const JUNCTION := Vector2(0, -64)
 const START := 0
 const FINISH := 1
+const ORDINALS := ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
 
 var graph := AStar2D.new()
 var sections: Array[Dictionary] = []
+var junctions := {}
 
 func build(roads: Array) -> void:
 	graph.clear()
 	sections.clear()
+	junctions.clear()
 	var streets: Array[Dictionary] = []
 	for road: Dictionary in roads:
 		var points: PackedVector2Array = road.points
@@ -39,7 +43,12 @@ func build(roads: Array) -> void:
 			if i > 0:
 				var a: Vector2 = points[i-1]
 				graph.connect_points(ids[a], ids[p])
-				sections.append({"name":street.name, "a":a, "b":p, "ids":[ids[a],ids[p]]})
+				var section := {"name":street.name, "a":a, "b":p, "ids":[ids[a],ids[p]]}
+				sections.append(section)
+				for endpoint: Vector2 in [a, p]:
+					if not junctions.has(endpoint):
+						junctions[endpoint] = []
+					junctions[endpoint].append(section)
 
 func nearest_section(p: Vector2, forward := Vector2.ZERO) -> Dictionary:
 	var best := INF
@@ -91,49 +100,131 @@ static func _turn(incoming: Vector2, outgoing: Vector2) -> String:
 func _street(a: Vector2, b: Vector2) -> String:
 	return nearest_section((a+b) * 0.5, a.direction_to(b)).section.name
 
-static func _cue(words: String, maneuver := "") -> Dictionary:
-	return {"instruction":words, "maneuver":maneuver}
+static func _cue(words: String, maneuver := "", next_instruction := "") -> Dictionary:
+	return {"instruction":words, "maneuver":maneuver, "next_instruction":words if next_instruction.is_empty() else next_instruction}
 
-func cue(position: Vector2, heading_degrees: float, destination: Vector2, landmark: String, unmapped := false) -> Dictionary:
+# Count a crossing only on the sides where another named road actually branches.
+# Brandt's private driveway has its own sign and isn't a numbered street turn.
+func _count_exits(point: Vector2, incoming: Vector2, road: String, exits: Dictionary) -> void:
+	var sides := {}
+	for section: Dictionary in junctions.get(point, []):
+		if section.name == road or section.name == GATE:
+			continue
+		var branch := point.direction_to(section.b if section.a == point else section.a)
+		if absf(incoming.dot(branch)) < 0.95:
+			sides[_turn(incoming, branch)] = true
+	for side: String in sides:
+		exits[side] += 1
+
+static func _junction_turn(point: Vector2, road: String, next: String, incoming: Vector2, outgoing: Vector2, exits: Dictionary) -> String:
+	if incoming.dot(outgoing) > 0.95:
+		return "Continue straight onto %s." % next
+	var side := _turn(incoming, outgoing)
+	if next == GATE:
+		return "Turn %s at the Brandt sign into the yard." % side
+	if road == GATE:
+		return "At the yard gate, turn %s onto %s and head %s." % [side, next, cardinal(outgoing)]
+	var count: int = exits[side]
+	var corner := " at the co-op" if point == Vector2.ZERO and next in ["Highway 64", "County K"] else ""
+	if count < 1 or count > ORDINALS.size():
+		return "Turn %s onto %s %s%s." % [side, next, cardinal(outgoing), corner]
+	return "Take the %s %s onto %s %s%s." % [ORDINALS[count-1], side, next, cardinal(outgoing), corner]
+
+static func _marker(shoulder: String, landmark: String) -> String:
+	var side := " on the %s shoulder" % shoulder if not shoulder.is_empty() else ""
+	var place := "" if landmark == "the pickup" else " by " + landmark
+	return "Look for the red triangle%s%s." % [side, place]
+
+static func _arrival(direction: Vector2, offset: Vector2, landmark: String, unmapped: bool, marked_pickup: bool) -> String:
+	if unmapped:
+		return "Watch the fire plates for %s beyond the edge of my plat." % landmark
+	var lateral_distance := absf(direction.cross(offset))
+	if marked_pickup:
+		return _marker(_turn(direction, offset) if lateral_distance > 2.0 else "", landmark)
+	if lateral_distance > 11.0:
+		return "Look beyond the %s shoulder at %s." % [_turn(direction, offset), landmark]
+	if lateral_distance > 2.0:
+		return "Look on the %s shoulder at %s." % [_turn(direction, offset), landmark]
+	return "Watch for %s." % landmark
+
+func cue(position: Vector2, heading_degrees: float, destination: Vector2, landmark: String, unmapped := false, marked_pickup := false) -> Dictionary:
 	if sections.is_empty():
 		return {}
+	# A slip can carry a fire number in parentheses after the place name.
+	var place := landmark.get_slice(" (", 0)
+	landmark = Speech.landmark(place) + landmark.substr(place.length())
 	var forward := Vector2.UP.rotated(deg_to_rad(heading_degrees))
 	var start := nearest_section(position, forward)
 	var end := nearest_section(destination)
-	var road: String = start.section.name
-	if unmapped and road == end.section.name:
-		if position.distance_to(start.point) > 14.0:
-			return _cue("That's off my sheet. Watch the fire plates for %s." % landmark)
-		return _cue("%s is missing from my plat. Watch the fire plates along %s." % [landmark, road])
-	if position.distance_to(start.point) > 10.0:
-		return _cue("%s lies %s of you. Get back to the road." % [road, cardinal(position.direction_to(start.point))])
+	var offset: Vector2 = destination - end.point
+	var off_road := position.distance_to(start.point) > 10.0
+	var to_stop := position.distance_to(destination)
+	if to_stop <= 2.0 or (off_road and to_stop < 10.0):
+		return _cue("You're at %s." % landmark)
+	if unmapped and off_road and start.section.name == end.section.name:
+		return _cue("That's off my sheet. Watch the fire plates for %s." % landmark)
+	if off_road and to_stop < 45.0 and start.section.name == end.section.name:
+		# Once across the shoulder on the destination side, the marker is behind us.
+		var from_road: Vector2 = position - start.point
+		if from_road.dot(offset) > 0.0:
+			return _cue("Look %s for %s." % [cardinal(position.direction_to(destination)), landmark])
 	var path := route_points(start, end)
-	if path.size() < 2:
-		return _cue("Watch both shoulders for %s." % landmark)
+	if path.is_empty():
+		return _cue("I can't trace a road through to %s on my plat." % landmark)
+	var rejoin := ""
+	if off_road:
+		rejoin = "Go %s to get back to the road at %s." % [cardinal(position.direction_to(start.point)), start.section.name]
+		if path.size() == 1:
+			var arrival := "Look %s for %s." % [cardinal(offset), landmark] if offset.length() > 2.0 else "Stop at %s." % landmark
+			if marked_pickup:
+				arrival = _marker(cardinal(offset), landmark)
+			return _cue(rejoin + " " + arrival, "ahead", rejoin)
+	if path.size() == 1 or (not off_road and start.section == end.section and start.point.distance_to(end.point) < 6.0):
+		# Alongside the stop, the shoulder is relative to the truck as it faces now.
+		return _cue(_arrival(forward, destination - position, landmark, unmapped, marked_pickup))
+
+	var steps := PackedStringArray()
+	var next_instruction := ""
+	var maneuver := "ahead"
 	var direction := path[0].direction_to(path[1])
 	var street := _street(path[0], path[1])
-	if forward.dot(direction) < -0.62:
-		return _cue("When clear, turn around. Head %s on %s." % [cardinal(direction), street], "around")
-	if absf(forward.cross(direction)) > 0.72:
-		var turn := _turn(forward, direction)
+	var travel := "Head %s on %s." % [cardinal(direction), street]
+	if street == GATE:
+		travel = "Pull into the yard at the Brandt sign." if end.section.name == GATE else "Pull up to the yard gate."
+	if off_road:
+		next_instruction = rejoin
+		steps.append(rejoin)
+		steps.append(travel)
+	elif forward.dot(direction) < -0.62:
+		maneuver = "around"
+		next_instruction = "Turn around. " + travel
+		steps.append(next_instruction)
+	elif absf(forward.cross(direction)) > 0.72:
+		maneuver = _turn(forward, direction)
+		next_instruction = "Turn %s onto %s and head %s." % [maneuver, street, cardinal(direction)]
 		if street == GATE:
-			return _cue("Turn %s at the Brandt sign into the yard." % turn, turn)
-		return _cue("Turn %s onto %s, heading %s." % [turn, street, cardinal(direction)], turn)
-	for i in range(1, path.size()-1):
+			next_instruction = "Turn %s at the Brandt sign into the yard." % maneuver
+		steps.append(next_instruction)
+	elif street != GATE or end.section.name == GATE:
+		steps.append(travel)
+
+	var exits := {"left":0, "right":0}
+	var distance := 0.0
+	for i in range(1, path.size() - 1):
+		distance += path[i-1].distance_to(path[i])
 		var outgoing := path[i].direction_to(path[i+1])
-		if direction.dot(outgoing) > 0.95:
-			continue
 		var next := _street(path[i], path[i+1])
-		var turn := _turn(direction, outgoing)
-		if street == GATE:
-			return _cue("At the yard gate, turn %s onto %s. Head %s." % [turn, next, cardinal(outgoing)], turn)
-		if path[0].distance_to(path[i]) > 75.0:
-			return _cue("Stay %s on %s. Next %s at %s." % [cardinal(direction), street, turn, "the Brandt sign" if next == GATE else next], "ahead")
-		if next == GATE:
-			return _cue("Turn %s at the Brandt sign into the yard." % turn, turn)
-		var corner := " at the co-op" if path[i].distance_to(Vector2.ZERO) < 1 else ""
-		return _cue("Turn %s%s onto %s, heading %s." % [turn, corner, next, cardinal(outgoing)], turn)
-	var offset: Vector2 = destination - end.point
-	if position.distance_to(end.point) < 60.0 and offset.length() > 2:
-		return _cue("Slow for %s. Check the %s shoulder." % [landmark, _turn(direction, offset.normalized())])
-	return _cue("Head %s on %s. Watch for %s." % [cardinal(direction), street, landmark], "ahead")
+		_count_exits(path[i], direction, street, exits)
+		if next != street:
+			var words := _junction_turn(path[i], street, next, direction, outgoing, exits)
+			steps.append(words)
+			if next_instruction.is_empty():
+				next_instruction = words
+				if distance < 75.0 and direction.dot(outgoing) <= 0.95:
+					maneuver = _turn(direction, outgoing)
+			exits = {"left":0, "right":0}
+		direction = outgoing
+		street = next
+	if street != GATE or unmapped:
+		steps.append(_arrival(direction, offset, landmark, unmapped, marked_pickup))
+	return _cue(" ".join(steps), maneuver, next_instruction)
