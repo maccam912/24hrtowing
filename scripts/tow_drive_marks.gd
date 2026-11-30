@@ -87,7 +87,7 @@ func _destination(game) -> Dictionary:
 		if stage == "haul_attached" and bool(game.Route2Mail.state(game.job).get("missed_straight", false)):
 			var check_pt: Vector2 = game.Route2Mail.KOLPACK_CHECK_POINT
 			return Parking.pose(Vector3(check_pt.x, 0.0, check_pt.y), Vector3.FORWARD)
-	if game.mode != "fieldwork":
+	if game.mode != "fieldwork" or game.job.get("kind") in Parking.VISIT_KINDS:
 		return Parking.destination(game)
 	var car: Node3D = game.rig.car
 	if not is_instance_valid(car): return {}

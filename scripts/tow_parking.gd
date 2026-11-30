@@ -5,6 +5,7 @@ const Roof := preload("res://scripts/coop_roof.gd")
 const Tutorial := preload("res://scripts/tutorial_tow.gd")
 const Sites := preload("res://scripts/county_sites.gd")
 const TOW_KINDS := ["ditch", "hazard", "hold"]
+const VISIT_KINDS := ["looksee", "field_visit"]
 
 static func enabled(game) -> bool:
 	if not game.active or not game.desk.started or game.finale.active or game.fuel_can.en_route() or game.rig.fuel <= 0.0:
@@ -14,14 +15,26 @@ static func enabled(game) -> bool:
 	if not game.tow_guidance:
 		return false
 	if not game.job.is_empty():
-		return game.job.get("kind") in TOW_KINDS
-	return game.mode == "available" and game.survey.tracked_lead.is_empty() and not game.pending_slips.is_empty() and game.pending_slips.back().get("kind") in TOW_KINDS
+		return game.job.get("kind") in TOW_KINDS or game.job.get("kind") in VISIT_KINDS
+	if game.mode == "available" and game.survey.tracked_lead.is_empty() and not game.pending_slips.is_empty():
+		var kind: String = game.pending_slips.back().get("kind", "")
+		return kind in TOW_KINDS or kind in VISIT_KINDS
+	return false
 
 static func pose(point: Vector3, forward: Vector3, reverse_in := false) -> Dictionary:
 	return {"point":Vector3(point.x,0,point.z), "forward":forward.slide(Vector3.UP).normalized(), "reverse_in":reverse_in}
 
 static func destination(game) -> Dictionary:
 	var rig = game.rig
+	if game.mode == "fieldwork" and game.job.get("kind") in VISIT_KINDS:
+		# Leave room to walk to the evidence, with the truck clear of the
+		# porch, loading dock and closed boat ramp. These calls have no car.
+		match str(game.job.get("id", "")):
+			"n5104": return pose(Vector3(429,0,336),Vector3.RIGHT)
+			"parish": return pose(Vector3(10,0,67),Vector3.BACK)
+			"landing": return pose(Vector3(game.County.Flowage.ROAD_X,0,-149),Vector3.FORWARD)
+			"dryhouse": return pose(Vector3(11,0,-212),Vector3.FORWARD)
+		return {}
 	if game.mode == "haul":
 		return _delivery(rig)
 	if game.job.has("sheriff_order") and not game.west_orders.locked:

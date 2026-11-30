@@ -67,9 +67,62 @@ func run() -> void:
 	game.accept(game.campaign.ticket(1050,"commission"))
 	game._refresh()
 	check(not guide.visible, "a non-towing investigation keeps its own directions")
+	check_looksee_guides(slips.slice(0,4))
 	game.free()
-	if not failures: print("CHECKS PASSED — tutorial override, rerouting, ordinary pickup poses, paperwork and guide lifecycle")
+	if not failures: print("CHECKS PASSED — tutorial override, rerouting, ordinary pickup poses, look-see parking, paperwork and guide lifecycle")
 	quit(int(failures>0))
+
+func check_looksee_guides(history: Array) -> void:
+	var tickets := [game.Dispatch.looksee(40)]
+	for seed_value in 3:
+		tickets.append(game.CountyVisits.offer(seed_value,history,41+seed_value,-1))
+	var guide = game.drive_marks
+	for ticket: Dictionary in tickets:
+		rig.set_spawn(game.SPAWN,-PI/2)
+		rig.in_cab = true
+		game.tow_guidance = false
+		game.accept(ticket)
+		game._refresh()
+		check(not guide.visible and not is_instance_valid(rig.car),"look-see %s starts without a tow or forced guide" % ticket.id)
+		game._action("settings_tow_guidance")
+		check(guide.visible and guide.path.size() > 8 and guide.mesh.get_surface_count() == 1,
+			"enabling the guide draws a road route for %s without a casualty" % ticket.id)
+		if not guide.visible: continue
+		var goal: Vector3 = guide.parking.point
+		check(goal.distance_to(ticket.point) < 25. and not guide.parking.reverse_in,
+			"%s parks near the visit instead of the office or a winching setup" % ticket.id)
+		park_as_guided()
+		var query := PhysicsShapeQueryParameters3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(2.9,2.0,10.5)
+		query.shape = box
+		query.collision_mask = rig.bumper_query.collision_mask
+		check(not Parking._obstacle(rig,query,rig.truck.global_basis,goal-guide.parking.forward*.85),
+			"%s leaves both bumpers clear of buildings and site equipment" % ticket.id)
+		rig.in_cab = false
+		game._refresh()
+		check(not guide.visible,"stepping out at %s clears the driving line" % ticket.id)
+		rig.in_cab = true
+		game._refresh()
+		check(guide.visible and guide.parking.point == goal,"returning to the cab preserves %s parking" % ticket.id)
+		resume_shift()
+		# Test sessions do not write the separate cab-options file.
+		game.tow_guidance = true
+		game._refresh()
+		guide = game.drive_marks
+		check(guide.visible and guide.parking.point == goal,
+			"continuing a saved %s restores its active guide" % ticket.id)
+		game._action("settings_tow_guidance")
+		check(not guide.visible,"turning the assist off clears %s marks" % ticket.id)
+		game.tow_guidance = true
+		game.pending_slips.clear()
+		game._clear_field_job()
+		game._refresh()
+		check(guide.visible and guide.parking.point.distance_to(game.County.Sites.OFFICE_DOOR) < 10.,
+			"reported %s guides its unfiled paperwork to the office" % ticket.id)
+		game.pending_slips.clear()
+		game._refresh()
+		check(not guide.visible,"filing %s clears the final route" % ticket.id)
 
 func park_as_guided() -> void:
 	var pose: Dictionary = game.drive_marks.parking
