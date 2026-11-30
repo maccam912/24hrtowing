@@ -100,6 +100,8 @@ static func _approach(game, nav: Roads, start: Vector2, goal: Vector2, hood: Vec
 	var points := PackedVector2Array()
 	var roll := -hood if reverse_in else hood
 	var lead := goal - roll * 6.0
+	# A selected favor can take the operator away from an active recovery.
+	var at_pickup: bool = game.mode == "fieldwork" and game.casework.guided_stop().is_empty()
 	if Roof.TRUCK_PAD.has_point(goal) and hood.x < -.8:
 		if start.x > 81.0 or (start.x > goal.x and start.y < 4 and Vector2.UP.rotated(-game.rig.heading).x < -.45):
 			points = PackedVector2Array([Vector2(46, 0), Vector2(35, -5.25), Vector2(31.2, -6.9)])
@@ -124,7 +126,7 @@ static func _approach(game, nav: Roads, start: Vector2, goal: Vector2, hood: Vec
 			points.append(Vector2(-28, goal.y))
 		else:
 			points.append(Vector2(-24, goal.y))
-	elif game.rig.flowage and goal.y < -108 and goal.x < -415:
+	elif at_pickup and game.rig.flowage and goal.y < -108 and goal.x < -415:
 		if game.rig.flowage.west_salvage:
 			# The west side of a legacy pull can be reached from the west end
 			# of the highway bridge, without sending the wrecker over the ice.
@@ -135,18 +137,18 @@ static func _approach(game, nav: Roads, start: Vector2, goal: Vector2, hood: Vec
 			points.append_array(PackedVector2Array([Vector2(road_x, goal.y + 15),
 					Vector2(road_x, goal.y + 9), Vector2(road_x + 3, goal.y + 3),
 					Vector2(road_x + 10, goal.y)]))
-	elif game.mode == "fieldwork" and game.job.get("case_id") == "mail" and reverse_in:
+	elif at_pickup and game.job.get("case_id") == "mail" and reverse_in:
 		var lane_z := County.HOFFMANN_LANE_END.y
 		var side := -1. if start.y < lane_z else 1.
 		points.append_array(PackedVector2Array([Vector2(400,lane_z+side*40.),
 				Vector2(405,lane_z+side*30.), Vector2(408,lane_z+side*21.),
 				Vector2(408,lane_z+side*12.), Vector2(406.5,lane_z+side*6.),
 				Vector2(402,lane_z+side*1.6), Vector2(397,lane_z),Vector2(393,lane_z)]))
-	elif game.mode == "fieldwork" and game.job.get("site") == "fire_hall":
+	elif at_pickup and game.job.get("site") == "fire_hall":
 		# Stay on the road side of the casualty until clear of the tanker bay.
 		points.append_array(PackedVector2Array([Vector2(96, 0), Vector2(105, 6.4),
 				Vector2(114, 15), Vector2(121, goal.y), lead]))
-	elif game.mode == "fieldwork" and game.rig.semi and (start.y - goal.y) * hood.y > -18.:
+	elif at_pickup and game.rig.semi and (start.y - goal.y) * hood.y > -18.:
 		# Both folded tractors face back toward River Lanes. Sweep out on the
 		# open east turnout before lining the rear drum up in front of the cab.
 		var s := signf(hood.y)
@@ -154,6 +156,15 @@ static func _approach(game, nav: Roads, start: Vector2, goal: Vector2, hood: Vec
 		for delta: Vector2 in [Vector2(0, 24), Vector2(3, 13), Vector2(11, 7),
 				Vector2(17, 0), Vector2(17, -9), Vector2(11, -14), Vector2(4, -12)]:
 			points.append(Vector2(road_x + delta.x, goal.y + s * delta.y))
+	elif game.sightings.standstill.phase == "en_route":
+		# Turn in from Main on the road side of the cars, clear of their stalls and the pumps.
+		var side := -1. if start.x < goal.x else 1.
+		var lane := LANE_WIDTH_FROM_CENTER * -side
+		var radius := goal.y - lane
+		points.append(Vector2(goal.x + side * (radius + 6.),0.))
+		for angle: float in [0.,PI/8,PI/4,3*PI/8,PI/2]:
+			points.append(goal + Vector2(side*radius*(1.-sin(angle)),-radius*cos(angle)))
+		return points
 	elif County.RiverLanes.BAY.has_point(goal):
 		var north_entry := hood.y > 0
 		points.append_array(PackedVector2Array([Vector2(-608, -12 if north_entry else 114),

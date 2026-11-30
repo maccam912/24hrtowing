@@ -864,12 +864,16 @@ func _can_track_lead() -> bool:
 	return job.get("case_id","") != campaign.chapter()
 
 func finish_favor(chapter: String) -> void:
-	if survey.tracked_lead == chapter and casework.lead_site().is_empty():
+	# Resume the paying ticket, or keep an independent stop marked through the radio call.
+	if mode != "available" and survey.tracked_lead == chapter and casework.lead_site().is_empty():
 		survey.tracked_lead = ""
 
 func _radio_contact() -> Dictionary:
 	if not rig.in_cab:
 		return {}
+	# Finish the explicitly selected survey stop even if a paid visit has its own radio contact.
+	if survey.tracked_lead == "unit" and case_due() and survey.can_report_unit():
+		return {"id":"report_unit","label":"Report Unit 38 and rod case"}
 	if Route2Mail.can_reply(job):
 		return {"id":"mail_reply_menu","label":"Route 2 wagon"}
 	if mode == "fieldwork" and job.get("kind") == "field_visit":
@@ -893,17 +897,20 @@ func _radio_contact() -> Dictionary:
 		return {"id":"report_farm","label":"Report the empty Hoffmann place"}
 	return casework.contact()
 
+func case_needs_wrecker() -> bool:
+	if mode != "available" or not rig.rollback_active: return false
+	var detail := case_offer
+	if detail.is_empty() and case_due() and Campaign.DETAILS.has(campaign.chapter()):
+		detail = campaign.ticket(1001 + completed + pending_slips.size())
+	return not RollbackDeck.supports(detail)
+
 func case_lock() -> String:
 	if mode != "available":
 		return ""
-	if rig.rollback_active:
-		var detail := case_offer
-		if detail.is_empty() and case_due() and Campaign.DETAILS.has(campaign.chapter()):
-			detail = campaign.ticket(1001 + completed + pending_slips.size())
-		if not detail.is_empty() and not RollbackDeck.supports(detail):
-			if detail.get("case_id") == "mail":
-				return Route2Mail.WRECKER_ONLY_LINE
-			return "Collect the wrecker at Brandt’s yard for this call."
+	if case_needs_wrecker():
+		if campaign.chapter() == "mail":
+			return Route2Mail.WRECKER_ONLY_LINE
+		return "Collect the wrecker at Brandt’s yard for this call."
 	if campaign.chapter() == "unit":
 		if survey.pending_order() != "hold":
 			return ""
@@ -1353,7 +1360,7 @@ func _interact() -> void:
 			say("light" if talked_twice else "kowalski_swamp")
 			talked_twice = true
 		"offer_ride":
-			if rig.get_truck_position().distance_to(rig.get_witness_position()) > 23.0:
+			if rig.get_truck_position().distance_to(rig.get_witness_position()) > Rides.BOARDING_RANGE:
 				show_message("DRIVER","Can you bring the passenger door a little closer?")
 				return
 			if rig.offer_front_seat():
@@ -2330,10 +2337,19 @@ func _refresh() -> void:
 	state.merge(_contract_hint(site,tutorial_step,tutorial_available))
 	state["tow_work_bounds"] = work_mark.screen_bounds(rig.eyes)
 	state["guided_cab"] = drive_marks.visible and rig.driving_view == "cab"
+	var case_stop: String = casework.guided_stop() if guide_enabled and rig.in_cab else ""
+	var visit_report: bool = job.get("kind") == "field_visit" and state.radio_contact.get("id") == "report_visit" and case_stop.is_empty()
+	state["guide_radio"] = guide_enabled and rig.in_cab and (case_stop == "radio" or visit_report)
+	if case_stop.is_empty() and rig.in_cab and mode == "fieldwork" and rig.phase == "passenger" and Rides.at_drop(job,rig.get_truck_position()) and not rig.is_stopped() and state.feedback.is_empty():
+		state.feedback = "Passenger drop  ·  Stop anywhere here"
 	if drive_marks.visible and state.feedback.is_empty() and tutorial_step.is_empty() and action_prompts != "off":
-		if rig.is_stopped() and (rig.at_dropoff() or drive_marks.in_parking_spot(rig)):
-			state.feedback = "Tap EXIT CAB to step out." if desk.is_touch_mode() else "Press E to step out."
-		elif not rig.at_dropoff():
+		var at_delivery: bool = case_stop.is_empty() and rig.at_dropoff()
+		if rig.is_stopped() and (at_delivery or drive_marks.in_parking_spot(rig)):
+			if sightings.standstill.is_active():
+				state.feedback = sightings.standstill.LOG_PARK
+			elif site != "let_out":
+				state.feedback = "Tap EXIT CAB to step out." if desk.is_touch_mode() else "Press E to step out."
+		elif not at_delivery:
 			state.feedback = drive_marks.driving_instruction(rig)
 	if not tutorial_step.is_empty() and action_prompts != "off" and state.feedback.is_empty():
 		state.feedback = state.hint_action
@@ -2354,8 +2370,6 @@ func _refresh() -> void:
 		state.feedback = "E   "+_prompt(site)
 	state["passenger_drop"] = site == "let_out"
 	state["tou_button"] = {"tou":"OFFER RIDE","unlock":"UNLOCK","release":"SIGN OUT"}.get(site,"") if job.get("case_id") == "ride" else ""
-	if rig.in_cab and mode == "fieldwork" and rig.phase == "passenger" and Rides.at_drop(job,rig.get_truck_position()) and not rig.is_stopped() and state.feedback.is_empty():
-		state.feedback = "Passenger drop  ·  Stop anywhere here"
 	state["tower_height"] = casework.tower_height
 	state.merge(rig.recovery_view(),true)
 	state["tower_top"] = casework.tower_height == County.CaseSites.TANK_PLATFORM

@@ -86,14 +86,16 @@ func invalidate_pickup() -> void:
 # Keep the chosen approach and bumper for the life of this casualty, including
 # when the operator gets out, asks for directions or turns the guide off.
 func _destination(game) -> Dictionary:
+	if game.sightings.standstill.is_active():
+		var standstill = game.sightings.standstill
+		return Parking.pose(standstill.PARKING,Vector3.BACK)
+	var case_stop: String = game.casework.guided_stop()
+	if not case_stop.is_empty(): return game.casework.stop_parking(case_stop)
 	if game.mode == "fieldwork" and game.job.get("case_id") == "ride":
 		if game.job.has("tou_boarding"): return {}
 		var tou: Vector3 = game.casework.tou_position()
 		# Keep the passenger door facing the clearing and the ring in view.
 		return Parking.pose(Vector3(game.County.CaseSites.ALDER_X,0,tou.z+8.),Vector3.FORWARD)
-	if game.casework.seeking_pencil():
-		var stakes: Vector3 = game.county.story_point("last_cap")
-		return Parking.pose(Vector3(game.County.CaseSites.ALDER_X,0,stakes.z),Vector3.FORWARD)
 	if game.Route2Mail.active(game.job):
 		var stage: String = game.Route2Mail.stage_of(game.job)
 		if stage in ["detaching_roll", "lifting"]:
@@ -107,6 +109,13 @@ func _destination(game) -> Dictionary:
 			return Parking.pose(Vector3(check_pt.x, 0.0, check_pt.y), Vector3.FORWARD)
 	if game.mode != "fieldwork" or game.job.get("kind") in Parking.VISIT_KINDS:
 		return Parking.destination(game)
+	if game.job.get("kind") == "passenger":
+		if game.rig.phase == "boarding": return {} # The passenger is still walking to the stopped truck.
+		if game.rig.phase == "passenger":
+			var curb: Vector3 = game.Rides.target(game.job)
+			if game.Rides.rider(game.job).drop == "esker":
+				curb.z -= 3. # Stop on the road side of the pumps with room for the passenger door.
+			return Parking.pose(curb,Vector3.RIGHT)
 	var car: Node3D = game.rig.car
 	if not is_instance_valid(car): return {}
 	if car.get_instance_id() != _pickup_car_id:

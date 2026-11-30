@@ -271,7 +271,8 @@ static func _survey_door(vehicle: Node3D, width: float, base: float, front_foot:
 	door.beam(c,d,.044,.043,HOLD_BODY)
 	door.box(Vector3(-.078,.37,1.05),Vector3(.042,.032,.14),STEEL)
 	door.box(Vector3(-.16,.63,.12),Vector3(.22,.11,.16),HOLD_BODY)
-	K.label(hinge,"TAMARACK COUNTY\nSURVEY UNIT 38",Vector3(-.06,.24,.57),.103,Color("#283a32"),Vector3(0,-PI/2,0))
+	var lettering := K.label(hinge,"TAMARACK COUNTY\nSURVEY UNIT 38",Vector3(-.06,.24,.57),.103,Color("#283a32"),Vector3(0,-PI/2,0))
+	lettering.name = "UnitNumber"
 	door.finish()
 
 static func close_driver_door(vehicle: Node3D) -> void:

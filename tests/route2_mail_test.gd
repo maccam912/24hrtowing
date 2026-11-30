@@ -159,6 +159,10 @@ func check_section3_route2_full_and_edges() -> void:
 	# Reconnect to sound tow point and strap on wheel-lift.
 	var sound_pt: Vector3 = rig.eyelet_point(rig.nearest_eyelet())
 	stand(sound_pt + Vector3(0, 0, 0.7), sound_pt)
+	game.tow_guidance = true
+	game._refresh()
+	check(game.work_mark.visible and game.work_mark.global_position.distance_to(sound_pt) < .2,
+		"after the first eye breaks the work mark moves to the sound tow point")
 	check(rig.context_text() == "Hook the sound tow point", "sound tow point shows exact reconnect prompt")
 	rig.interact()
 	check(game.Route2Mail.stage_of(game.job) == "reconnected" and rig.phase == "rigged", "reconnect advances cleanly without second flare")
@@ -218,6 +222,10 @@ func check_section3_route2_full_and_edges() -> void:
 	var before_lift_snap: Dictionary = JSON.parse_string(JSON.stringify(game.saved_data))
 	game._recover_to_yard()
 	check(game.Route2Mail.stage_of(game.job) == "waiting_approach" and is_instance_valid(rig.car) and rig.car.position.distance_to(loose_pos) < 1.0, "yard recovery pre-lift leaves one recoverable wagon in the field")
+	game.tow_guidance = true
+	game._refresh()
+	check(game.drive_marks.visible and game.drive_marks.parking.point.distance_to(loose_pos) < 22.,
+		"the drive guide leads back to the loose wagon after yard recovery")
 
 	# Restore pre-lift, walk toward wagon on foot -> lift + 4 tire prints + immediate STORAGE arrival + Kowalski call on foot!
 	game._restore(before_lift_snap)
@@ -293,6 +301,10 @@ func check_section3_route2_full_and_edges() -> void:
 		game.stored.append({"number": 900 + game.stored.size(), "route": "bridge", "variant": 1, "plate": "TST %03d" % game.stored.size(), "vin": "OVERFLOW%03d" % game.stored.size()})
 	var intake_pos: Vector3 = game.route2.intake_wagon.global_position
 	stand(intake_pos + Vector3(0, 0, 2.2), intake_pos)
+	game.tow_guidance = true
+	game._refresh()
+	check(game.work_mark.visible and game.work_mark.global_position.distance_to(intake_pos+Vector3.UP*1.05) < .2,
+		"at the storage posts the work mark identifies the wagon waiting for intake")
 	check(game._site_action() == "mail_intake" and game._prompt("mail_intake") == "Check RUH 220 into storage", "intake prompt matches exact wording even when yard is full")
 	game._action("interact")
 	check(game.mode == "invoice" and bool(game.job.get("county_overflow", false)), "full yard routes RUH 220 to county overflow at intake")

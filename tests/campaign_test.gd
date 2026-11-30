@@ -137,6 +137,10 @@ func inspect_at(id: String, point: Vector3) -> void:
 	check(point.is_finite() and game._site_action() == id, "field interaction available at " + id)
 	game._action("interact")
 
+func check_work_mark(point: Vector3, label: String) -> void:
+	game._refresh()
+	check(game.work_mark.visible and game.work_mark.global_position.distance_to(point) < .2, label)
+
 func glass_lindquist_section() -> void:
 	# Same stick channel used by the touch controls. Swipes use the ordinary
 	# look calculation, with a smaller angle through the field glasses.
@@ -147,6 +151,7 @@ func glass_lindquist_section() -> void:
 	var height: float = game.casework.tower_height
 	check(height > 3.0 and height < game.County.CaseSites.TANK_PLATFORM and not game.campaign.has_tower_note(),"the first rungs are climbed manually")
 	resume_shift()
+	game.tow_guidance = true
 	var heading: float = rig.camera_yaw
 	game._physics_process(DT)
 	check(is_equal_approx(game.casework.tower_height,height) and rig.eyes.current,"continue on the same rung without moving")
@@ -158,6 +163,8 @@ func glass_lindquist_section() -> void:
 		game._physics_process(DT)
 	game.desk.stick = Vector2.ZERO
 	check(game._site_action()=="tower_glass" and not game.campaign.has_tower_note(),"reaching the tank does not enter an observation")
+	var ladder: Vector3 = game.county.story_point("tower_ladder")
+	check_work_mark(ladder+Vector3(-.30,35.65,-.50), "the tower marker moves to the field glasses on the shelf")
 	game._action("interact")
 	check(game._site_action()=="tower_lower" and rig.eyes.fov < 15 and not game.campaign.has_tower_note(),"looking through glasses in the wrong direction leaves the notebook blank")
 	var toward: Vector3 = rig.eyes.global_position.direction_to(game.county.story_point("hoffmann_field"))
@@ -167,8 +174,13 @@ func glass_lindquist_section() -> void:
 	game._physics_process(DT)
 	check(game._site_action()=="tower_note" and not game.campaign.has_tower_note(),"aim at the blue sedan and lane before using the glasses to record it")
 	resume_shift()
+	game.tow_guidance = true
 	check(game.casework.glasses and game._site_action()=="tower_note","the view and the unrecorded observation survive quitting on the landing")
+	var car: Vector3 = game.county.story_point("hoffmann_field")
+	var lane: Vector3 = game.county.surface_point(Vector3(car.x,0,game.county.HOFFMANN_LANE_END.y))
+	check_work_mark(car.lerp(lane,.5), "through the glasses the marker frames the field car and the lit lane")
 	game._action("interact")
+	check_work_mark(ladder, "a recorded tower observation directs the climb back down")
 	check(game.campaign.evidence.has("hoffmann_field") and game._site_action()=="tower_lower","deliberately record the sedan and lane once")
 	game.desk.stick = Vector2.DOWN
 	for tick in 510:
@@ -197,14 +209,24 @@ func file_unit() -> void:
 	use_contact("take_case")
 	check(game.job.kind == "hold" and game.job.get("heavy_recovery", false),"deputy issued a heavy custody order")
 	check("Directions & next action" in game.state.story_next, "the first custody ticket is an active case")
-	inspect_at("sign",rig.get_witness_position())
+	game.tow_guidance = true
+	game._refresh()
+	check(game.drive_marks.visible and game.drive_marks.parking.point.distance_to(game.job.point) < 32.,
+		"accepting the survey hold guides the wrecker back to Unit 38")
+	var deputy: Vector3 = rig.get_witness_position()
+	rig.in_cab = false
+	stand(deputy+Vector3.BACK,deputy)
+	check_work_mark(deputy+Vector3.UP*1.15, "the hold starts with Kowalski's signature")
+	inspect_at("sign",deputy)
 	game.desk.dismiss()
+	check_work_mark(game.county.hold_tripod_point()+Vector3.UP*.84, "signing the custody card marks the survey tripod")
 	inspect_at("tripod",game.county.hold_tripod_point())
 	game._recovered("hold")
 	game._dropped()
 	rig.set_spawn(game.SPAWN,-PI/2)
 	var latch: Vector3 = game.county.bay_latch_point()
 	stand(latch+Vector3(1.1,0,-1.1),latch)
+	check_work_mark(latch, "delivering Unit 38 marks the chain before the fax")
 	game._action("interact")
 	check(game.bay_locked and game.held, "Unit 38 secured before filing")
 	file_at_office()
@@ -231,8 +253,23 @@ func fit_equipment(id: String) -> void:
 func file_farm() -> void:
 	use_contact("ask_farm")
 	use_contact("take_case")
+	game.tow_guidance = true
+	game._refresh()
+	check(game.drive_marks.visible and game.drive_marks.parking.point.distance_to(game.job.point) < 25.,
+		"the accepted Hoffmann welfare check has a driving route")
+	if game.drive_marks.visible:
+		rig.set_spawn(game.drive_marks.parking.point)
 	for id: String in ["house","farm_ring"]:
-		inspect_at(id,game.county.story_point(id))
+		var point: Vector3 = game.county.story_point(id)
+		rig.in_cab = false
+		stand(point+Vector3.BACK,point)
+		check_work_mark(point, "the accepted Hoffmann visit marks " + id)
+		inspect_at(id,point)
+	check_work_mark(rig.cab_door_point(), "the completed Hoffmann inspection marks the cab for the report")
+	rig.in_cab = true
+	game._refresh()
+	check(not game.drive_marks.visible and game._radio_contact().get("id") == "report_farm",
+		"the road route clears when the operator can radio the Hoffmann report")
 	use_contact("report_farm")
 	check(game.state.story_next == "File your completed case slip at the yard fax.", "a reported field visit still needs its story slip filed")
 	file_at_office()
@@ -241,7 +278,18 @@ func follow_detail(id: String) -> void:
 	check(game._radio_contact().is_empty(), "taking the call alone cannot report " + id)
 	match id:
 		"commission":
-			inspect_at("tower_ladder",game.county.story_point("tower_ladder"))
+			game.tow_guidance = true
+			game._refresh()
+			var ladder: Vector3 = game.county.story_point("tower_ladder")
+			check(game.drive_marks.visible and game.drive_marks.parking.point.distance_to(ladder) < 25.,
+				"the accepted commission drives to the Esker tower")
+			if game.drive_marks.visible:
+				rig.set_spawn(game.drive_marks.parking.point)
+			rig.in_cab = false
+			stand(ladder+Vector3.BACK,ladder)
+			check_work_mark(ladder, "the tower approach marks its east ladder")
+			inspect_at("tower_ladder",ladder)
+			check_work_mark(ladder+Vector3.UP*game.County.CaseSites.TANK_PLATFORM, "on the ladder the marker indicates the catwalk")
 			glass_lindquist_section()
 		"bridge":
 			check(game.job.get("recovery")=="ice" and game.rig.car.position.distance_to(Vector3(-477,-2,-135))<2,"the running sedan sits in the middle of the flowage")

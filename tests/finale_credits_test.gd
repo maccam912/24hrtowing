@@ -155,9 +155,23 @@ func run() -> void:
 	# Choose cab view before accepting so credits restore the exact chosen view.
 	game._action("camera")
 	var view: String = game.rig.driving_view
+	game._action("settings_tow_guidance")
 	game._action("standstill_accept")
 	check(game.sightings.standstill.phase == "en_route" and is_instance_valid(game.sightings.standstill.car_1), "accepting stages the two parked cars at Esker Fuel & Food")
 	check(game.state.story_status == "County standstill" and driving_camera(), "status reflects the active county standstill")
+
+	var guide = game.drive_marks
+	check(guide.visible and guide.mesh.get_surface_count() == 1, "accepting the standstill paints the drive to Fuel & Food")
+	if guide.parking.is_empty():
+		game.free()
+		quit(1)
+		return
+	var marked_park: Dictionary = guide.parking.duplicate()
+	game.rig.in_cab = false
+	game._refresh()
+	check(game.work_mark.visible and game.work_mark.target_for(game).is_equal_approx(game.rig.cab_door_point()),
+		"the standstill directs a walking operator back into the cab")
+	game.rig.in_cab = true
 
 	# Out-of-sight parking gives repositioning guidance without arming the hold.
 	game.rig.set_spawn(Vector3(-48.0, 0.0, 17.8), -PI * 0.5)
@@ -170,8 +184,14 @@ func run() -> void:
 	check(game.sightings.standstill.phase == "en_route", "the hold waits when the wrecker's nose is in the empty car's path")
 
 	# Park properly facing the cars, assemble, and wait for Arlene's instruction.
-	park_at_esker()
+	game.rig.set_spawn(marked_park.point,atan2(-marked_park.forward.x,-marked_park.forward.z))
+	game.rig.stop_motion()
+	game._refresh()
+	check(game.sightings.standstill.in_staging_area(game) and game.sightings.standstill.facing_cars(game),
+		"the guide parks clear of the stalls with the cab facing both cars")
+	check(not str(game.state.feedback).contains("step out"), "the finale asks the driver to stay in the cab")
 	step_frames(10, STEP_30)
+	check(not guide.visible, "the guide clears once the parked truck starts the standstill")
 	check(game.sightings.standstill.phase == "assemble", "parking facing the cars arms county assembly")
 	for i in 900:
 		game._physics_process(STEP_30)

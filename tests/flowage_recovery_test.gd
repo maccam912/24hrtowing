@@ -72,7 +72,16 @@ func run() -> void:
 	stand(panel-rig.truck.global_basis.x*.65,panel)
 	check(rig.flowage.west_salvage and rig.action_id()=="ice_repack","an old partly hauled car can be recovered from its nearest solid bank")
 	rig.interact()
-	rig.set_spawn(Vector3(-512.,0.,-135.),PI/2)
+	rig.set_spawn(Vector3(-520.,0.,0.),PI/2)
+	rig.in_cab = true
+	game.tow_guidance = true
+	game._refresh()
+	var guide = game.drive_marks
+	check(guide.visible and guide.mesh.get_surface_count() == 1 and guide.parking.point.x < rig.Flowage.WEST_EDGE,
+		"a restored partial pull has a marked approach from the west end of the bridge")
+	if guide.visible:
+		rig.set_spawn(guide.parking.point,atan2(-guide.parking.forward.x,-guide.parking.forward.z))
+	check(rig.flowage.supported(rig) and rig._reaches(), "the legacy west-bank stop keeps the wheels ashore and the car within reach")
 	rig.in_cab = false
 	await use_panel()
 	check(rig.phase=="cable" and rig.car.position.x == -496.,"rewinding an old westward pull preserves the car's position and VIN")

@@ -83,7 +83,7 @@ func run() -> void:
 	check(not guide.visible and not game.work_mark.visible, "filing removes the final marker")
 	game.accept(game.campaign.ticket(1050,"commission"))
 	game._refresh()
-	check(not guide.visible, "a non-towing investigation keeps its own directions")
+	check(guide.visible and guide.parking.point.distance_to(game.county.story_point("tower_ladder")) < 35., "the investigation guides the truck to the Esker tower")
 	check_looksee_guides(slips.slice(0,4))
 	game.free()
 	if not failures: print("CHECKS PASSED — tutorial override, rerouting, ordinary pickup poses, look-see parking, paperwork and guide lifecycle")

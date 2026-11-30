@@ -38,6 +38,7 @@ const STRIPE_X := -62.55
 const CARS_FOCUS := Vector3(-60.5, 0.7, 17.8)
 const SQUAD_POS := Vector3(-68.0, 0.0, -9.2)
 const PLOW_POS := Vector3(-42.0, 0.0, -8.8)
+const PARKING := Vector3(-59,0,8.5)
 const CAR_STALLS := Rect2(-65.65,14.45,7.65,6.85)
 
 const NUDGE_1_TIME := 5.0

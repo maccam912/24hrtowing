@@ -227,7 +227,14 @@ func set_bay_locked(value: bool) -> void:
 func hold_tripod_point() -> Vector3:
 	return Vector3(318.5, ground_height(318.5,-413), -413)
 
+func survey_door_label() -> Label3D:
+	if is_instance_valid(survey_pickup) and survey_pickup.is_inside_tree():
+		return survey_pickup.get_node_or_null("DriverDoor/UnitNumber") as Label3D
+	return null
+
 func survey_door_point() -> Vector3:
+	var label := survey_door_label()
+	if label: return label.global_position
 	var point := resolve_point(survey_point)
 	point.y = ground_height(point.x,point.z)
 	return point + Vector3(-1.03,.94,-.46).rotated(Vector3.UP,survey_yaw)

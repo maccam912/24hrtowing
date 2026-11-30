@@ -4,6 +4,7 @@ const Speech := preload("res://scripts/county_speech.gd")
 const Memorial := preload("res://scripts/memorial_hospital.gd")
 const FuelStore := preload("res://scripts/fuel_store.gd")
 const Highway := preload("res://scripts/tamarack_highway.gd")
+const BOARDING_RANGE := 23.0
 const RIDERS := [
 	{"id":"switchboard","person":"Relief switchboard operator","model":0,"drop":"memorial","reason":"Her starter quit on the way to the night desk.","pickup":"Thanks. They can cover my switchboard till I get there. Night entrance, please.","arrival":"That's the right door. I can see Ruth still at the desk."},
 	{"id":"creamery","person":"Creamery sampler","model":1,"drop":"esker","reason":"His ride turned back. Mai has the number for the next milk truck.","pickup":"I've got the milk truck's route written down. A lift to Mai's pay phone would do it.","arrival":"There's the phone. If I catch his next stop he'll take me the rest of the way."},

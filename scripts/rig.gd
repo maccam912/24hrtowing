@@ -1380,6 +1380,11 @@ func action_id() -> String:
 	if at_door(): return "enter"
 	return ""
 
+func cab_door_point() -> Vector3:
+	var handle := Truck.DOOR_HANDLE
+	if truck.to_local(foot).x < 0.: handle.x = -handle.x
+	return body.to_global(handle)
+
 func at_door() -> bool:
 	var side := truck.to_local(foot).x
 	if absf(side)<.58:

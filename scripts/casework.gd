@@ -2,6 +2,7 @@ extends RefCounted
 
 const Campaign := preload("res://scripts/county_case.gd")
 const Sites := preload("res://scripts/county_case_sites.gd")
+const Parking := preload("res://scripts/tow_parking.gd")
 const PassengerWalk := preload("res://scripts/passenger_walk.gd")
 const TOU_BOARDING_RANGE := 23.0
 const ANGIE_ENTER_AT := 7.85
@@ -57,10 +58,14 @@ func contact() -> Dictionary:
 func ready_to_report() -> bool:
 	return not report_label(game.job.get("case_id","")).is_empty()
 
-func seeking_pencil() -> bool:
-	if campaign.evidence.has("last_cap"): return false
-	if game.mode == "fieldwork" and game.job.get("case_id") == "line": return true
-	return game.survey.tracked_lead == "line" and lead_site() == "last_cap"
+func accepted_stop() -> String:
+	if game.mode != "fieldwork":
+		return ""
+	match game._current_case_id():
+		"farm": return "radio" if not report_label("farm").is_empty() else "house"
+		"commission": return "radio" if campaign.has_tower_note() else "tower_ladder"
+		"line": return "radio" if campaign.evidence.has("last_cap") else "last_cap"
+	return ""
 
 func report_label(chapter: String) -> String:
 	match chapter:
@@ -111,6 +116,66 @@ func lead_point(site_id: String) -> Vector3:
 		"carrier_prints": return game.county.story_point("mailboxes") + Vector3(-1.5,0,3.4)
 		"last_cap": return Vector3(Sites.ALDER_X-4.2,0,-466)
 	return Vector3.INF
+
+# A selected observation can interrupt another ticket without changing that ticket's rig or phase.
+func guided_stop() -> String:
+	if tower_height >= 0.0 and campaign.has_tower_note():
+		return "tower_ladder"
+	if not game.survey.tracked_lead.is_empty():
+		var field_stop := lead_site()
+		if not field_stop.is_empty():
+			return field_stop
+		if game.survey.tracked_lead == "unit" and game.survey.can_report_unit():
+			return "radio"
+		if game.mode == "available":
+			if game.case_needs_wrecker(): return "wrecker"
+			return "radio" if game.case_lock().is_empty() else "parts"
+	return accepted_stop()
+
+func stop_parking(stop: String) -> Dictionary:
+	match stop:
+		"survey_pickup":
+			# Pull alongside the turnout while leaving the door and boot prints clear.
+			return Parking.pose(game.county.resolve_point(game.county.survey_point) + Vector3(-4,0,6),Vector3.RIGHT)
+		"house","carrier_prints":
+			return Parking.pose(Vector3(429,0,336),Vector3.RIGHT)
+		"tower_ladder":
+			return Parking.pose(Vector3(34,0,-65.9),Vector3.RIGHT)
+		"last_cap":
+			var stakes: Vector3 = game.county.story_point("last_cap")
+			return Parking.pose(Vector3(Sites.ALDER_X,0,stakes.z),Vector3.FORWARD)
+		"parts","wrecker":
+			return Parking.office()
+	return {}
+
+func stop_target(stop: String) -> Vector3:
+	var rig = game.rig
+	var target := Vector3.INF
+	match stop:
+		"survey_pickup":
+			target = game.county.rod_case_point() if game.survey.notes.has("unit") else game.county.survey_door_point()
+		"house":
+			if not game.survey.notes.has("house"):
+				target = game.county.story_point("house")
+			elif not game.survey.notes.has("farm_ring"):
+				target = game.county.story_point("farm_ring")
+		"tower_ladder":
+			if tower_height >= 0.0: return tower_mark()
+			target = game.county.story_point("tower_ladder")
+		"carrier_prints","last_cap":
+			target = game.county.story_point(stop)
+		"wrecker":
+			target = game.fleet.door()
+		"parts":
+			if game.County.Sites.inside_office(rig.foot):
+				return game.FAX + Vector3.UP*.2
+			target = game.County.Sites.OFFICE_DOOR + Vector3.UP*1.25
+	# When the next step is on the radio, or still a drive away, show how to reach the cab.
+	if target.is_finite() and rig.flat_distance(rig.foot,target) < 85.0:
+		return target
+	if game.County.Sites.inside_office(rig.foot):
+		return game.County.Sites.OFFICE_DOOR + Vector3.UP*1.25
+	return rig.cab_door_point()
 
 func lead_instruction() -> String:
 	var chapter := campaign.chapter()
@@ -208,6 +273,18 @@ func tower_action() -> String:
 
 func _lit_lane(sedan: Vector3) -> Vector3:
 	return game.county.surface_point(Vector3(sedan.x,0,game.county.HOFFMANN_LANE_END.y))
+
+func tower_mark() -> Vector3:
+	var ladder: Vector3 = game.county.story_point("tower_ladder")
+	if tower_height < 0.0 or campaign.has_tower_note():
+		return ladder
+	if tower_height < Sites.TANK_PLATFORM:
+		return ladder + Vector3.UP * Sites.TANK_PLATFORM
+	if not glasses:
+		# The field glasses rest on the shelf at the east service landing.
+		return ladder + Vector3(-.30,35.65,-.50)
+	var sedan: Vector3 = game.county.story_point("hoffmann_field")
+	return sedan.lerp(_lit_lane(sedan), .5)
 
 func _detail_fov(camera: Camera3D) -> float:
 	# Leave enough horizontal room for the lane when the viewport is narrow.

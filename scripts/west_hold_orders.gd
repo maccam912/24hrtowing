@@ -49,6 +49,9 @@ func receive(ticket: Dictionary, clock: String, odo: float, car: Node3D) -> void
 func can_release(completed: int) -> bool:
 	return current.has("filed_at") and completed > int(current.filed_at)
 
+func awaiting_handoff(game) -> bool:
+	return game.mode == "available" and game.job.is_empty() and game.pending_slips.is_empty() and can_release(game.completed)
+
 func sign_release(clock: String, completed: int) -> void:
 	current.released = clock
 	current.release_signature = SIGNATURE

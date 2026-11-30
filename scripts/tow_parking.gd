@@ -15,14 +15,10 @@ static func enabled(game) -> bool:
 		return true
 	if not game.tow_guidance:
 		return false
-	if game.casework.seeking_pencil() or game.job.get("case_id") == "ride":
-		return true
-	if not game.job.is_empty():
-		return game.job.get("kind") in TOW_KINDS or game.job.get("kind") in VISIT_KINDS
-	if game.mode == "available" and game.survey.tracked_lead.is_empty() and not game.pending_slips.is_empty():
-		var kind: String = game.pending_slips.back().get("kind", "")
-		return kind in TOW_KINDS or kind in VISIT_KINDS
-	return false
+	if game.sightings.standstill.is_active():
+		return game.sightings.standstill.phase == "en_route" or not game.rig.in_cab
+	return not game.job.is_empty() or not game.survey.tracked_lead.is_empty() \
+		or not game.pending_slips.is_empty() or game.west_orders.awaiting_handoff(game)
 
 static func pose(point: Vector3, forward: Vector3, reverse_in := false) -> Dictionary:
 	return {"point":Vector3(point.x,0,point.z), "forward":forward.slide(Vector3.UP).normalized(), "reverse_in":reverse_in}
@@ -30,10 +26,12 @@ static func pose(point: Vector3, forward: Vector3, reverse_in := false) -> Dicti
 static func destination(game) -> Dictionary:
 	var rig = game.rig
 	if game.mode == "fieldwork" and game.job.get("kind") in VISIT_KINDS:
+		if game.job.get("kind") == "field_visit" and int(game.job.visit_step) >= 2:
+			return {} # The findings are ready for the cab radio wherever the truck is parked.
 		# Leave room to walk to the evidence, with the truck clear of the
 		# porch, loading dock and closed boat ramp. These calls have no car.
 		match str(game.job.get("id", "")):
-			"n5104": return pose(Vector3(429,0,336),Vector3.RIGHT)
+			"n5104": return game.casework.stop_parking("house")
 			"parish": return pose(Vector3(10,0,67),Vector3.BACK)
 			"landing": return pose(Vector3(game.County.Flowage.ROAD_X,0,-149),Vector3.FORWARD)
 			"dryhouse": return pose(Vector3(11,0,-212),Vector3.FORWARD)
@@ -42,8 +40,11 @@ static func destination(game) -> Dictionary:
 		return _delivery(rig)
 	if game.casework.returning_tou():
 		return pose(game.County.Bay.RELEASE_PARK,Vector3.LEFT)
-	if game.job.has("sheriff_order") and not game.west_orders.locked:
+	if (game.job.has("sheriff_order") and not game.west_orders.locked) or game.west_orders.awaiting_handoff(game):
 		return pose(Vector3(-73,0,-64),Vector3.RIGHT)
+	return office()
+
+static func office() -> Dictionary:
 	# Stop with the hood clear of the evidence shed post beside the office.
 	return pose(Sites.OFFICE_DOOR + Vector3(3.,0.,-7.8), Vector3.LEFT)
 
@@ -68,6 +69,15 @@ static func pickup(game) -> Dictionary:
 	var rig = game.rig
 	var site: Vector3 = rig.job_site
 	var nose := Vector3.FORWARD.rotated(Vector3.UP,rig.job_yaw)
+	if rig.kind == "passenger":
+		# Stop alongside the rider, facing so the passenger door opens onto their shoulder.
+		var rider: Vector3 = rig.get_witness_position()
+		var road := _road_at(game,rider)
+		var center := Vector3(road.point.x,0,road.point.y)
+		var axis: Vector2 = road.section.a.direction_to(road.section.b)
+		var hood := Vector3(axis.x,0,axis.y)
+		if hood.cross(Vector3.UP).dot(rider-center) < 0.: hood = -hood
+		return pose(center + hood.cross(Vector3.UP)*Routes.LANE_WIDTH_FROM_CENTER,hood)
 	if Tutorial.matches(game.job) or rig.roof:
 		var pocket := Roof.TRUCK_PAD.get_center()
 		return pose(Vector3(pocket.x,0,pocket.y),Vector3.LEFT)

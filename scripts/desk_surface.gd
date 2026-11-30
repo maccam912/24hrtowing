@@ -429,7 +429,7 @@ func _menu() -> void:
 			var guide_y := row2+height_key+row_gap
 			var guide_on := bool(drawn.get("tow_guidance",false))
 			button("settings_tow_guidance",Rect2(x,guide_y,208,height_key),"Tow guide   /   %s" % ("On" if guide_on else "Off"),guide_on)
-			multiline(Vector2(x+222,guide_y+(31 if touch else 19)),"Marks the route, parking spot and next action. On for the tutorial. Try following the signs on your next call.",print_face,18,INK,width-278)
+			multiline(Vector2(x+222,guide_y+(31 if touch else 19)),"Cream arrows mark parking and the next action on jobs and tracked favors. Always on for the tutorial.",print_face,18,INK,width-278)
 			button("close",Rect2(x,p.end.y-(90 if touch else 67),155,height_key),"Back")
 			button("privacy",Rect2(x+width-248,p.end.y-(90 if touch else 67),192,height_key),"Privacy policy")
 		"help":
@@ -781,6 +781,11 @@ func _driving_view() -> void:
 		var route_key := Rect2(compass.position.x-COMPASS_GAP-135,16,135,37)
 		_dash_key(route_key,"T","Directions")
 		hit("talk_in",route_key)
+		if drawn.get("guide_radio",false):
+			var radio_key := Rect2(route_key.position + Vector2.DOWN*(route_key.size.y+4),route_key.size)
+			_dash_key(radio_key,"R","Radio")
+			_guide_corners(radio_key)
+			hit("radio",radio_key)
 	hud_panels.append(compass)
 	_dash_compass(compass)
 	var meter := Rect2(compass.position.x,compass.end.y+1,COMPASS_WIDTH,49)
@@ -822,7 +827,9 @@ func _mobile() -> void:
 		var compass_left := _touch_camera_box().position.x-COMPASS_WIDTH-COMPASS_GAP
 		tab_width = minf(tab_width,(compass_left-left)/tabs.size()-THUMB_GAP)
 	for tab in tabs:
-		_control(tab[0],Rect2(left,TOP_ROW_Y,tab_width,TOP_ROW_HEIGHT),tab[1])
+		var box := Rect2(left,TOP_ROW_Y,tab_width,TOP_ROW_HEIGHT)
+		_control(tab[0],box,tab[1])
+		if tab[0] == "radio" and drawn.get("guide_radio",false): _guide_corners(box)
 		left+=tab_width+THUMB_GAP
 	var right := dim.x-HUD_MARGIN
 	var bottom := dim.y-HUD_MARGIN
@@ -894,6 +901,14 @@ func _control(id: String, r: Rect2, caption: String) -> void:
 	var pressed: bool = desk.is_down(id) or (id == "brake" and desk.is_down("reverse"))
 	CabControls.paint(self,id,r,caption,pressed)
 	hit(id,r)
+
+func _guide_corners(box: Rect2) -> void:
+	for x: float in [-1.,1.]:
+		for y: float in [-1.,1.]:
+			var corner := box.get_center()+box.size*.5*Vector2(x,y)
+			var points := PackedVector2Array([corner-Vector2(x*10,0),corner,corner-Vector2(0,y*10)])
+			draw_polyline(points,INK,5.)
+			draw_polyline(points,CREAM,3.)
 
 func arrow(center: Vector2,scale_px: float,colour: Color,right: bool) -> void:
 	var side := 1 if right else -1

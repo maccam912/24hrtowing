@@ -51,6 +51,7 @@ func new_shift(seed_value: int) -> void:
 	game._refresh()
 
 func run_visit(id: String) -> void:
+	game.tow_guidance = true
 	var ordinary: Dictionary = game.rotation_offer.duplicate()
 	check(game.visit_offer.id == id,"ordinary tow and optional check reach the radio together")
 	game._action("radio")
@@ -80,6 +81,9 @@ func run_visit(id: String) -> void:
 		face(target+offset*4)
 		check(game._site_action() != "visit_stop","the wrong view cannot identify "+id)
 		face(target)
+		game._refresh()
+		check(game.work_mark.visible and game.work_mark.target_for(game).is_equal_approx(target),
+			"field marker follows the current physical evidence for %s/%d" % [id,step])
 		if id == "dryhouse" and step == 0:
 			game._action("interact")
 			check(game.job.visit_step == 0,"an unobserved pair of flashes cannot be called a signal")
@@ -91,10 +95,16 @@ func run_visit(id: String) -> void:
 		check(int(game.job.visit_step) == step+1,"on-site finding advances "+id+" without issuing pay")
 		if step == 0:
 			resume_shift()
+			game.tow_guidance = true
 			check(game.job.id == id and int(game.job.visit_step)==1,"a half-checked visit survives a restart")
 	check(game._radio_contact().is_empty(),"dispatch needs the truck radio")
+	game._refresh()
+	check(game.work_mark.visible and game.work_mark.target_for(game).distance_to(rig.truck.position)<5.,
+		"the second finding sends the operator back to the cab")
 	rig.in_cab = true
 	game._refresh()
+	check(not game.drive_marks.visible and game.state.guide_radio and game._radio_contact().id=="report_visit",
+		"the report moves guidance from the completed visit to RADIO")
 	game._action("radio")
 	await tap_control("report_visit")
 	check(game.mode=="available" and game.pending_slips.size() == 1 and game.visit_offer.is_empty(),"explicit report closes and pays exactly one check")
