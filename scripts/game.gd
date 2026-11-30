@@ -1715,10 +1715,8 @@ func _file_invoice() -> void:
 		if slips.back().get("case_id") == "angie":
 			speak("DISPATCH","When you’re back in the cab, Brandt, give me a call. I’ve been talking to the plow drivers.")
 		elif tutorial_filed:
-			speak("DISPATCH","Co-op slip received. You’re on your own now, Brandt. Radio me from the cab when you’re ready.")
+			speak("DISPATCH","Co-op slip received. Back to the truck, Brandt. Radio me from the cab for your next contract.")
 			speaker += "  ·  TUTORIAL COMPLETE"
-			if not tow_guidance:
-				rig.show_note("For marked routes on later tows, open Cab settings → Assists → Tow guide.",8.0)
 		else:
 			show_message("DISPATCH","Standing by, Brandt. Call when you're ready.")
 	sync_survey_scene()
@@ -1897,7 +1895,7 @@ func _contract_hint(site: String, tutorial_step: String, tutorial_available: boo
 	if not survey.tracked_lead.is_empty():
 		return {"hint_title":"Next stop · " + casework.lead_label(),"hint_action":casework.lead_instruction()}
 	if not tutorial_step.is_empty():
-		return {"hint_title":TutorialTow.TITLE,"hint_action":tutorial_step}
+		return {"hint_title":"Next contract" if TutorialTow.awaiting_contract(self) else TutorialTow.TITLE,"hint_action":tutorial_step}
 	if sightings.standstill.is_active():
 		return {"hint_title":"County standstill · Fuel & Food","hint_action":sightings.standstill.hint_instruction(self)}
 	match mode:
@@ -2261,7 +2259,7 @@ func _refresh() -> void:
 	var site := _site_action()
 	var rig_action: String = rig.action_id()
 	var tutorial_available := TutorialTow.available(self)
-	var tutorial_step := TutorialTow.instruction(self,site,rig_action,s.hint) if TutorialTow.matches(job) else ""
+	var tutorial_step := TutorialTow.instruction(self,site,rig_action,s.hint) if TutorialTow.matches(job) or TutorialTow.awaiting_contract(self) else ""
 	state = {"prompt":_prompt(site),"subtitle":caption.current(sub_time),"speaker":speaker,"route_cue":route_cue,
 		"feedback":fuel_can.eta_text() if fuel_can.en_route() else (rig.info if rig.info_timer > 0 else ""),
 		"can_inspect_sighting":site == "inspect_sighting","can_wipe":site == "wipe_mirror",

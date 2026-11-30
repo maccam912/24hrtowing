@@ -9,7 +9,7 @@ const TOW_KINDS := ["ditch", "hazard", "hold"]
 static func enabled(game) -> bool:
 	if not game.active or not game.desk.started or game.finale.active or game.fuel_can.en_route() or game.rig.fuel <= 0.0:
 		return false
-	if Tutorial.matches(game.job):
+	if Tutorial.matches(game.job) or (Tutorial.awaiting_contract(game) and not game.rig.in_cab):
 		return true
 	if not game.tow_guidance:
 		return false

@@ -16,6 +16,12 @@ static func available(game) -> bool:
 		and game.truck_in_yard() and not game.fuel_can.needed(game) and not game.fuel_can.en_route() \
 		and not game.slips.any(matches)
 
+static func awaiting_contract(game) -> bool:
+	# The filed carbon keeps the final directions alive across Continue, until
+	# another contract takes over. Older saves need no extra tutorial flag.
+	return game.active and game.mode == "available" and game.job.is_empty() \
+		and game.pending_slips.is_empty() and not game.slips.is_empty() and matches(game.slips.back())
+
 static func ticket(number: int) -> Dictionary:
 	return {
 		"id":"tutorial_tow", "number":number, "kind":"hazard", "site":"coop", "route":"coop",
@@ -33,6 +39,16 @@ static func instruction(game, site: String, action: String, rig_hint: String) ->
 	var touch: bool = game.desk.is_touch_mode()
 	var use := "Tap USE" if touch else "Press E"
 	var exit_cab := "Tap EXIT CAB" if touch else "Press E to step out"
+	if awaiting_contract(game):
+		if rig.in_cab:
+			return "Tap RADIO, then Take contract." if touch else "Press R, then choose Take contract."
+		if Sites.inside_office(rig.foot):
+			return "Leave through the open OFFICE / FAX door and walk back to the truck for your next contract."
+		var enter_cab := "Tap ENTER CAB" if touch else "Press E to climb in"
+		if action == "enter":
+			return "%s, then use the cab radio for your next contract." % enter_cab
+		var toward_truck: Vector3 = rig.get_truck_position() - rig.foot
+		return "Walk %s back to the truck. %s at a cab door." % [RoadDirections.cardinal(Vector2(toward_truck.x,toward_truck.z)),enter_cab]
 	if game.mode in ["return","invoice"]:
 		if site == "fax": return "%s to send the fax and finish the tutorial." % use
 		var at: Vector3 = rig.get_player_position()

@@ -167,23 +167,67 @@ func run() -> void:
 	await tap_control("interact")
 	check(game.mode == "available" and game.desk.page.is_empty() and game.completed == 1 and
 		game.account.earned == game.slips[0].pay and game.slips[0].loaded > 0, "filing pays a normal loaded tow exactly once")
-	check(not game.work_mark.visible,"filing the tutorial clears its last world mark")
-	check("TUTORIAL COMPLETE" in game.state.speaker and "on your own now" in game.state.subtitle and
-		"from the cab" in game.state.subtitle, "Arlene ends the lesson on the gameplay HUD and points to the next call")
+	expect_step("Leave through the open OFFICE / FAX door")
+	expect_mark(door+Vector3.UP*1.25,"the office exit after filing, rather than the finished fax")
+	check(game.state.hint_title == "Next contract","the filed lesson hands its directions over to the next contract")
+	check("TUTORIAL COMPLETE" in game.state.speaker and "Back to the truck" in game.state.subtitle and
+		"from the cab" in game.state.subtitle and "next contract" in game.state.subtitle,
+		"Arlene ends the lesson on the gameplay HUD and points to the next contract")
 	game._action("fax")
-	resume_shift()
-	stand_at_cab_door(-1)
-	await tap_control("interact")
-	await tap_control("radio")
-	await process_frame
-	await process_frame
-	check("tutorial_tow" not in game.desk.surface.key_choices() and game.completed == 1, "the filed tutorial stays off the radio after continue")
-	await tap_control("respond")
-	check(game.job.get("vin") == waiting.vin and game.job.number == 1002, "the waiting rotation takes the next slip")
+	game.save()
+	var filed_tutorial: Dictionary = game.saved_data.duplicate(true)
+	for touch_mode: bool in [true,false]:
+		game._restore(filed_tutorial)
+		game.desk._touch_mode = touch_mode
+		await check_next_contract(waiting)
 	await check_returning_operator(opening)
 	game.free()
 	if failures == 0: print("CHECKS PASSED — guided co-op tow from radio through storage, fax and ordinary dispatch")
 	quit(int(failures > 0))
+
+func check_next_contract(waiting: Dictionary) -> void:
+	resume_shift()
+	await physics_frame
+	var door: Vector3 = game.County.Sites.OFFICE_DOOR
+	expect_step("Leave through the open OFFICE / FAX door")
+	expect_mark(door+Vector3.UP*1.25,"the office exit after Continue")
+	game.action_prompts = "off"
+	game._refresh()
+	check(game.state.feedback.is_empty() and "back to the truck" in game.state.hint_action,
+		"the return-to-truck directions remain in the log with HUD prompts off")
+	game.action_prompts = "auto"
+	walk_to(door+Vector3.FORWARD*3.0)
+	expect_step("Walk north back to the truck")
+	var handle: Vector3 = rig.body.to_global(rig.Truck.DOOR_HANDLE*Vector3(-1.,1.,1.))
+	expect_mark(handle,"the cab door outside the office")
+	var cab: Vector3 = rig.truck.to_global(rig.Truck.DOOR)-rig.truck.global_basis.x
+	walk_to(cab)
+	stand(rig.foot,handle)
+	expect_step("Tap ENTER CAB" if game.desk.is_touch_mode() else "Press E to climb in")
+	if game.desk.is_touch_mode(): await tap_control("interact")
+	else: press_key(KEY_E)
+	expect_step("Tap RADIO, then Take contract" if game.desk.is_touch_mode() else "Press R, then choose Take contract")
+	check(rig.in_cab and not game.work_mark.visible and not game.drive_marks.visible,
+		"entering the cab clears the door mark and leaves the radio as the next step")
+	resume_shift()
+	expect_step("Take contract")
+	if game.desk.is_touch_mode(): await tap_control("radio")
+	else: press_key(KEY_R)
+	await process_frame
+	await process_frame
+	var choices: Array = game.desk.surface.key_choices()
+	check("tutorial_tow" not in choices and "respond" in choices and game.completed == 1,
+		"the filed tutorial stays off the radio and Take contract remains available after Continue")
+	if game.desk.is_touch_mode(): await tap_control("respond")
+	else:
+		for i in choices.size():
+			if game.desk.surface.hover == "respond": break
+			press_key(KEY_DOWN)
+		press_key(KEY_ENTER)
+	game._refresh()
+	check(game.job.get("vin") == waiting.vin and game.job.number == 1002, "the waiting rotation takes the next slip")
+	check(not game.TutorialTow.awaiting_contract(game) and game.state.hint_title != "Next contract",
+		"accepting the next job ends the tutorial handoff")
 
 func walk_to(point: Vector3) -> void:
 	for tick in 900:
@@ -196,6 +240,7 @@ func walk_to(point: Vector3) -> void:
 
 func check_returning_operator(opening: Dictionary) -> void:
 	game._restore(opening)
+	game.desk._touch_mode = true
 	for i in 3:
 		var job: Dictionary = game.Dispatch.ordinary(i,game.dispatch_seed,game.slips)
 		game._file_slip(game.Dispatch.issue_slip(job,19240,19241,19242,30,"03:20"))

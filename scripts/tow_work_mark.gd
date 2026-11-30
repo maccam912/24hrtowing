@@ -38,6 +38,10 @@ func screen_bounds(camera: Camera3D) -> Rect2:
 
 func target_for(game) -> Vector3:
 	var rig = game.rig
+	if game.TutorialTow.awaiting_contract(game):
+		if game.County.Sites.inside_office(rig.foot):
+			return game.County.Sites.OFFICE_DOOR + Vector3.UP*1.25
+		return _door(rig)
 	if game.mode in ["available","return","invoice"]:
 		if game.job.has("sheriff_order") and not game.west_orders.locked:
 			return _door(rig) if rig.wrecker_overlaps(rig.WestBay.FLOOR.grow(.35)) else rig.WestBay.LATCH
