@@ -16,6 +16,9 @@ var _pickup_pose := {}
 var _reverse_start := INF
 var _backing_leg := false
 var _last_position := Vector2.INF
+var _route_origin := Vector2.INF
+var _route_heading := 0.
+var _fittings_id := 0
 var _station := -1
 var _bay_visible := false
 var _county: Node3D
@@ -44,8 +47,15 @@ func refresh(game, enabled: bool) -> void:
 	var at: Vector3 = game.rig.get_truck_position()
 	var here := Vector2(at.x,at.z)
 	_county = game.county
-	if parking != next or path.is_empty():
+	var fittings_id: int = _county.fittings_model.get_instance_id()
+	if parking != next or _fittings_id != fittings_id:
+		_fittings_id = fittings_id
 		_rebuild(game,next)
+	elif path.is_empty():
+		# A truck stopped against a fence cannot follow a line until it has
+		# room to turn. Retry when it moves, rather than at each HUD update.
+		if here.distance_squared_to(_route_origin)>1. or absf(angle_difference(_route_heading,game.rig.heading))>.15:
+			_rebuild(game,next)
 	else:
 		# Only compare the local stretch: the co-op turnaround runs close to
 		# itself, and a truck still outbound must not jump to the return leg.
@@ -76,6 +86,14 @@ func invalidate_pickup() -> void:
 # Keep the chosen approach and bumper for the life of this casualty, including
 # when the operator gets out, asks for directions or turns the guide off.
 func _destination(game) -> Dictionary:
+	if game.mode == "fieldwork" and game.job.get("case_id") == "ride":
+		if game.job.has("tou_boarding"): return {}
+		var tou: Vector3 = game.casework.tou_position()
+		# Keep the passenger door facing the clearing and the ring in view.
+		return Parking.pose(Vector3(game.County.CaseSites.ALDER_X,0,tou.z+8.),Vector3.FORWARD)
+	if game.casework.seeking_pencil():
+		var stakes: Vector3 = game.county.story_point("last_cap")
+		return Parking.pose(Vector3(game.County.CaseSites.ALDER_X,0,stakes.z),Vector3.FORWARD)
 	if game.Route2Mail.active(game.job):
 		var stage: String = game.Route2Mail.stage_of(game.job)
 		if stage in ["detaching_roll", "lifting"]:
@@ -98,6 +116,9 @@ func _destination(game) -> Dictionary:
 
 func _rebuild(game, next: Dictionary) -> void:
 	parking = next
+	var truck: Vector3 = game.rig.get_truck_position()
+	_route_origin = Vector2(truck.x,truck.z)
+	_route_heading = game.rig.heading
 	path = Routes.path(game,parking.point,parking.forward,parking.reverse_in)
 	distances.resize(path.size())
 	progress = 0.0

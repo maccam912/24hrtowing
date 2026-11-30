@@ -97,7 +97,7 @@ func _physical_sources(game, director) -> Array[Dictionary]:
 		sources.append({"note":note,"points":PackedVector3Array([rig.car.to_global(Vector3.UP*.85)])})
 	var county = game.county
 	var sites := {"survey_ring":county.hold_tripod_point(),"farm_ring":county.story_point("farm_ring")}
-	if county.case_models.has("tou"): sites["tou_ring"] = county.story_point("tou")
+	if county.case_models.has("tou_clearing"): sites["tou_ring"] = county.story_point("tou_clearing")
 	for kind: String in sites:
 		sources.append({"note":_note(kind,kind),"points":PackedVector3Array([sites[kind]+Vector3.UP*.12])})
 	return sources

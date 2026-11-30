@@ -182,8 +182,10 @@ func landmarks() -> Array:
 		result.append("carrier_prints")
 	if (stage == 5 and due()) or stage > 5:
 		result.append("last_cap")
-	if stage == 6 and due() and not evidence.has("passenger"):
-		result.append("tou")
+	if (stage == 6 and due()) or stage > 6:
+		result.append("tou_clearing")
+		if stage == 6 and not evidence.has("passenger"):
+			result.append("tou")
 	if stage == 7 and due() and not evidence.has("angie_consent"):
 		result.append("angie")
 	return result

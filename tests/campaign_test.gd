@@ -116,6 +116,21 @@ func use_contact(id: String) -> void:
 	check(game.desk.page == "radio" and game._radio_contact().get("id") == id, "cab radio offers " + id)
 	game.desk._activate(id)
 
+func check_pencil_route() -> void:
+	var guide = game.drive_marks
+	var stakes: Vector3 = game.county.story_point("last_cap")
+	check(guide.visible and guide.mesh.get_surface_count() == 1 and guide.path.size() > 1,
+		"the pencil search draws cream driving marks")
+	if not guide.visible: return
+	var stop := Vector2(game.County.CaseSites.ALDER_X,stakes.z)
+	check(guide.path[-1].distance_to(stop)<.1 and not guide.parking.reverse_in,
+		"park on the logging road beside the pencil")
+	for i in range(1,guide.path.size()):
+		var point: Vector2 = guide.path[i]
+		if point.y < -478:
+			check(absf(point.x-stop.x)<1. and point.y <= guide.path[i-1].y,
+				"the guide follows the open logging road north to the stakes")
+
 func inspect_at(id: String, point: Vector3) -> void:
 	rig.in_cab = false
 	stand(point+Vector3(0,0,1),point)
@@ -319,31 +334,89 @@ func follow_detail(id: String) -> void:
 			game._action("interact")
 			check(game.mode=="invoice" and game.Route2Mail.stage_of(game.job)=="intake_done","checking RUH 220 into storage enters invoice mode")
 			return
-		"line": inspect_at("last_cap",game.county.story_point("last_cap"))
+		"line":
+			game._action("settings_tow_guidance")
+			check_pencil_route()
+			rig.set_spawn(Vector3(game.County.CaseSites.ALDER_X,0,-494),0.)
+			resume_shift()
+			await physics_frame
+			await physics_frame
+			# Cab preferences are separate from the shift in a test session.
+			game.tow_guidance = true
+			game._refresh()
+			check_pencil_route()
+			var stakes: Vector3 = game.county.story_point("last_cap")
+			rig.set_spawn(game.drive_marks.parking.point,0.)
+			rig.in_cab = false
+			stand(stakes+Vector3.BACK,stakes)
+			game._refresh()
+			check(not game.drive_marks.visible and game.work_mark.visible and game.work_mark.position.distance_to(stakes)<.2,
+				"the on-foot guide identifies the pencil at the stakes")
+			inspect_at("last_cap",stakes)
+			rig.in_cab = true
+			game._refresh()
+			check(not game.drive_marks.visible and "cab radio" in game._road_note().instruction,
+				"observing the pencil clears the approach and gives the radio report")
 		"ride":
 			pick_up_tou()
 			return
 		"angie":
+			await physics_frame
+			await physics_frame
 			var car: Vector3 = rig.car.position
 			rig.set_spawn(car+Vector3(3,0,-9))
 			rig.in_cab = false
 			stand(car+Vector3(2,0,0),car)
 			game._action("interact")
 			check(rig.phase == "scene" and not game.campaign.evidence.has("angie_consent"), "cannot start rigging before getting the owner's signature")
-			inspect_at("angie",game.county.story_point("angie"))
-			check(game.campaign.evidence.has("angie_consent") and not game.county.case_landmarks.has("angie"), "Angie signs at the porch and goes back inside")
+			var porch: Vector3 = game.county.story_point("angie")
+			var angie: Node3D = game.county.case_models.angie.get_node("AngieKraemer")
+			var signing_position := angie.global_position
+			inspect_at("angie",porch)
+			check(game.campaign.evidence.has("angie_consent") and angie.is_inside_tree() and angie.is_visible_in_tree(),
+				"Angie stays on the porch as she signs the storage order")
+			if not angie.is_inside_tree(): return
+			var signing_line: String = game.subtitle
+			game._action("interact")
+			check(game._site_action() != "angie_signed" and game.speaker == "ANGIE" and game.subtitle == signing_line,
+				"a second press as Angie signs lets her finish speaking")
+			for tick in 1200:
+				game._physics_process(DT)
+				if not angie.is_inside_tree() or angie.global_position.distance_to(signing_position) > .35: break
+			check(angie.is_inside_tree() and angie.is_visible_in_tree() and angie.get_node("AnimationPlayer").current_animation == "walk",
+				"the owner who signed turns and walks toward her front door")
+			if not angie.is_inside_tree(): return
+			var walking_position := angie.global_position
+			check(walking_position.z < signing_position.z - .2, "Angie takes visible steps back toward the house")
 			# Older rigs saved the case number on the ticket only.
 			rig.vehicle_identity.erase("case_id")
 			resume_shift()
-			await process_frame
+			await physics_frame
+			await physics_frame
 			check(rig.vehicle_identity.get("case_id") == "angie", "the porch tow recovers its case identity when an older rig snapshot resumes")
-			check(game.campaign.evidence.has("angie_consent") and not game.county.case_landmarks.has("angie"),"Angie stays inside after resuming")
-			stand(game.county.story_point("angie")+Vector3(0,0,1),game.county.story_point("angie"))
-			check(game._site_action() == "angie_signed","rechecking the porch shows the signed storage order")
+			check(game.county.case_models.has("angie"), "Continue restores Angie partway through her walk")
+			if not game.county.case_models.has("angie"): return
+			angie = game.county.case_models.angie.get_node("AngieKraemer")
+			check(angie.is_visible_in_tree() and angie.global_position.distance_to(walking_position) < .1,
+				"Continue places Angie at the same spot on the porch")
+			stand(porch+Vector3.BACK,porch)
+			check(game._site_action() != "angie_signed", "the porch prompt waits while Angie is walking inside")
 			rig.in_cab = false
 			stand(car+Vector3(2,0,0),car)
 			game._action("interact")
-			check(rig.phase == "flared" and game.campaign.evidence.has("angie_consent"), "owner consent unlocks the recovery")
+			check(rig.phase == "flared" and game.campaign.evidence.has("angie_consent"), "the tow unlocks while Angie is still walking")
+			var door: Node3D = game.county.case_models.angie_house.get_node("FrontDoor")
+			var entered_open_door := false
+			for tick in 1200:
+				game._physics_process(DT)
+				if not game.county.case_models.has("angie"): break
+				if angie.is_visible_in_tree() and absf(door.rotation.y) > PI*.33:
+					if angie.global_position.z < door.global_position.z and absf(angie.global_position.x - porch.x) < .5:
+						entered_open_door = true
+			check(entered_open_door and not game.county.case_models.has("angie") and is_zero_approx(door.rotation.y),
+				"Angie walks through the open doorway and the door closes behind her")
+			inspect_at("angie_signed",porch)
+			check("Signed storage order" in game.subtitle, "Brandt can read the signed order after Angie goes inside")
 			rig.phase = "at_lift"
 			var panel: Vector3 = rig.panel_point()
 			stand(panel-rig.truck.global_basis.x,panel)
@@ -359,12 +432,20 @@ func follow_detail(id: String) -> void:
 	use_contact("report_detail")
 	check(game.mode == "available" and game._radio_contact().is_empty(), "reporting " + id + " frees the rig without reoffering the same detail")
 
+func wait_for_tou_to_board() -> void:
+	for tick in 1200:
+		if game.mode == "return": break
+		game._physics_process(DT)
+	check(game.mode == "return" and game.campaign.evidence.has("passenger"),
+		"Tou finishes boarding before the ride home")
+
 func pick_up_tou() -> void:
 	var point: Vector3 = game.county.story_point("tou")
 	inspect_at("tou",point)
 	check(game.mode == "fieldwork", "Tou waits while the wrecker is still at the yard")
 	rig.set_spawn(point+Vector3(0,0,8))
 	inspect_at("tou",point)
+	wait_for_tou_to_board()
 	use_contact("talk_tou")
 	check(game.desk.page == "passenger", "passenger questions open in the cab")
 	game.desk._activate("tou_5")

@@ -14,6 +14,7 @@ var previous_camera: Camera3D
 var from_cab := Vector3.ZERO
 var from_road := Vector3.ZERO
 var sedan := Vector3.ZERO
+var forecourt := false
 var screen := Control.new()
 var top_bar := ColorRect.new()
 var bottom_bar := ColorRect.new()
@@ -99,15 +100,14 @@ func _style_label(label: Label, face: Font, size_px: int, ink: Color) -> void:
 func start(game, landing: Vector3, quiet := false) -> void:
 	if active:
 		return
-	var standstill_shot: bool = game.sightings.standstill.phase == "credits" and is_instance_valid(game.sightings.standstill.car_1)
-	if standstill_shot:
+	forecourt = game.sightings.standstill.phase == "credits" and is_instance_valid(game.sightings.standstill.car_1)
+	if forecourt:
 		# Frame the two ordinary cars and the dark tire across the white parking stripe.
 		var c1: Vector3 = game.sightings.standstill.car_1.global_position
 		var c2: Vector3 = game.sightings.standstill.car_2.global_position
-		sedan = c1.lerp(c2, 0.42)
+		sedan = c1.lerp(c2, 0.5)
 		from_cab = game.rig.body.to_global(game.rig.Truck.EYE)
-		var stripe_focus := Vector3(game.sightings.standstill.STRIPE_X - 0.1, game.county.ground_height(game.sightings.standstill.STRIPE_X, c1.z), c1.z - 0.5)
-		from_road = Vector3(stripe_focus.x - 4.8, stripe_focus.y + 1.55, stripe_focus.z - 5.2)
+		from_road = sedan + Vector3(-6.1,2.55,-8.0)
 		radio.text = "" if quiet else game.sightings.standstill.CLEAR_3
 	else:
 		sedan = landing
@@ -151,9 +151,12 @@ func _frame() -> void:
 		var push := smoothstep(REVERSE_ANGLE, DURATION, elapsed)
 		camera.global_position = from_road.lerp(focus, 0.09 * push)
 		camera.look_at(focus)
-		camera.rotate_object_local(Vector3.UP, deg_to_rad(5.0))
-		camera.rotate_object_local(Vector3.RIGHT, deg_to_rad(-2.0))
-		camera.fov = 41.0
+		if forecourt:
+			camera.fov = 49.0
+		else:
+			camera.rotate_object_local(Vector3.UP, deg_to_rad(5.0))
+			camera.rotate_object_local(Vector3.RIGHT, deg_to_rad(-2.0))
+			camera.fov = 41.0
 	var matte := smoothstep(0.0, 0.58, elapsed) * (1.0 - smoothstep(DURATION - 0.8, DURATION, elapsed))
 	var bar_height := clampf(screen.size.y * 0.077, 34.0, 64.0)
 	top_bar.offset_bottom = bar_height * matte

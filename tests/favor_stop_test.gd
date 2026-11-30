@@ -63,6 +63,7 @@ func check_later_leads() -> void:
 		game.survey.hold_order = "filed"
 		if id == "line":
 			game.account.equipment["chains"] = true
+			game.tow_guidance = true
 		game.sync_survey_scene()
 		rig.in_cab = true
 		game._refresh()
@@ -84,12 +85,17 @@ func check_later_leads() -> void:
 				glass_lindquist_section()
 			"mail": inspect_at("carrier_prints",game.county.story_point("carrier_prints"))
 			"line":
+				check_pencil_route()
 				check("N5420" in game._road_note().instruction,"the marked logging-road entrance is named on the talk-in")
 				rig.set_spawn(Vector3(441,0,-495))
 				check("stakes north" in game._road_note().instruction and "beacons" not in game._road_note().instruction,"after the marked entrance, the talk-in follows the stakes ahead")
 				rig.set_spawn(game.county.story_point("last_cap")+Vector3(0,0,5))
 				check("corner cap" in game._road_note().instruction,"arriving at the last stake gives the on-foot instruction")
 				inspect_at("last_cap",game.county.story_point("last_cap"))
+				rig.in_cab = true
+				game._refresh()
+				check(game.drive_marks.visible and rig.flat_distance(game.drive_marks.parking.point,rig.job_site)<40.,
+					"finishing the pencil favor restores the cream route to the paying pickup")
 		check(game.survey.tracked_lead.is_empty() and rig.beacon_target.is_equal_approx(rig.job_site),"a completed stop restores the original guide for " + id)
 		check(game.job.number == slip and game.completed == 5,"unpaid observation preserves the paying ticket for " + id)
 		if id in ["farm","commission","line"]:

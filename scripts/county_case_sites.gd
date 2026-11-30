@@ -4,8 +4,8 @@ const ALDER_X := 441.0
 const ALDER_END := -548.0
 const HOUSE_YARD := Rect2(443,-482,31,21)
 const TANK_PLATFORM := 35.5
+const TOU_CLEARING := Vector3(443.8,0,-544)
 const HOFFMANN_SEDAN := {"plate":"WLP 504","vin":"1BTAL52C8TJ510428"}
-const ANGIE_PATH := [Vector2(462.5,-469.5),Vector2(455,-467),Vector2(ALDER_X+2,-467),Vector2(ALDER_X+2,-537)]
 const POINTS := {
 	"house": Vector3(446,1.22,331.2),
 	"farm_ring": Vector3(427, .11, 330),
@@ -15,10 +15,10 @@ const POINTS := {
 	"mailboxes": Vector3(437, 1.20, 330.6),
 	"carrier_prints": Vector3(435, .10, 298),
 	"last_cap": Vector3(447.1, .15, -536),
-	"tou": Vector3(443.8, 1.1, -544),
+	"tou": TOU_CLEARING + Vector3.UP * 1.1,
+	"tou_clearing": TOU_CLEARING,
 	"angie_house": Vector3(462.5, 1.3, -469.5),
 	"angie": Vector3(462.5, 1.3, -469.5),
-	"angie_walking": Vector3(462.5, 1.3, -469.5),
 }
 
 func build_landmark(id: String) -> void:
@@ -32,7 +32,8 @@ func build_landmark(id: String) -> void:
 			footprints(Vector3(434,0,331),point,49)
 		"last_cap": _last_corner()
 		"angie_house": _alder_house()
-		"tou","angie","angie_walking": _resident(id)
+		"tou_clearing": _tou_clearing()
+		"tou","angie": _resident(id)
 	draw.finish()
 	if id == "hoffmann_field":
 		for mesh in draw.parent.find_children("*","MeshInstance3D",true,false):
@@ -145,14 +146,30 @@ func _last_corner() -> void:
 func _alder_house() -> void:
 	# Leave the near end of the drive clear for the hook and wheel-lift.
 	site(462.5,-475.9)
-	b(0,1.96,0,8.4,3.92,9.6,"siding",true)
+	# The private entry stays solid to the player while Angie uses the doorway.
+	draw.solid_box(p(0,1.96,0),Vector3(8.4,3.92,9.6))
+	b(0,1.96,-1.36,8.4,3.92,6.88,"siding")
+	for side: float in [-1,1]:
+		b(side*4.10,1.96,3.34,.20,3.92,2.52,"siding")
+		b(side*2.40,1.96,4.70,3.60,3.92,.20,"siding")
+		b(side*.625,1.29,4.82,.09,2.14,.12,"cream")
+	b(0,3.14,4.70,1.20,1.56,.20,"siding")
+	b(0,2.40,4.82,1.34,.08,.12,"cream")
+	b(0,.11,3.39,8.0,.22,2.70,"wood")
+	b(0,1.96,2.11,8.0,3.92,.08,"cream")
 	roof(0,3.92,0,8.7,2.6,9.9)
 	b(-2.6,5.12,-.98,.73,2.55,.72,"brick")
 	window(Vector3(-2.64,1.92,4.88),1.66,1.37)
 	window(Vector3(2.79,1.92,4.88),1.55,1.37)
 	window(Vector3(-4.27,1.93,-1.23),1.49,1.32,-PI*.5)
-	b(0,1.18,4.85,1.11,2.36,.13,"green")
-	b(.36,1.05,4.955,.097,.07,.10,"brass")
+	var door := Node3D.new()
+	door.name = "FrontDoor"
+	door.position = p(-.58,.22,4.85)
+	draw.parent.add_child(door)
+	var leaf = world.Batch.new(door,draw.materials)
+	leaf.box(Vector3(.58,1.07,0),Vector3(1.16,2.14,.09),"green")
+	leaf.box(Vector3(1.02,.90,0),Vector3(.10,.07,.22),"brass")
+	leaf.finish()
 	b(0,.11,5.61,4.56,.22,1.74,"wood")
 	draw.box(p(0,2.93,5.76),Vector3(4.91,.18,2.29),"snow",false,Vector3(.12,0,0))
 	for x: float in [-2.13,2.13]:
@@ -166,30 +183,11 @@ func _resident(id: String) -> void:
 	figure.name = "TouVang" if surveyor else "AngieKraemer"
 	figure.position = origin + Vector3.UP*(.22 if not surveyor else 0.0)
 	figure.rotation.y = PI if surveyor else PI*.50
-	if surveyor:
-		bare_ring(origin,3.6)
-		b(.51,1.02,.2,.081,2.04,.067,"cream")
-		for i in 10:
-			b(.51,.15+.19*i,.239,.080,.047,.014,"oxide")
-		cyl(.33,.16,.50,.145,.32,"green")
-		cyl(.33,.345,.50,.136,.05,"silver")
-	elif id == "angie_walking":
-		world.Scene.walk_person(figure)
 
-# Walk the same route after resuming a shift. The case file keeps distance
-# covered, so a paused or reloaded tow cannot send Angie back to the porch.
-static func place_angie(county, figure: Node3D, distance: float) -> bool:
-	for i in range(1,ANGIE_PATH.size()):
-		var start: Vector2 = ANGIE_PATH[i-1]
-		var end: Vector2 = ANGIE_PATH[i]
-		var length := start.distance_to(end)
-		if distance < length:
-			var t := distance/length
-			var at := start.lerp(end,t)
-			var porch_height := .22*(1.0-t) if i == 1 else 0.0
-			figure.position = Vector3(at.x,county.ground_height(at.x,at.y)+porch_height,at.y)
-			figure.rotation.y = atan2(start.x-end.x,start.y-end.y)
-			return false
-		distance -= length
-	figure.hide()
-	return true
+func _tou_clearing() -> void:
+	bare_ring(origin,3.6)
+	b(.51,1.02,.2,.081,2.04,.067,"cream")
+	for i in 10:
+		b(.51,.15+.19*i,.239,.080,.047,.014,"oxide")
+	cyl(.33,.16,.50,.145,.32,"green")
+	cyl(.33,.345,.50,.136,.05,"silver")

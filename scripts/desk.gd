@@ -5,6 +5,8 @@ const Glossary := preload("res://scripts/glossary_page.gd")
 const StoryDebug := preload("res://scripts/story_debug.gd")
 
 signal action(id: String)
+signal cab_input
+const CAB_CONTACTS := ["look","stick","steer_l","steer_r","gas","reverse","brake","horn","work","camera","spot","interact","talk_in"]
 
 const Surface = preload("res://scripts/desk_surface.gd")
 
@@ -35,6 +37,7 @@ var scanner_open := false
 var fps := 30
 var _touch_mode := false
 var _touches: Dictionary = {}
+var _held_cab_keys := {}
 var _look := Vector2.ZERO
 var stick := Vector2.ZERO
 var _return_page := ""
@@ -201,6 +204,7 @@ func _notification(what: int) -> void:
 func _clear_controls() -> void:
 	term_notes.on_screen = false
 	_touches.clear()
+	_held_cab_keys.clear()
 	stick = Vector2.ZERO
 	_look = Vector2.ZERO
 
@@ -242,9 +246,30 @@ func is_down(id: String) -> bool:
 			return true
 	return false
 
+func cab_input_held() -> bool:
+	if not _held_cab_keys.is_empty(): return true
+	for contact: Dictionary in _touches.values():
+		if contact.id in CAB_CONTACTS: return true
+	return false
+
 func _input(event: InputEvent) -> void:
 	if not surface:
 		return
+	# Catch taps between physics ticks as well as keys or fingers held at rest.
+	# Document and pause controls suspend the scene through the usual page handling.
+	if event is InputEventKey:
+		if not event.pressed:
+			_held_cab_keys.erase(event.physical_keycode)
+		elif not is_blocking() and not event.echo and event.keycode not in [KEY_ESCAPE,KEY_R,KEY_M,KEY_J,KEY_TAB,KEY_V,KEY_H,KEY_F1,KEY_F10]:
+			_held_cab_keys[event.physical_keycode] = true
+			cab_input.emit()
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if event.pressed and not is_blocking():
+			if event.button_index < MOUSE_BUTTON_WHEEL_UP:
+				_held_cab_keys[-int(event.button_index)] = true
+			cab_input.emit()
+		else:
+			_held_cab_keys.erase(-int(event.button_index))
 	if StoryDebug.allowed() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F10 and event.ctrl_pressed and event.shift_pressed:
 		action.emit("debug:open")
 		get_viewport().set_input_as_handled()
@@ -340,6 +365,7 @@ func _press(index: int, point: Vector2) -> void:
 		if is_blocking():
 			return
 		id = "look"
+	if not is_blocking() and id in CAB_CONTACTS: cab_input.emit()
 	if id == "horn": action.emit("horn")
 	_touches[index] = {"id": id, "origin": point}
 	if id == "stick":

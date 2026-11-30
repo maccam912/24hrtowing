@@ -1,10 +1,20 @@
 extends RefCounted
 ## A truck route in county XZ coordinates, shared by cab and chase guidance.
 const Roads := preload("res://scripts/road_directions.gd")
+const Fences := preload("res://scripts/fence_route.gd")
 const County := preload("res://scripts/county.gd")
 const Roof := preload("res://scripts/coop_roof.gd")
 const LANE_WIDTH_FROM_CENTER := 2.05
+const BACKING_DISTANCE := 9.0
 const YARD_MOUTH := Vector2(-12, -64)
+const WEST_GATE := Vector2(-61, -64)
+# A truck already loaded on the north side of the boxes needs turning room
+# for the trailing wagon. Circle the farmhouse and exit through the drive.
+const MAIL_YARD_EXIT := [
+	Vector2(429,310),Vector2(437,305),Vector2(449,306),Vector2(457,312),
+	Vector2(462,321),Vector2(462,329),Vector2(457,336.5),Vector2(450,338),
+	Vector2(438,337.5),Vector2(417,336)
+]
 # The co-op pocket faces west. The clear apron across Main has enough turning
 # room to come back past the disabled car without driving into its bumper.
 const COOP_TURN := [
@@ -14,6 +24,10 @@ const COOP_TURN := [
 ]
 
 static func path(game, destination: Vector3, parking_forward := Vector3.ZERO, reverse_in := false) -> PackedVector2Array:
+	var planned := _road_path(game,destination,parking_forward,reverse_in)
+	return Fences.clear_path(game,planned,_round_corners)
+
+static func _road_path(game, destination: Vector3, parking_forward: Vector3, reverse_in: bool) -> PackedVector2Array:
 	var at: Vector3 = game.rig.get_truck_position()
 	var start := Vector2(at.x, at.z)
 	var facing := Vector2.UP.rotated(-game.rig.heading)
@@ -27,6 +41,13 @@ static func path(game, destination: Vector3, parking_forward := Vector3.ZERO, re
 	if game.county.inside_yard_gate(start) and game.county.inside_yard_gate(goal):
 		return _round_corners(_across_yard(start, facing, arrival, reverse_in))
 	var departure := _departure(game.county, start)
+	if game.rig.loaded and game.job.get("case_id") == "mail" and Rect2(419,299,51,42).has_point(start):
+		var exit_lane := PackedVector2Array(MAIL_YARD_EXIT)
+		var remaining := _remaining_approach(start,facing,exit_lane,false)
+		if not remaining.is_empty():
+			departure = remaining
+		elif Rect2(420,311,18,18).has_point(start) and facing.y < -.45:
+			departure.append_array(exit_lane)
 	var source := nav.nearest_section(departure[-1], facing if departure.size() == 1 else Vector2.ZERO)
 	var finish := nav.nearest_section(arrival[0])
 	var centerline := nav.route_points(source, finish)
@@ -48,11 +69,23 @@ static func path(game, destination: Vector3, parking_forward := Vector3.ZERO, re
 
 static func _departure(county, start: Vector2) -> PackedVector2Array:
 	var points := PackedVector2Array([start])
+	var yard_bounds: Rect2 = County.Sites.FENCED_YARD
+	if county.west_lot_open:
+		yard_bounds = yard_bounds.merge(County.Fittings.WEST_LOT)
+	var behind_yard := Rect2(yard_bounds.position - Vector2(40,0), Vector2(40,yard_bounds.size.y))
 	if county.inside_yard_gate(start):
-		if County.Fittings.WEST_LOT.has_point(start):
-			_append(points, Vector2(-61, -64))
+		_leave_yard_stall(points, start)
 		# The public map's driveway starts in the middle of the yard.
 		_append(points, Vector2(clampf(start.x, Roads.DRIVEWAY.x, YARD_MOUTH.x), -64))
+	elif behind_yard.has_point(start):
+		# A truck outside the back of the enclosure cannot rejoin County K
+		# along the nearest straight line. Go around the closer end, including
+		# the extra stalls when the west lot has been purchased.
+		var outside_z := yard_bounds.position.y - 9.0 if start.y < yard_bounds.get_center().y else yard_bounds.end.y + 9.0
+		var verge_x := yard_bounds.position.x - 4.5
+		_append(points, Vector2(verge_x, start.y))
+		_append(points, Vector2(verge_x, outside_z))
+		_append(points, Vector2(0, outside_z))
 	elif county.alder_open and start.y < -470 and absf(start.x - County.CaseSites.ALDER_X) < 32:
 		_append(points, Vector2(County.CaseSites.ALDER_X, -470))
 	elif County.Memorial.LOT.has_point(start) and start.y > 13:
@@ -102,6 +135,13 @@ static func _approach(game, nav: Roads, start: Vector2, goal: Vector2, hood: Vec
 			points.append_array(PackedVector2Array([Vector2(road_x, goal.y + 15),
 					Vector2(road_x, goal.y + 9), Vector2(road_x + 3, goal.y + 3),
 					Vector2(road_x + 10, goal.y)]))
+	elif game.mode == "fieldwork" and game.job.get("case_id") == "mail" and reverse_in:
+		var lane_z := County.HOFFMANN_LANE_END.y
+		var side := -1. if start.y < lane_z else 1.
+		points.append_array(PackedVector2Array([Vector2(400,lane_z+side*40.),
+				Vector2(405,lane_z+side*30.), Vector2(408,lane_z+side*21.),
+				Vector2(408,lane_z+side*12.), Vector2(406.5,lane_z+side*6.),
+				Vector2(402,lane_z+side*1.6), Vector2(397,lane_z),Vector2(393,lane_z)]))
 	elif game.mode == "fieldwork" and game.job.get("site") == "fire_hall":
 		# Stay on the road side of the casualty until clear of the tanker bay.
 		points.append_array(PackedVector2Array([Vector2(96, 0), Vector2(105, 6.4),
@@ -135,7 +175,7 @@ static func _approach(game, nav: Roads, start: Vector2, goal: Vector2, hood: Vec
 			points.append(goal + hood * 14.0)
 	elif game.county.alder_open and goal.y < -470 and absf(goal.x - County.CaseSites.ALDER_X) < 32:
 		points.append(Vector2(County.CaseSites.ALDER_X, -470))
-		points.append(Vector2(County.CaseSites.ALDER_X, goal.y))
+		_append(points, Vector2(County.CaseSites.ALDER_X, lead.y))
 	elif reverse_in and not hood.is_zero_approx():
 		# Approach the staging bar facing forward, then back along that same
 		# heading. This leaves the winch aimed at the casualty when stopped.
@@ -147,7 +187,7 @@ static func _approach(game, nav: Roads, start: Vector2, goal: Vector2, hood: Vec
 		var entry: Vector2 = snap.point - axis * 10.
 		points.append(Geometry2D.get_closest_point_to_segment(entry, snap.section.a, snap.section.b))
 		_append(points, line_up)
-		_append(points, goal + hood * 9.)
+		_append(points, goal + hood * BACKING_DISTANCE)
 	else:
 		# Stay on the road abreast of the casualty before crossing the shoulder.
 		# The last few metres give the operator the requested bumper/drum angle.
@@ -164,8 +204,7 @@ static func _approach(game, nav: Roads, start: Vector2, goal: Vector2, hood: Vec
 static func _across_yard(start: Vector2, facing: Vector2, arrival: PackedVector2Array, reverse_in: bool) -> PackedVector2Array:
 	var result := PackedVector2Array([start])
 	var goal := arrival[-1]
-	if County.Fittings.WEST_LOT.has_point(start) and not County.Fittings.WEST_LOT.has_point(goal):
-		_append(result, Vector2(-61, -64))
+	_leave_yard_stall(result, start)
 	if not reverse_in and goal.y > -56 and start.y < -69 and facing.x < -.35:
 		# Pull away from STORAGE and sweep left, then turn back toward the office.
 		for p: Vector2 in [Vector2(-49, -74), Vector2(-51, -68), Vector2(-47, -64),
@@ -179,6 +218,18 @@ static func _across_yard(start: Vector2, facing: Vector2, arrival: PackedVector2
 			_append(result, arrival[i])
 	_append(result, goal)
 	return result
+
+# Enter the aisle before steering diagonally across the yard. In west
+# storage the hold bay has two solid side fences, with its gate to the east.
+static func _leave_yard_stall(points: PackedVector2Array, start: Vector2) -> void:
+	if County.Fittings.WEST_LOT.has_point(start):
+		if start.x < -74.0 and absf(start.y - WEST_GATE.y) > 4.5:
+			_append(points, Vector2(-74, start.y))
+		_append(points, Vector2(points[-1].x, WEST_GATE.y))
+		_append(points, WEST_GATE)
+	elif start.x < -42.0 and start.y > -50.8:
+		# Leave EVIDENCE HOLD through the open east side of the shed.
+		_append(points, Vector2(-24, start.y))
 
 # Recover the current leg after a missed turn, cab change or mid-route save.
 # Compare headings where the turnaround or a reversing lane crosses itself.

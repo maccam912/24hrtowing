@@ -2,8 +2,11 @@ extends Node3D
 ## The underlift can approach from either open side. Two retracting chains meet
 ## at the keyed corner hasp, so the hold vehicle stays accessible from the yard.
 const Batch = preload("res://scripts/county_mesh.gd")
+const Kit := preload("res://scripts/rig_mesh.gd")
 const FURNACE := Vector3(-54.8,3.92,-39.68)
 const LATCH := Vector3(-42.35,1.2,-50.85)
+const RELEASE_CARD := LATCH + Vector3(0,.65,-.18)
+const RELEASE_PARK := Vector3(-42,0,-60)
 const MOUNTS := [Vector3(-59.4,1.28,-50.85),Vector3(-42.35,1.28,-38.8)]
 # Include a little room around the chains for the operator and the crossbar.
 const FLOOR := Rect2(MOUNTS[0].x - .3, LATCH.z - .3,
@@ -16,11 +19,26 @@ var lock: Node3D
 var tween: Tween
 var extension := 0.012
 var locked := false
+var release_clipboard := Node3D.new()
 
 static func sheltered(point: Vector3) -> bool:
 	return point.y >= -.3 and point.y < 4.7 and HEATED_FLOOR.has_point(Vector2(point.x,point.z))
 
 func setup(materials: Dictionary, initial: bool) -> void:
+	release_clipboard.name = "Unit38Release"
+	add_child(release_clipboard)
+	release_clipboard.position = RELEASE_CARD
+	release_clipboard.rotation.y = PI
+	var board := Batch.new(release_clipboard,materials)
+	board.box(Vector3.ZERO,Vector3(.64,.76,.047),"wood")
+	board.box(Vector3(0,0,.03),Vector3(.56,.66,.015),"cream")
+	board.box(Vector3(0,.31,.05),Vector3(.24,.07,.035),"silver")
+	for y:float in [.02,-.04,-.18]:
+		board.box(Vector3(0,y,.045),Vector3(.42,.008,.008),"dark")
+	board.finish()
+	Kit.label(release_clipboard,"UNIT 38",Vector3(0,.19,.052),.107,Color("#352b22"))
+	Kit.label(release_clipboard,"RELEASE",Vector3(0,.078,.052),.079,Color("#352b22"))
+	release_clipboard.hide()
 	var stand = Batch.new(self,materials)
 	stand.box(FURNACE,Vector3(1.75,.92,.86),"cream")
 	stand.box(FURNACE+Vector3(0,0,-.44),Vector3(1.38,.59,.06),"dark")

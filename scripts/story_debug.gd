@@ -192,7 +192,10 @@ func travel(yard: bool) -> void:
 				yaw = -PI*.5
 			"mail": point = Vector3(400,0,335)
 			"line": point = game.casework.lead_point("last_cap")
-			"ride": point = game.county.story_point("tou")+Vector3(0,0,8)
+			"ride":
+				# Park on Alder Cut with the passenger step toward the clearing.
+				point = Vector3(game.County.CaseSites.ALDER_X,0,game.county.story_point("tou").z+8.)
+				yaw = 0.0
 			"angie": point = game.county.story_point("angie")+Vector3(-9,0,9)
 			_:
 				point = Vector3(-48,0,17.8)
@@ -208,6 +211,8 @@ func travel(yard: bool) -> void:
 	game.mouse_motion = Vector2.ZERO
 	game.desk.start_play()
 	rig.recover_to_yard(point,yaw)
+	if game.job.has("tou_boarding"):
+		game.casework.advance_tou_boarding(0.0)
 	if rig.loaded and is_instance_valid(rig.car):
 		rig.car.rotation.y = yaw+(PI if rig.line_end > 0 else 0.0)
 		rig.car.global_position = rig.truck.to_global(Vector3(0,0,6.2))

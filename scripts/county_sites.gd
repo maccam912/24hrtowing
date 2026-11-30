@@ -236,6 +236,11 @@ func barn(x: float,z: float, large: bool) -> void:
 	b(-2.7,7.08,0,.22,14,.25,"silver")
 
 func fence(a: Vector3, end: Vector3, height: float, mesh_fence := true, solid := false, timber_rails := false) -> void:
+	# Keep each uninterrupted run with the scenery that owns it, so changing
+	# the west lot swaps both the visible fence and the driving-guide geometry.
+	var runs: Array = draw.parent.get_meta(&"guide_fences", [])
+	runs.append(Vector4(origin.x+a.x, origin.z+a.z, origin.x+end.x, origin.z+end.z))
+	draw.parent.set_meta(&"guide_fences", runs)
 	var length := a.distance_to(end)
 	var bays := ceili(length/(4.3 if mesh_fence else 7.9))
 	var previous := Vector3.ZERO

@@ -38,11 +38,24 @@ func screen_bounds(camera: Camera3D) -> Rect2:
 
 func target_for(game) -> Vector3:
 	var rig = game.rig
+	if game.mode == "fieldwork" and game.job.get("case_id") == "ride":
+		if game.job.has("tou_boarding"): return Vector3.INF
+		var tou: Vector3 = game.casework.tou_position()
+		return tou+Vector3.UP if rig.flat_distance(rig.get_truck_position(),tou) <= game.casework.TOU_BOARDING_RANGE else _door(rig)
+	if game.casework.seeking_pencil():
+		var stakes: Vector3 = game.county.story_point("last_cap")
+		return stakes if rig.flat_distance(rig.foot,stakes) < 40. else _door(rig)
+	if game.mode == "fieldwork" and game.job.get("case_id") == "line":
+		return _door(rig)
 	if game.TutorialTow.awaiting_contract(game):
 		if game.County.Sites.inside_office(rig.foot):
 			return game.County.Sites.OFFICE_DOOR + Vector3.UP*1.25
 		return _door(rig)
 	if game.mode in ["available","return","invoice"]:
+		if game.casework.returning_tou():
+			if not game.casework.tou_at_yard():
+				return _door(rig)
+			return game.county.bay_latch_point() if game.bay_locked else game.County.Bay.RELEASE_CARD
 		if game.job.has("sheriff_order") and not game.west_orders.locked:
 			return _door(rig) if rig.wrecker_overlaps(rig.WestBay.FLOOR.grow(.35)) else rig.WestBay.LATCH
 		if game.job.get("kind") == "hold" and not game.bay_locked:

@@ -321,13 +321,62 @@ func check_section4_tou_and_angie() -> void:
 	game.campaign.stage = game.Campaign.ORDER.find("ride")
 	game.campaign.ordinary_since = game.Campaign.GAPS[game.campaign.stage]
 	game.held = true
+	game.bay_locked = true
+	game.county.set_bay_locked(true)
 	game.filed_card = "TC-96-031  /  Survey Unit 38"
 	game.accept(game.campaign.ticket(1045, "ride"))
+	await physics_frame
+	await physics_frame
 	var tou_pt: Vector3 = game.county.story_point("tou")
-	rig.set_spawn(tou_pt + Vector3(0, 0, 6.0))
+	game.tow_guidance = true
+	game._refresh()
+	check(game.drive_marks.visible and game.drive_marks.parking.point.distance_to(tou_pt)<15.,
+		"Tou's ride guides the wrecker to parking beside the clearing")
+	check("Tou" in str(game._route_note().title),"the directions identify the passenger call")
+	var parking := tou_pt + Vector3(0, 0, 12.0)
+	rig.set_spawn(parking)
 	rig.in_cab = false
 	stand(tou_pt + Vector3(0, 0, 1.0), tou_pt)
+	game._refresh()
+	check(game.work_mark.visible and game.work_mark.global_position.distance_to(tou_pt)<.4 and "passenger seat" in game.state.prompt,
+		"on foot the guide identifies Tou and offers him the passenger seat")
 	game._action("interact")
+	check(game.mode == "fieldwork" and game._radio_contact().get("id","") != "talk_tou",
+		"offering Tou the seat leaves him outside until he walks to the door")
+	for tick in 60: game._physics_process(DT)
+	var walker: Node3D = game.county.case_models.tou.get_node("TouVang")
+	var walking_position := walker.global_position
+	check(rig.flat_distance(walking_position,tou_pt)>1., "Tou walks away from his original waiting spot")
+	resume_shift()
+	await physics_frame
+	await physics_frame
+	walker = game.county.case_models.tou.get_node("TouVang")
+	check(game.mode == "fieldwork" and walker.global_position.distance_to(walking_position)<.2,
+		"Continue restores Tou to his position partway to the door")
+	rig.in_cab = true
+	rig.speed = 4.
+	game._physics_process(DT)
+	rig.stop_motion()
+	walking_position = walker.global_position
+	for tick in 120: game._physics_process(DT)
+	check(game.mode == "fieldwork" and walker.global_position.distance_to(walking_position)<.2,
+		"moving the truck before boarding leaves Tou waiting in the clearing")
+	resume_shift()
+	await physics_frame
+	await physics_frame
+	walker = game.county.case_models.tou.get_node("TouVang")
+	check(walker.global_position.distance_to(walking_position)<.2,
+		"Tou's waiting place survives saving after an interrupted boarding")
+	rig.in_cab = false
+	stand(walking_position+Vector3.BACK,walking_position)
+	game._action("interact")
+	for tick in 1200:
+		if game.mode == "return": break
+		game._physics_process(DT)
+	check(game.mode == "return" and is_instance_valid(rig.survey_passenger) and rig.survey_passenger.visible,
+		"offering the stopped cab again completes boarding")
+	check(not game.county.case_models.has("tou") and game.county.case_models.has("tou_clearing"),
+		"Tou's seat has one occupant and his survey equipment stays in the clearing")
 	rig.in_cab = true
 	game._refresh()
 	game._action("tou_2")
@@ -338,8 +387,9 @@ func check_section4_tou_and_angie() -> void:
 	check("Tou · bare ground at the corners he worked" in notes and "Tou · lights moved when he walked his line" in notes, "Tou pencil notes match revised slots 2 & 5")
 	resume_shift()
 	check(2 in game.campaign.asked and 5 in game.campaign.asked, "mid-ride save keeps asked Tou questions spent")
+	await check_tou_handoff()
 
-	# Angie: VIN recognition vs first meeting, plow observation finishes before haul chatter, note on slip, no walk/angie_lights.
+	# Angie's plow observation survives starting the haul while she's returning inside.
 	for met_before: bool in [false, true]:
 		fresh_game()
 		game.campaign.stage = game.Campaign.ORDER.find("angie")
@@ -347,6 +397,8 @@ func check_section4_tou_and_angie() -> void:
 		if met_before:
 			game.slips.append({"number": 1001, "vin": game.Dispatch.Legacy.JOBS.angie.vin})
 		game.accept(game.campaign.ticket(1055, "angie"))
+		await physics_frame
+		await physics_frame
 		check(game.job.dispatch == "N5420, Brandt. Angie needs her car out of the drive. Get her signature at the porch.", "Angie dispatch exact copy")
 		var porch: Vector3 = game.county.story_point("angie")
 		rig.in_cab = false
@@ -360,10 +412,84 @@ func check_section4_tou_and_angie() -> void:
 		game._recovered("hazard")
 		check(game.speech_queue.size() >= 2 and "Duane sat out there with the plow running" in str(game.speech_queue[0].get("words", "")), "Angie's plow observation finishes before generic haul chatter")
 		check(game.job.get("angie_note", "") == game.Casework.NOTES.angie_consent, "Angie's eyewitness observation stays on the signed slip")
-		check(not game.county.case_landmarks.has("angie") and not game.county.case_landmarks.has("angie_walking"), "Angie returns inside with no Alder Cut walk")
+		check(game.county.case_models.has("angie"), "starting the haul leaves Angie free to finish returning inside")
+		if met_before:
+			# Older signed shifts have the note and consent, with no return animation saved.
+			game.job.erase("angie_return_time")
+			resume_shift()
+			await physics_frame
+			await physics_frame
+			check(game.mode == "haul" and game.campaign.evidence.has("angie_consent") and not game.county.case_models.has("angie"),
+				"Continue on an older signed order leaves Angie inside and the storage tow active")
+		else:
+			for tick in 1200:
+				game._physics_process(DT)
+				if not game.county.case_models.has("angie"): break
+		check(not game.county.case_landmarks.has("angie") and not game.county.case_landmarks.has("angie_walking"), "Angie returns inside during the haul")
 		# Verify angie_lights never fires near porch.
 		rig.in_cab = true
 		rig.set_spawn(porch + Vector3(0, 0, 4.0))
 		rig.speed = 5.0
 		game.sightings.advance(1.0, game)
 		check(game.sightings.active != "angie_lights", "angie_lights event is removed")
+
+func check_tou_handoff() -> void:
+	game.tow_guidance = true
+	game._refresh()
+	var bay = game.County.Bay
+	var latch: Vector3 = bay.LATCH
+	var card: Vector3 = bay.RELEASE_CARD
+	check("EVIDENCE HOLD" in game._route_note().title and "Office fax" not in game._route_note().title,
+		"Tou’s ride home names the hold bay as the destination before signature")
+	check(game.drive_marks.visible and game.drive_marks.parking.point.is_equal_approx(bay.RELEASE_PARK),
+		"the return route parks outside Unit 38's exit aisle")
+	rig.set_spawn(bay.RELEASE_PARK,PI/2)
+	game.desk._touch_mode = true
+	game.tow_guidance = false
+	game.sub_time = 0.
+	game.speech_queue.clear()
+	game._survey()
+	game._refresh()
+	check("EXIT CAB" in game.state.hint_action and game.county.bay.release_clipboard.is_visible_in_tree() and
+		not game.drive_marks.visible and game.speaker=="TOU" and "corner chain post" in game.subtitle,
+		"with the guide off, Tou names the post at arrival and the physical sheet is visible")
+	game.tow_guidance = true
+	game._action("interact")
+	walk_to(latch+Vector3(1.2,0,-1.5))
+	face(latch)
+	game._refresh()
+	check(game._site_action()=="unlock" and game.work_mark.global_position.distance_to(latch)<.2 and "Tap UNLOCK" in game.state.hint_action and game.state.tou_button=="UNLOCK",
+		"the locked corner guides a touch operator to the padlock first")
+	await tap_control("interact")
+	check(not game.bay_locked and not game.campaign.released and "clipboard" in game.subtitle,
+		"after unlocking, Brandt names the clipboard for the outstanding signature")
+	resume_shift()
+	await physics_frame
+	game.tow_guidance = true
+	game.desk._touch_mode = false
+	face(card)
+	game._refresh()
+	check(game._site_action()=="release" and game.work_mark.global_position.distance_to(card)<.2 and "Press E" in game.state.hint_action and game.state.tou_button=="SIGN OUT",
+		"Continue at the unlocked post marks the release clipboard and names the keyboard action")
+	press_key(KEY_E)
+	check(game.campaign.released and not game.held and not game.county.bay.release_clipboard.visible and game._filing_blocker().is_empty(),
+		"signing the post's card releases Unit 38 once")
+	for tick in 120: game._physics_process(DT)
+	check(is_instance_valid(game.casework.released_pickup) and game.casework.departure_distance>2.,
+		"Unit 38 can drive out past the marked parking spot")
+	resume_shift()
+	await physics_frame
+	game.tow_guidance = true
+	game._refresh()
+	var door: Vector3 = game.County.Sites.OFFICE_DOOR
+	check(game.work_mark.global_position.distance_to(door+Vector3.UP*1.25)<.2 and "OFFICE / FAX" in game.state.hint_action,
+		"the signed return switches to the office door after Continue")
+	walk_to(door+Vector3.FORWARD*2.2)
+	walk_to(door+Vector3.BACK*1.5)
+	walk_to(game.FAX+Vector3.FORWARD*1.3)
+	face(game.FAX)
+	game._refresh()
+	check(game._site_action()=="fax" and game.work_mark.global_position.distance_to(game.FAX+Vector3.UP*.2)<.2,
+		"the open office leads to the actual fax machine")
+	press_key(KEY_E)
+	check(game.completed==1 and game.slips.back().case_id=="ride","faxing files Tou's signed release")

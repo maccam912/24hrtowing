@@ -50,11 +50,28 @@ func run() -> void:
 			game._action("settings_tow_guidance")
 			check(guide.visible and pose == guide.parking, "enabling mid-call restores the same parking setup")
 		check(guide.visible and guide.parking.point.distance_to(rig.job_site) > 8., "mark a useful parking position for %s" % ticket.id)
+		if ticket.site == "bridge":
+			check_clear_approach("river bridge guardrails")
 		park_as_guided()
 		check(rig._reaches() and not rig.needs_winch_position(),"usable cable geometry for %s at %s" % [ticket.id,ticket.site])
 		if rig.semi or rig.tanker:
 			check(rig.car.to_local(rig.drum_point()).z < -rig.car.get_meta("body_size").z-.6,
 				"the marked setup puts the drum ahead of the heavy vehicle")
+	rig.set_spawn(game.SPAWN,-PI/2)
+	game.accept(game.Dispatch.HighCenter.ticket(26,1,0))
+	game._refresh()
+	check_clear_approach("Lindquist field entrance trees")
+	park_as_guided()
+	check(rig._reaches() and not rig.needs_winch_position(), "shorter field entrance setup still reaches the car")
+	# A rollover can occur in the woods behind the west pasture fence.
+	# One end of the sedan faces a clear pull with no drivable approach.
+	for recovery: String in ["nose_car", "field_car"]:
+		rig.set_spawn(Vector3(-1,0,-340),PI)
+		game.accept(game.Dispatch.impossible(27,recovery,Vector3(-24,0,-310),"frames","County K","pasture","Follow K."))
+		game._refresh()
+		check_clear_approach("west pasture fence and treeline")
+		park_as_guided()
+		check(rig._reaches() and rig.roll_geometry.has_leverage(rig), "the reachable pasture setup can lower the car")
 	check_backing_guide()
 	game.job = {}
 	game.mode = "available"
@@ -128,6 +145,25 @@ func park_as_guided() -> void:
 	var pose: Dictionary = game.drive_marks.parking
 	var hood: Vector3 = pose.forward
 	rig.set_spawn(pose.point,atan2(-hood.x,-hood.z))
+
+func check_clear_approach(landmark: String) -> void:
+	var path: PackedVector2Array = game.drive_marks.path
+	check(path.size() >= 2, "marked approach available at %s" % landmark)
+	if path.size() < 2: return
+	var query := PhysicsShapeQueryParameters3D.new()
+	var truck := BoxShape3D.new()
+	truck.size = Vector3(2.6,1.7,9.)
+	query.shape = truck
+	query.collision_mask = rig.bumper_query.collision_mask
+	for i in range(1,path.size()):
+		var direction := path[i-1].direction_to(path[i])
+		var rotation := Basis(Vector3.UP,atan2(-direction.x,-direction.y))
+		for metre in ceili(path[i-1].distance_to(path[i]))+1:
+			var point := path[i-1].move_toward(path[i],metre)
+			if point.distance_to(path[-1]) > 35.: continue
+			if Parking._obstacle(rig,query,rotation,Vector3(point.x,0.,point.y)):
+				check(false,"the truck on the marked approach hits the %s at %s" % [landmark,point])
+				return
 
 func check_backing_guide() -> void:
 	# The flowage approach first passes over the same snow the truck will

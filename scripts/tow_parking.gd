@@ -4,6 +4,7 @@ extends RefCounted
 const Roof := preload("res://scripts/coop_roof.gd")
 const Tutorial := preload("res://scripts/tutorial_tow.gd")
 const Sites := preload("res://scripts/county_sites.gd")
+const Routes := preload("res://scripts/guided_route.gd")
 const TOW_KINDS := ["ditch", "hazard", "hold"]
 const VISIT_KINDS := ["looksee", "field_visit"]
 
@@ -14,6 +15,8 @@ static func enabled(game) -> bool:
 		return true
 	if not game.tow_guidance:
 		return false
+	if game.casework.seeking_pencil() or game.job.get("case_id") == "ride":
+		return true
 	if not game.job.is_empty():
 		return game.job.get("kind") in TOW_KINDS or game.job.get("kind") in VISIT_KINDS
 	if game.mode == "available" and game.survey.tracked_lead.is_empty() and not game.pending_slips.is_empty():
@@ -37,9 +40,12 @@ static func destination(game) -> Dictionary:
 		return {}
 	if game.mode == "haul":
 		return _delivery(rig)
+	if game.casework.returning_tou():
+		return pose(game.County.Bay.RELEASE_PARK,Vector3.LEFT)
 	if game.job.has("sheriff_order") and not game.west_orders.locked:
 		return pose(Vector3(-73,0,-64),Vector3.RIGHT)
-	return pose(Sites.OFFICE_DOOR + Vector3.FORWARD*7.8, Vector3.LEFT)
+	# Stop with the hood clear of the evidence shed post beside the office.
+	return pose(Sites.OFFICE_DOOR + Vector3(3.,0.,-7.8), Vector3.LEFT)
 
 static func _delivery(rig) -> Dictionary:
 	var center: Vector3 = rig.dropoff.center
@@ -78,15 +84,17 @@ static func pickup(game) -> Dictionary:
 			# The drive west of the barn leaves room to pull past its corner lamp.
 			var lane := Vector3(78,0,424)
 			return pose(lane,lane-site,true)
-		return pose(site+low_end*17.5,low_end,true)
+		# At Lindquist's, the west verge ends in trees. Leave room for the
+		# forward staging bar and the hood before reversing onto the ridge.
+		return pose(site+low_end*13.5,low_end,true)
 	if game.job.get("site") == "fire_hall":
 		return pose(site+Vector3.RIGHT*13.,Vector3.RIGHT,true)
 	if rig._county_plow():
 		return pose(site-nose*18.,-nose)
 	if game.job.get("case_id") == "mail":
-		var car_at: Vector3 = rig.car.position if is_instance_valid(rig.car) else site
-		var car_nose := Vector3.FORWARD.rotated(Vector3.UP, rig.car.rotation.y if is_instance_valid(rig.car) else rig.job_yaw)
-		return pose(car_at - car_nose * 14.0, -car_nose, true)
+		# Back straight into the lane. The front eye can be pulled through the
+		# opening, and the secured wagon follows the truck out facing Kolpack.
+		return pose(Vector3(408,0,game.County.HOFFMANN_LANE_END.y),Vector3.LEFT,true)
 	if rig.tree_recovery:
 		return pose(site+Vector3.BACK*13.,Vector3.BACK,true)
 	if rig.semi or rig.tanker:
@@ -100,7 +108,7 @@ static func pickup(game) -> Dictionary:
 	if rig.roll_geometry:
 		var axis: Vector3 = rig.roll_geometry.travel_axis(rig)
 		if axis.dot(road_point-site) < 0.: axis = -axis
-		return _roll_parking(rig,site,axis)
+		return _roll_parking(game,site,axis)
 	if rig.recovery_kind() == "level_field":
 		var toward_road := site.direction_to(road_point)
 		return pose(site+toward_road*18.,toward_road,true)
@@ -113,7 +121,8 @@ static func pickup(game) -> Dictionary:
 		if arrival.dot(along) < 0.: along = -along
 	elif along.cross(side) < 0.:
 		along = -along
-	var lateral := side.limit_length(3.5)
+	# Leave room to swing onto the river bridge between its guardrails.
+	var lateral := side.limit_length(1.0 if game.job.get("site") == "bridge" else 3.5)
 	var park2 := Vector2(road.point)+along*22.+lateral
 	# Cross a junction on the same road, but avoid suggesting a position
 	# beyond the end of a dead-end driveway or road closure.
@@ -123,7 +132,8 @@ static func pickup(game) -> Dictionary:
 	var at := Vector3(park2.x,0,park2.y)
 	return pose(at,at-site)
 
-static func _roll_parking(rig, site: Vector3, roadward: Vector3) -> Dictionary:
+static func _roll_parking(game, site: Vector3, roadward: Vector3) -> Dictionary:
+	var rig = game.rig
 	var side := Vector3(-roadward.z,0,roadward.x)
 	var box := BoxShape3D.new()
 	var query := PhysicsShapeQueryParameters3D.new()
@@ -134,15 +144,16 @@ static func _roll_parking(rig, site: Vector3, roadward: Vector3) -> Dictionary:
 	# A utility pole can stand between a clear shoulder and the overturned car.
 	# Keep both drum leverage and a clear path for the body as it swings upright.
 	for toward: float in [1.,-1.]:
-		for offset: Vector2 in [Vector2(16,0),Vector2(19,-5),Vector2(19,5),Vector2(13,-4),Vector2(13,4)]:
+		for offset: Vector2 in [Vector2(16,0),Vector2(19,-5),Vector2(19,5),Vector2(13,-4),Vector2(13,4),Vector2(15,-12),Vector2(15,12)]:
 			var lead := roadward*toward*offset.x+side*offset.y
 			var hood := lead.normalized()
 			var rotation := Basis(Vector3.UP,atan2(-hood.x,-hood.z))
 			var center := site+lead
 			var blocks := 0
-			# Include both bumpers and the folded wheel-lift.
-			box.size = Vector3(2.9,2.0,10.5)
-			if _obstacle(rig,query,rotation,center-hood*.85): blocks = 10
+			# Sweep both bumpers from the stop bar back into the parking spot.
+			var backing_distance := Routes.BACKING_DISTANCE
+			box.size = Vector3(2.9,2.0,10.5+backing_distance)
+			if _obstacle(rig,query,rotation,center+hood*(backing_distance*.5-.85)): blocks = 10
 			var fairlead := center-hood*4.
 			var span := site.distance_to(fairlead)
 			box.size = Vector3(4.0,1.4,span/4.+.2)
@@ -150,10 +161,12 @@ static func _roll_parking(rig, site: Vector3, roadward: Vector3) -> Dictionary:
 				var at := site.lerp(fairlead,(i+.5)/4.)
 				if _obstacle(rig,query,rotation,at): blocks += 1
 			if blocks < fewest_blocks:
+				# A clear pull inside a pasture can still be unreachable by truck.
+				if Routes.path(game,center,hood,true).is_empty(): continue
 				fewest_blocks = blocks
 				best = pose(center,hood,true)
 				if blocks == 0: return best
-	return best
+	return pose(site+roadward*16.,roadward,true) if best.is_empty() else best
 
 static func _obstacle(rig, query: PhysicsShapeQueryParameters3D, rotation: Basis, at: Vector3) -> bool:
 	at.y = rig.ground_height(at)+1.10

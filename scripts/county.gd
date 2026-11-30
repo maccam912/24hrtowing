@@ -1,4 +1,5 @@
 extends Node3D
+signal case_models_changed
 ## A compressed Wisconsin township. All published locations are printed plat coordinates.
 const Batch = preload("res://scripts/county_mesh.gd")
 const Sites = preload("res://scripts/county_sites.gd")
@@ -93,6 +94,10 @@ var drop_guide := Node3D.new()
 var freight_guide := Node3D.new()
 var milk_guide := Node3D.new()
 var bay_locked := false
+var release_card_out := false:
+	set(value):
+		release_card_out = value
+		if is_instance_valid(bay): bay.release_clipboard.visible = value
 var survey_pickup_parked := true
 var tripod_taken := false
 var rng := RandomNumberGenerator.new()
@@ -161,6 +166,13 @@ func yard_contains(point: Vector2) -> bool:
 func inside_yard_gate(point: Vector2) -> bool:
 	# The packed yard surface extends beyond the fence to the County K roadbed.
 	return Sites.FENCED_YARD.has_point(point) or (west_lot_open and Fittings.WEST_LOT.has_point(point))
+
+func guide_fences() -> Array:
+	var runs: Array = []
+	for owner: Node3D in [county_model, fittings_model, west_bay]:
+		if is_instance_valid(owner):
+			runs.append_array(owner.get_meta(&"guide_fences", []))
+	return runs
 
 func fit_yard(dispenser: bool, west_lot := false, second_bay := false) -> void:
 	if dispenser == yard_dispenser and west_lot == west_lot_open and second_bay == west_bay_fitted:
@@ -282,6 +294,7 @@ func _sync_case_models() -> void:
 		county_model.add_child(landmark)
 		CaseSites.new(self,Batch.new(landmark,materials)).build_landmark(id)
 		case_models[id] = landmark
+	case_models_changed.emit()
 
 func set_tripod_collected(value: bool) -> void:
 	tripod_taken = value
@@ -705,6 +718,7 @@ func _build() -> void:
 	bay = Bay.new()
 	county_model.add_child(bay)
 	bay.setup(materials,bay_locked)
+	bay.release_clipboard.visible = release_card_out
 	hold = Node3D.new()
 	hold.name = "SwampRoadSectionThree"
 	county_model.add_child(hold)

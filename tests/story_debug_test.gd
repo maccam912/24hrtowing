@@ -68,7 +68,22 @@ func run() -> void:
 		if stage in [3,4,7]:
 			game._action("debug:recover")
 			check(game.mode == "invoice" and not game.rig.loaded,"recovery bypass reaches a yard invoice for stage %d" % stage)
+		if stage == 6:
+			await physics_frame
+			await physics_frame
+			var tou: Vector3 = game.county.story_point("tou")
+			check(game.mode == "fieldwork" and game.county.case_models.has("tou") and game.county.case_models.has("tou_clearing"),
+				"scene travel leaves Tou and his survey gear together in the clearing")
+			var step: Vector3 = game.rig.passenger_step()
+			check(game.rig.flat_distance(step,tou)<12. and step.x>game.rig.truck.position.x,
+				"scene travel parks with the passenger door on Tou's side of Alder Cut")
+			game.casework.inspect("tou")
+			game._physics_process(.1)
+			check(game.job.has("tou_boarding"),"Tou begins walking to the parked rehearsal truck")
 		game._action("debug:yard")
+		if stage == 6:
+			check(game.job.has("tou_waiting") and not game.campaign.evidence.has("passenger"),
+				"jumping to the yard before Tou boards leaves him at Alder Cut")
 		var snapshot: Dictionary = JSON.parse_string(JSON.stringify(game.saved_data))
 		game._restore(snapshot)
 		check(game.campaign.stage == stage,"checkpoint resumes after JSON serialization at stage %d" % stage)

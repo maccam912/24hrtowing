@@ -2,6 +2,11 @@ extends RefCounted
 
 const Campaign := preload("res://scripts/county_case.gd")
 const Sites := preload("res://scripts/county_case_sites.gd")
+const PassengerWalk := preload("res://scripts/passenger_walk.gd")
+const TOU_BOARDING_RANGE := 23.0
+const ANGIE_ENTER_AT := 7.85
+const ANGIE_INSIDE_AT := 10.0
+const ANGIE_DOOR_SHUT := 11.0
 const GLASSES_SEARCH_FOV := 11.0
 const GLASSES_DETAIL_FOV := 1.8
 const GLASSES_LOOK_SCALE := 0.19
@@ -33,6 +38,7 @@ var released_pickup: Node3D
 var departure_path := Curve3D.new()
 var departure_distance := 0.0
 var departure_speed := 0.0
+var tou_walk: PassengerWalk
 
 func _init(owner_game: Node, county_case: Campaign) -> void:
 	game = owner_game
@@ -50,6 +56,11 @@ func contact() -> Dictionary:
 
 func ready_to_report() -> bool:
 	return not report_label(game.job.get("case_id","")).is_empty()
+
+func seeking_pencil() -> bool:
+	if campaign.evidence.has("last_cap"): return false
+	if game.mode == "fieldwork" and game.job.get("case_id") == "line": return true
+	return game.survey.tracked_lead == "line" and lead_site() == "last_cap"
 
 func report_label(chapter: String) -> String:
 	match chapter:
@@ -126,14 +137,41 @@ func lead_instruction() -> String:
 func tower_available() -> bool:
 	return game.county.case_landmarks.has("hoffmann_field") or game.county.case_landmarks.has("auction_car")
 
+func returning_tou() -> bool:
+	return game.job.get("case_id") == "ride" and game.mode in ["return","invoice"] and not campaign.released
+
+func tou_at_yard() -> bool:
+	var truck: Vector3 = game.rig.get_truck_position()
+	return game.county.inside_yard_gate(Vector2(truck.x,truck.z)) or (not game.rig.in_cab and
+		truck.distance_to(game.BAY)<60. and game.rig.flat_distance(game.rig.foot,game.county.bay_latch_point())<12.)
+
+func tou_release_instruction() -> String:
+	var rig = game.rig
+	if not tou_at_yard():
+		return "Bring Tou back to Brandt’s yard. Park outside EVIDENCE HOLD beside the office."
+	if rig.in_cab:
+		var exit_cab := "Tap EXIT CAB" if game.desk.is_touch_mode() else "Press E to step out"
+		if not rig.is_stopped():
+			return "Stop outside EVIDENCE HOLD. Leave the bay entrance clear for Tou’s pickup."
+		return "%s. Walk to the chain post at the corner of EVIDENCE HOLD nearest the office." % exit_cab
+	if game.bay_locked:
+		if not game.is_facing(game.county.bay_latch_point(),3.):
+			return "Walk to the EVIDENCE HOLD chain post nearest the office and face the padlock."
+		return "Tap UNLOCK to open the chain." if game.desk.is_touch_mode() else "Press E to unlock the chain."
+	if not game.is_facing(game.County.Bay.RELEASE_CARD,3.):
+		return "Face the UNIT 38 release clipboard above the padlock on the corner post."
+	return "Tap SIGN OUT to release Unit 38 to Tou." if game.desk.is_touch_mode() else "Press E to sign Unit 38 out to Tou."
+
 func site() -> String:
 	if tower_height >= 0.0:
 		return tower_action()
 	if tower_available() and game.is_facing(game.county.story_point("tower_ladder"),3.2):
 		return "tower_ladder"
 	var id: String = game.job.get("case_id","")
-	if id == "ride" and game.mode in ["return","invoice"] and not campaign.released:
-		if not game.bay_locked and game.rig.get_truck_position().distance_to(game.BAY) < 60 and game.is_facing(game.county.bay_latch_point(),3.0):
+	if returning_tou() and tou_at_yard():
+		if game.bay_locked and game.is_facing(game.county.bay_latch_point(),3.):
+			return "unlock"
+		if not game.bay_locked and game.is_facing(game.County.Bay.RELEASE_CARD,3.):
 			return "release"
 	if not game.survey.tracked_lead.is_empty():
 		var stop := lead_site()
@@ -141,10 +179,17 @@ func site() -> String:
 			return stop
 	if game.mode != "fieldwork":
 		return ""
-	var item: String = {"mail":"carrier_prints","line":"last_cap","ride":"tou","angie":"angie"}.get(id,"")
+	if id == "ride":
+		var tou := _tou_figure()
+		if is_instance_valid(tou) and not game.job.has("tou_boarding") and game.is_facing(tou.global_position + Vector3.UP,3.3):
+			return "tou"
+		return ""
+	var item: String = {"mail":"carrier_prints","line":"last_cap","angie":"angie"}.get(id,"")
 	if item.is_empty():
 		return ""
 	if item == "angie" and campaign.evidence.has("angie_consent"):
+		if game.job.has("angie_return_time") or (game.speaker == "ANGIE" and game.protected_sub):
+			return ""
 		return "angie_signed" if game.is_facing(game.county.story_point("angie"),3.3) else ""
 	if campaign.evidence.has(item):
 		return ""
@@ -266,14 +311,7 @@ func inspect(item: String) -> void:
 		game.finish_favor("commission")
 		game.show_message("BRANDT","Blue sedan in the stubble. Its lights reach the Hoffmann lane. Fence is still up between them.")
 	elif item == "tou":
-		if game.rig.get_truck_position().distance_to(game.county.story_point("tou")) > 23.0:
-			game.speak("TOU","Bring the cab up here, would you? There’s a seat in there I could use.")
-			return
-		campaign.evidence["passenger"] = game.rig.odo
-		game.record_visit()
-		game.mode = "return"
-		game.sync_survey_scene()
-		game.speak("TOU","Coffee’s still warm. Been forty minutes, maybe. I’d like a ride to my truck.")
+		_offer_tou_ride()
 	elif item == "release":
 		campaign.evidence["release"] = game.rig.odo
 		campaign.released = true
@@ -282,17 +320,123 @@ func inspect(item: String) -> void:
 		game.filed_card += "\nRELEASE  %s  ·  J. Kowalski / T. Vang / Brandt" % game.clock()
 		game.sync_survey_scene()
 		game.speak("TOU","There’s my signature. Tell Kowalski she can keep the book. I’ll take Thirty-eight home.")
+		game.rig.show_note("Release signed. File the slip at the green desk inside OFFICE / FAX.",6.)
 	elif item == "angie":
 		campaign.evidence["angie_consent"] = game.rig.odo
 		game.job.angie_note = NOTES.angie_consent
 		var met: bool = (game.slips + game.pending_slips).any(func(s): return s.get("vin","") == game.job.vin)
 		var intro := "You pulled this one out for me once." if met else "Blue sedan’s mine."
 		game.speak("ANGIE",intro + " Won’t start. My ride to Memorial needs the drive. Here, I signed it.")
+		# Leave her on the porch for the signature, then turn as she tells the plow story.
+		game.job.angie_return_time = -game.sub_time
 		game.protected_sub = true
 		game.queue_speech("ANGIE","Duane sat out there with the plow running. Those lights sat too. He lifted the blade and pulled out. They went right with him.",false,true,0.4,"angie_plow")
 		game.sync_survey_scene()
 	elif item == "angie_signed":
 		game.show_message("BRANDT","N5420 · Signed storage order from Angie Kraemer. Lights moved when the plow pulled out.")
+
+func advance_angie_return(dt: float) -> void:
+	if not game.job.has("angie_return_time"): return
+	game.job.angie_return_time += dt
+	if game.job.angie_return_time >= ANGIE_DOOR_SHUT:
+		game.job.erase("angie_return_time")
+		game.sync_survey_scene()
+		game.save()
+	else:
+		place_angie_return()
+
+func place_angie_return() -> void:
+	var house: Node3D = game.county.case_models.get("angie_house")
+	if not house: return
+	var door := house.get_node("FrontDoor") as Node3D
+	var t := float(game.job.get("angie_return_time",-1.0))
+	var opening := smoothstep(ANGIE_ENTER_AT-.9,ANGIE_ENTER_AT,t) * (1.0-smoothstep(ANGIE_INSIDE_AT,ANGIE_DOOR_SHUT,t))
+	door.rotation.y = opening*deg_to_rad(85.)
+	var site: Node3D = game.county.case_models.get("angie")
+	if not site: return
+	var angie := site.get_node("AngieKraemer") as Node3D
+	var signing_spot: Vector3 = game.county.story_point("angie")
+	var at_handle := door.position.z + .58
+	var approach := clampf((t-.42)/1.35,0.,1.)
+	var enter := clampf(inverse_lerp(ANGIE_ENTER_AT,ANGIE_INSIDE_AT,t),0.,1.)
+	var z := lerpf(signing_spot.z,at_handle,approach)
+	angie.position = Vector3(signing_spot.x,door.position.y,lerpf(z,door.position.z-1.50,enter))
+	# From the handle she looks back toward Alder Cut as she recalls the plow.
+	var glance := smoothstep(1.77,2.6,t)*(1.0-smoothstep(6.2,7.1,t))
+	angie.rotation.y = (1.0-smoothstep(0.,.78,t))*PI*.5 + glance*PI*.48
+	if (approach > 0. and approach < 1.) or (enter > 0. and enter < 1.):
+		game.rig.Scene.walk_person(angie)
+	else:
+		var animation := angie.get_node("AnimationPlayer") as AnimationPlayer
+		if animation.current_animation != "idle": animation.play("idle",.15)
+
+func _tou_figure() -> Node3D:
+	var site: Node3D = game.county.case_models.get("tou")
+	return site.get_node_or_null("TouVang") if is_instance_valid(site) else null
+
+func tou_position() -> Vector3:
+	var figure := _tou_figure()
+	return figure.global_position if is_instance_valid(figure) else game.county.story_point("tou_clearing")
+
+func _offer_tou_ride() -> void:
+	var tou := _tou_figure()
+	var rig = game.rig
+	if not is_instance_valid(tou) or game.job.has("tou_boarding"): return
+	if rig.flat_distance(rig.get_truck_position(),tou.global_position) > TOU_BOARDING_RANGE or not rig.is_stopped():
+		game.speak("TOU","Bring the cab up here, would you? There’s a seat in there I could use.")
+		return
+	var walk := PassengerWalk.new(tou,3)
+	if not walk.plot(rig,rig.passenger_step()):
+		rig.show_note("Leave room beside the passenger door and offer Tou the ride again.",5)
+		return
+	tou_walk = walk
+	game.job.erase("tou_waiting")
+	game.job.tou_boarding = walk.save_state(rig)
+	game.speak("TOU","Coffee’s still warm. Been forty minutes, maybe. I’d like a ride to my truck.")
+
+func restore_tou_boarding() -> void:
+	tou_walk = null
+	if game.mode != "fieldwork" or game.job.get("case_id") != "ride": return
+	var tou := _tou_figure()
+	if not is_instance_valid(tou): return
+	var rig = game.rig
+	if game.job.has("tou_boarding"):
+		tou_walk = PassengerWalk.new(tou,3)
+		tou_walk.restore(rig,game.job.tou_boarding)
+		rig.Scene.walk_person(tou)
+	else:
+		tou.position = rig.unpack_point(game.job.get("tou_waiting"),game.county.story_point("tou_clearing"))
+		tou.rotation.y = PI
+		tou.get_node("AnimationPlayer").play("idle")
+
+func advance_tou_boarding(dt: float) -> void:
+	if not tou_walk: return
+	var tou := tou_walk.person
+	var rig = game.rig
+	# A moving truck or rehearsal jump leaves Tou outside, where the operator can offer again.
+	if not rig.is_stopped() or (not tou_walk.route.is_empty() and rig.flat_distance(tou_walk.route[-1],rig.passenger_step())>.75):
+		game.job.tou_waiting = rig.pack_point(tou.position)
+		game.job.erase("tou_boarding")
+		tou_walk = null
+		tou.get_node("AnimationPlayer").play("idle")
+		rig.show_note("Tou is waiting. Park and offer him the passenger seat again.",5)
+	elif tou_walk.advance(rig,dt):
+		game.job.erase("tou_boarding")
+		tou_walk = null
+		campaign.evidence["passenger"] = rig.odo
+		game.record_visit()
+		game.mode = "return"
+		game.sync_survey_scene()
+		rig.sound_event.emit("door")
+		rig.show_note("Tou is aboard. Take him to EVIDENCE HOLD at Brandt’s.",5)
+		game.save()
+	else:
+		game.job.tou_boarding = tou_walk.save_state(rig)
+
+func reset_tou_boarding() -> void:
+	game.job.erase("tou_boarding")
+	game.job.erase("tou_waiting")
+	restore_tou_boarding()
 
 func _start_departure() -> void:
 	for car in game.physical_cars:
@@ -356,11 +500,19 @@ func procedure() -> String:
 			if not campaign.evidence.has("last_cap"):
 				return "Pass N5420 on Alder Cut. Find Tou’s pencil at the striped stakes."
 		"ride":
+			if game.job.has("tou_boarding"):
+				return "Keep the wrecker stopped while Tou walks to the passenger door."
 			if game.mode == "fieldwork":
-				return "Beyond the stakes at the end of Alder Cut, park beside the bare ring. Speak to Tou."
+				var at := tou_position()
+				if game.rig.flat_distance(game.rig.get_truck_position(),at) > TOU_BOARDING_RANGE:
+					return "Take the wrecker past N5420 to the striped stakes. Park on Alder Cut beside Tou with the passenger door clear."
+				if game.rig.in_cab:
+					return "Stop beside Tou, step out and offer him the passenger seat."
+				var use := "tap OFFER RIDE" if game.desk.is_touch_mode() else "press E"
+				return "Walk up to Tou, face him and %s to offer him the passenger seat." % use
 			if not campaign.released:
-				return "Drive Tou to the yard. Open the bay and countersign Unit 38’s release at the chain."
-			return "File Tou’s signed release at the office fax."
+				return tou_release_instruction()
+			return game._filing_directions(game._site_action())
 		"angie":
 			if not campaign.evidence.has("angie_consent"):
 				return "At N5420 Alder Cut, get Angie’s signature at the porch before rigging."

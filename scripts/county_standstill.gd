@@ -1,10 +1,11 @@
 extends RefCounted
-## Section 5 finale: county-wide standstill at Esker Fuel & Food, two quiet car nudges
-## across the painted parking stripe, departure of the distant light, and dispatch clearance.
+## The county stop, the search over Mai's forecourt and the all-clear.
 
 const Scene := preload("res://scripts/rig_scene.gd")
 const Kit := preload("res://scripts/rig_mesh.gd")
 const FuelStore := preload("res://scripts/fuel_store.gd")
+const SearchLights := preload("res://scripts/standstill_lights.gd")
+const Shots := preload("res://scripts/standstill_camera.gd")
 
 const OFFER_ACCEPT_LABEL := "Meet at Esker Fuel & Food"
 const OFFER_DEFER_LABEL := "Keep me on rotation"
@@ -15,19 +16,18 @@ const BRIEF_3 := "That’s what Angie saw from her porch. Let’s try holding ev
 
 const ASSEMBLE_1 := "Squads are parked. Mai’s got both cars off Main."
 const ASSEMBLE_2 := "Blade’s down. I’ll hold the garage trucks."
-const HOLD_INSTRUCTION := "That’s everybody. Brandt, stay parked. If one of those cars rolls, leave it. I’ll call you clear."
+const HOLD_INSTRUCTION := "That’s everybody. Brandt, hands off the controls. Even if a car rolls. Give it a full minute. I’ll call you clear."
 const NUDGE_1_LINE := "Front one rolled. Nobody in it."
-const CORRECTION_LINE := "Park it again, Brandt. Stay in the cab. We’ve got time."
+const CORRECTION_LINE := "Park it again, Brandt. Hands off for a full minute. I’m right here."
 const RELEASE_ATTEMPT_LINE := "County units, go ahead for now. Call me when you’re back at Mai’s, Brandt."
 
-const CLEAR_1 := "Duane, you can finish the church corner."
-const CLEAR_2 := "Copy. Still got half a load of salt."
-const CLEAR_3 := "You’re clear too, Brandt. Thanks for sitting with us."
+const CLEAR_1 := "Wind’s back. God, it’s good to hear that. Duane, you all right?"
+const CLEAR_2 := "Yeah. Just had to uncurl my fingers. I’ll go finish the church corner."
+const CLEAR_3 := "Well, that’s off the board. Brandt, we’ve still got a lot of cars in the ditch. Radio me if you’re up for another tow."
 
 const LOG_PARK := "Park at Fuel & Food facing the cars. Stay in the cab until Arlene calls."
-const LOG_REPOSITION := "Pull around on the Fuel & Food forecourt so your cab faces the two parked cars."
-const LOG_HOLD := "Leave the cars where they are. Stay parked until dispatch clears the road."
-const TOUCH_HOLD_TIP := "At zero MPH, let both pedals up."
+const LOG_REPOSITION := "Leave both parking stalls clear. Park on the Fuel & Food forecourt so your cab faces the two parked cars."
+const LOG_HOLD := "Stay parked in the cab. When the lights come close, leave the controls alone for a full minute. Arlene will call you clear."
 
 # Staging layout in the flat Esker Fuel & Food forecourt east of the diesel pumps,
 # clear of Highway 64 (z=0), storefront entrance (-76.15,22.36), and pumps (-76.5..-65.5, 12.6..19.4).
@@ -38,18 +38,21 @@ const STRIPE_X := -62.55
 const CARS_FOCUS := Vector3(-60.5, 0.7, 17.8)
 const SQUAD_POS := Vector3(-68.0, 0.0, -9.2)
 const PLOW_POS := Vector3(-42.0, 0.0, -8.8)
+const CAR_STALLS := Rect2(-65.65,14.45,7.65,6.85)
 
 const NUDGE_1_TIME := 5.0
-const NUDGE_1_ROLL := 1.12 # Half a tire turn across the painted stripe.
-const NUDGE_1_DUR := 1.35
+const NUDGE_1_ROLL := 2.30
+const NUDGE_1_DUR := 2.15
 const NUDGE_2_WAIT := 6.0 # ~11 seconds total from hold start.
-const NUDGE_2_SHIFT := 0.24 # Sideways shift of a few inches.
-const NUDGE_2_DUR := 0.85
-const FINAL_QUIET_TIME := 8.0
+const NUDGE_2_ROLL := 1.5
+const NUDGE_2_SHIFT := 0.55
+const NUDGE_2_DUR := 1.85
+const FINAL_QUIET_TIME := 66.0
 const DEPART_DUR := 5.2
 
 const DRIFT_SPEED_TOL := 0.14
 const DRIFT_DIST_TOL := 0.20
+const CAMERA_PHASES := ["hold_1","nudge_1","hold_2","nudge_2","final_quiet","departing"]
 
 var phase := "" # "", "en_route", "assemble", "hold_intro", "hold_1", "nudge_1", "hold_2", "nudge_2", "final_quiet", "departing", "clearing", "credits", "complete"
 var nudge_1_done := false
@@ -57,21 +60,29 @@ var nudge_2_done := false
 var nudge_1_t := 0.0
 var nudge_2_t := 0.0
 var quiet_time := 0.0
+var inspection_time := 0.0
 var depart_t := 0.0
 var correction_cooldown := 0.0
 var corrected_this_break := false
 var anchor_pos := Vector3.INF
+var thawed_truck_at := Vector3.INF
 var last_cue := ""
 var restored_clearing := false
 var _calm := 0.0
+var _control_event := false
+var _manual_view_left := 0.0
+var filming := false
 
 var props_root: Node3D
 var car_1: Node3D
 var car_2: Node3D
 var car_1_wheels: Scene.RoadWheels
+var car_2_wheels: Scene.RoadWheels
 var squad_car: Node3D
 var plow_truck: Node3D
 var storefront_glow: SpotLight3D
+var lights: SearchLights
+var shot: Shots
 
 func is_active() -> bool:
 	return phase in ["en_route", "assemble", "hold_intro", "hold_1", "nudge_1", "hold_2", "nudge_2", "final_quiet", "departing", "clearing"]
@@ -98,19 +109,25 @@ func save_state() -> Dictionary:
 		"nudge_1_t": nudge_1_t,
 		"nudge_2_t": nudge_2_t,
 		"quiet_time": quiet_time,
+		"inspection_time": inspection_time,
+		"lot_cooling": phase == "complete" and is_instance_valid(props_root),
 		"depart_t": depart_t,
 		"last_cue": last_cue,
 		"anchor": [anchor_pos.x, anchor_pos.y, anchor_pos.z] if anchor_pos.is_finite() else [],
+		"thawed_truck_at": [thawed_truck_at.x,thawed_truck_at.y,thawed_truck_at.z] if thawed_truck_at.is_finite() else [],
 	}
 
 func restore(data: Dictionary, game) -> void:
-	clear_props()
+	clear_props(game)
 	phase = str(data.get("phase", ""))
 	nudge_1_done = bool(data.get("nudge_1_done", false))
 	nudge_2_done = bool(data.get("nudge_2_done", false))
 	nudge_1_t = float(data.get("nudge_1_t", 0.0))
 	nudge_2_t = float(data.get("nudge_2_t", 0.0))
 	quiet_time = float(data.get("quiet_time", 0.0))
+	inspection_time = float(data.get("inspection_time", quiet_time if phase == "final_quiet" else 0.0))
+	if phase in ["departing", "clearing", "credits", "complete"]:
+		inspection_time = maxf(inspection_time,FINAL_QUIET_TIME)
 	depart_t = float(data.get("depart_t", 0.0))
 	last_cue = str(data.get("last_cue", ""))
 	correction_cooldown = 0.0
@@ -120,7 +137,11 @@ func restore(data: Dictionary, game) -> void:
 		anchor_pos = Vector3(float(anc[0]), float(anc[1]), float(anc[2]))
 	else:
 		anchor_pos = Vector3.INF
+	var thaw: Array = data.get("thawed_truck_at",[])
+	thawed_truck_at = Vector3(thaw[0],thaw[1],thaw[2]) if thaw.size() == 3 else Vector3.INF
 	_calm = 0.0
+	_control_event = false
+	_manual_view_left = 0.0
 	restored_clearing = false
 	if game.sightings.is_departed() and phase == "clearing":
 		# Saved between departure and Arlene's all-clear: rebuild cars and deliver clearance once, then quiet credits.
@@ -133,8 +154,16 @@ func restore(data: Dictionary, game) -> void:
 			_queue_assemble(game)
 		elif phase == "hold_intro":
 			_queue_hold_instruction(game)
+	elif phase == "complete" and data.get("lot_cooling",false) and game.rig.get_truck_position().distance_to(FuelStore.FORECOURT) <= 150.0:
+		ensure_props(game)
+		finish_credits()
+	if is_instance_valid(props_root):
+		if phase in ["clearing","credits","complete"]:
+			_search_lights(game).aftermath()
+		_present(game)
 
-func clear_props() -> void:
+func clear_props(game) -> void:
+	_release_view(game)
 	if is_instance_valid(props_root):
 		props_root.hide()
 		props_root.queue_free()
@@ -142,13 +171,15 @@ func clear_props() -> void:
 	car_1 = null
 	car_2 = null
 	car_1_wheels = null
+	car_2_wheels = null
+	lights = null
+	shot = null
 	squad_car = null
 	plow_truck = null
 	storefront_glow = null
 
 func ensure_props(game) -> void:
 	if is_instance_valid(props_root):
-		_apply_car_poses(game)
 		return
 	props_root = Node3D.new()
 	props_root.name = "StandstillStaging"
@@ -175,6 +206,7 @@ func ensure_props(game) -> void:
 	# Car 2 (second car): silver/green sedan parked cleanly in the next stall.
 	car_2 = Scene.car(props_root, "unattended", 2, {"plate": "TMR 209", "vin": "2G1WL52M9T9209114", "untaped": true})
 	car_2.name = "StandstillCar2"
+	car_2_wheels = car_2.get_node_or_null("RoadWheels")
 	Scene.car_lamps(car_2, "running", -1)
 	# Visibly stopped nearby county vehicles across Main Street.
 	squad_car = Scene.car(props_root, "unattended", Scene.Squad.VARIANT, {"plate": "CO 14", "vin": "2FAFP71W4TX140014", "untaped": true})
@@ -201,17 +233,25 @@ func _apply_car_poses(game) -> void:
 			for hub: Node3D in car_1_wheels.hubs:
 				hub.rotation.x = -roll_dist / maxf(0.2, car_1_wheels.radius)
 	if is_instance_valid(car_2):
-		var shift_dist := NUDGE_2_SHIFT if nudge_2_done else smoothstep(0.0, 1.0, nudge_2_t) * NUDGE_2_SHIFT
-		var p2 := CAR2_BASE + side * shift_dist
+		var progress := 1.0 if nudge_2_done else nudge_2_t
+		var roll_dist := smoothstep(0.0, .84, progress) * NUDGE_2_ROLL
+		var p2 := CAR2_BASE + nose * roll_dist + side * smoothstep(.38,1.0,progress) * NUDGE_2_SHIFT
 		p2.y = game.county.ground_height(p2.x, p2.z)
 		car_2.position = p2
 		car_2.rotation = Vector3(0.0, CAR_YAW, 0.0)
+		if car_2_wheels:
+			for hub: Node3D in car_2_wheels.hubs:
+				hub.rotation.x = -roll_dist / car_2_wheels.radius
 
 func accept_offer(game) -> bool:
 	if not can_offer(game):
 		return false
 	phase = "en_route"
 	quiet_time = 0.0
+	inspection_time = 0.0
+	thawed_truck_at = Vector3.INF
+	_control_event = false
+	_manual_view_left = 0.0
 	anchor_pos = Vector3.INF
 	correction_cooldown = 0.0
 	corrected_this_break = false
@@ -258,7 +298,7 @@ func in_staging_area(game) -> bool:
 	if at.z < 5.2 or at.z > 28.0 or at.x < -92.0 or at.x > -34.0:
 		return false
 	var dist := Vector2(at.x - CARS_FOCUS.x, at.z - CARS_FOCUS.z).length()
-	return dist >= 5.5 and dist <= 29.0
+	return dist >= 5.5 and dist <= 29.0 and not game.rig.wrecker_overlaps(CAR_STALLS)
 
 func facing_cars(game) -> bool:
 	var at: Vector3 = game.rig.get_truck_position()
@@ -283,7 +323,7 @@ func release_attempt(game, silent := false) -> void:
 	game.audio.set_sighting(0.0, 0.0)
 	game.county.set_sighting_weather("", 0.0, 0.0)
 	game.sightings.scene.set_story_lights(false)
-	clear_props()
+	clear_props(game)
 	if not silent:
 		game.queue_speech("DISPATCH", RELEASE_ATTEMPT_LINE, true, true, 0.35, "standstill_release")
 	game.save()
@@ -307,30 +347,85 @@ func _next_hold_phase() -> String:
 		return "hold_2"
 	return "final_quiet"
 
+func note_input() -> void:
+	if phase in CAMERA_PHASES:
+		_control_event = true
+		if phase == "final_quiet": quiet_time = 0.0
+
+func _release_view(game) -> void:
+	if is_instance_valid(shot): shot.release_view(game)
+	filming = false
+
+func _search_lights(game) -> SearchLights:
+	if not lights:
+		lights = SearchLights.new()
+		props_root.add_child(lights)
+		lights.stage(game,self)
+	return lights
+
+func _present(game) -> void:
+	if phase in ["final_quiet","departing"]:
+		game.sightings.scene.set_story_lights(false)
+		_search_lights(game).present(game,self,inspection_time,depart_t if phase == "departing" else -1.0)
+	if phase not in CAMERA_PHASES or _manual_view_left > 0.0 or not game.rig.in_cab or not game.rig.is_stopped():
+		_release_view(game)
+		return
+	if not shot:
+		shot = Shots.new()
+		shot.name = "ForecourtCamera"
+		shot.near = .08
+		shot.far = 850.
+		props_root.add_child(shot)
+	var time := quiet_time
+	match phase:
+		"nudge_1": time = nudge_1_t * NUDGE_1_DUR
+		"nudge_2": time = nudge_2_t * NUDGE_2_DUR
+		"final_quiet": time = inspection_time
+		"departing": time = depart_t
+	shot.present(game,self,phase,time,lights)
+	filming = true
+
 ## Evaluated AFTER rig.set_controls(...) in game._physics_process so vehicle motion is settled.
-func advance(dt: float, game, playing: bool) -> void:
+func advance(dt: float, game, playing: bool, using_controls := false) -> void:
 	if phase == "complete":
 		# Clean up staged ordinary cars once Brandt drives well away from Esker Fuel & Food.
 		if is_instance_valid(props_root):
 			var at: Vector3 = game.rig.get_truck_position()
 			if at.distance_to(FuelStore.FORECOURT) > 150.0:
-				clear_props()
+				clear_props(game)
 		return
 	if not is_active():
 		return
 	# Pause all timers cleanly during blocking UI, title, app suspension, or fuel delivery.
-	if not playing or game.fuel_can.en_route() or game.rig.fuel <= 0.0:
+	if not playing:
+		return
+	if game.fuel_can.en_route() or game.rig.fuel <= 0.0:
+		_release_view(game)
 		return
 	ensure_props(game)
 	correction_cooldown = maxf(0.0, correction_cooldown - dt)
 	var rig = game.rig
 	var viewer: Vector3 = rig.get_player_position()
+	var touched := _control_event or using_controls
+	_control_event = false
+	_manual_view_left = 1.5 if touched else maxf(0.0,_manual_view_left-dt)
 
 	# If Brandt drives out of the Esker lot during an active hold (before departure), release county units.
 	if phase in ["assemble", "hold_intro", "hold_1", "nudge_1", "hold_2", "nudge_2", "final_quiet"] and not in_esker_lot(game):
 		release_attempt(game)
 		return
 
+	if phase in CAMERA_PHASES and phase != "departing":
+		_calm = move_toward(_calm,1.0,dt*1.2)
+		var interference := .18
+		if phase == "final_quiet":
+			inspection_time += dt
+			# The receiver peaks as the visitors sweep the wrecker's cab.
+			interference += .30 * smoothstep(47.,51.,inspection_time) * (1.-smoothstep(54.,58.,inspection_time))
+		else:
+			game.sightings.scene.set_story_lights(true,Vector3(-120.,16.,-64.),viewer,.85,.95,0.,true)
+		game.audio.set_sighting(_calm,_calm*interference)
+		game.county.set_sighting_weather("the_calm",_calm,.5)
 	match phase:
 		"en_route":
 			# Arm once Brandt has actually parked in the staging area facing the cars, in the cab.
@@ -359,11 +454,7 @@ func advance(dt: float, game, playing: bool) -> void:
 				corrected_this_break = false
 				game.save()
 		"hold_1", "hold_2", "final_quiet":
-			_calm = move_toward(_calm, 1.0, dt * 1.2)
-			game.audio.set_sighting(_calm, _calm * 0.18)
-			game.county.set_sighting_weather("the_calm", _calm, 0.5)
-			game.sightings.scene.set_story_lights(true, Vector3(-120.0, 16.0, -64.0), viewer, 0.85, 0.95, 0.0, true)
-			if _interrupted(game):
+			if _interrupted(game) or (phase == "final_quiet" and touched):
 				quiet_time = 0.0
 				if not corrected_this_break and correction_cooldown <= 0.0:
 					corrected_this_break = true
@@ -372,9 +463,13 @@ func advance(dt: float, game, playing: bool) -> void:
 				# Reset anchor when the driver regains a full stop back in the cab.
 				if rig.in_cab and rig.is_stopped():
 					anchor_pos = rig.get_truck_position()
+				_manual_view_left = 1.5
+				_present(game)
 				return
 			if not in_staging_area(game) or not facing_cars(game):
 				quiet_time = 0.0
+				_manual_view_left = 1.5
+				_present(game)
 				return
 			if not anchor_pos.is_finite():
 				anchor_pos = rig.get_truck_position()
@@ -395,10 +490,6 @@ func advance(dt: float, game, playing: bool) -> void:
 				depart_t = 0.0
 				game.save()
 		"nudge_1":
-			_calm = 1.0
-			game.audio.set_sighting(1.0, 0.18)
-			game.county.set_sighting_weather("the_calm", 1.0, 0.5)
-			game.sightings.scene.set_story_lights(true, Vector3(-120.0, 16.0, -64.0), viewer, 0.85, 0.95, 0.0, true)
 			nudge_1_t = minf(1.0, nudge_1_t + dt / NUDGE_1_DUR)
 			_apply_car_poses(game)
 			if nudge_1_t >= 1.0:
@@ -410,10 +501,6 @@ func advance(dt: float, game, playing: bool) -> void:
 				game.queue_speech("KOWALSKI", NUDGE_1_LINE, true, true, 0.35, "standstill_nudge_1")
 				game.save()
 		"nudge_2":
-			_calm = 1.0
-			game.audio.set_sighting(1.0, 0.18)
-			game.county.set_sighting_weather("the_calm", 1.0, 0.5)
-			game.sightings.scene.set_story_lights(true, Vector3(-120.0, 16.0, -64.0), viewer, 0.85, 0.95, 0.0, true)
 			nudge_2_t = minf(1.0, nudge_2_t + dt / NUDGE_2_DUR)
 			_apply_car_poses(game)
 			if nudge_2_t >= 1.0:
@@ -426,9 +513,6 @@ func advance(dt: float, game, playing: bool) -> void:
 		"departing":
 			depart_t = minf(DEPART_DUR, depart_t + dt)
 			var slide := clampf(depart_t / 3.2, 0.0, 1.0)
-			var light_pos := Vector3(-120.0, 16.0, -64.0).lerp(Vector3(105.0, 21.0, -148.0), smoothstep(0.0, 1.0, slide))
-			var light_alpha := (1.0 - smoothstep(0.62, 1.0, slide)) * 0.85
-			game.sightings.scene.set_story_lights(light_alpha > 0.01, light_pos, viewer, light_alpha, lerpf(0.95, 0.45, slide), 0.0, true)
 			# Wind and snow return across the lot, followed by a quiet wipers beat.
 			_calm = 1.0 - smoothstep(1.6, 3.6, depart_t)
 			game.audio.set_sighting(_calm, 0.0)
@@ -442,6 +526,7 @@ func advance(dt: float, game, playing: bool) -> void:
 				game.audio.set_sighting(0.0, 0.0)
 				game.county.set_sighting_weather("", 0.0, 0.0)
 				game.sightings.scene.set_story_lights(false)
+				_search_lights(game).aftermath()
 				_queue_clearance(game)
 				game.save()
 		"clearing":
@@ -449,6 +534,7 @@ func advance(dt: float, game, playing: bool) -> void:
 				phase = "credits"
 				game.sightings.credits_due = true
 				game.save()
+	_present(game)
 
 func finish_credits() -> void:
 	phase = "complete"
@@ -464,10 +550,7 @@ func hint_instruction(game) -> String:
 		if in_esker_lot(game) and (not in_staging_area(game) or not facing_cars(game)):
 			return LOG_REPOSITION
 		return LOG_PARK
-	var line := LOG_HOLD
-	if game.desk.is_touch_mode():
-		line += " " + TOUCH_HOLD_TIP
-	return line
+	return LOG_HOLD
 
 func directions_note(game) -> Dictionary:
 	if not is_active():

@@ -183,8 +183,8 @@ func _draw() -> void:
 			_menu()
 		"":
 			_hud()
-			_world_term_note()
-			if desk.rehearsal_enabled:
+			if not drawn.get("standstill_shot",false): _world_term_note()
+			if desk.rehearsal_enabled and not drawn.get("standstill_shot",false):
 				button("debug:open",Rect2(dim.x*.5-150,2,300,30),"STORY REHEARSAL · MENU",true)
 		_:
 			if desk.glance:
@@ -614,6 +614,12 @@ func _pencil_arrow(center: Vector2, maneuver: String) -> void:
 		draw_polyline(stroke,BLUE,3.6,true)
 
 func _hud() -> void:
+	var exterior: bool = drawn.get("standstill_shot",false)
+	if exterior:
+		var matte := dim.y*.044
+		draw_rect(Rect2(0,0,dim.x,matte),Color("#0c1011"))
+		draw_rect(Rect2(0,dim.y-matte,dim.x,matte),Color("#0c1011"))
+		if desk.is_touch_mode(): _control("pause",Rect2(dim.x-74,4,66,60),"")
 	var work_bounds: Rect2 = drawn.get("tow_work_bounds",Rect2())
 	work_bounds = Rect2(work_bounds.position*dim,work_bounds.size*dim)
 	if work_bounds.has_area(): hud_panels.append(work_bounds)
@@ -643,7 +649,7 @@ func _hud() -> void:
 	var words: String = str(drawn.get("subtitle","")).strip_edges()
 	var has_subtitle := not words.is_empty()
 	var dash_bottom := dim.y-HUD_MARGIN
-	if words.is_empty() and feedback.is_empty() and drawn.get("in_cab",true):
+	if words.is_empty() and feedback.is_empty() and drawn.get("in_cab",true) and not exterior:
 		words = drawn.get("route_cue","")
 	if not words.is_empty() and not desk.glance:
 		var available := minf(665,dim.x-90)
@@ -651,7 +657,7 @@ func _hud() -> void:
 			available = minf(available,ceilf(subtle.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x)+30)
 		var line_height := subtle.get_multiline_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,available-30,18).y
 		var height := maxf(73,32+line_height) if has_subtitle else line_height+14
-		var top := TOP_ROW_Y+TOP_ROW_HEIGHT+10 if desk.is_touch_mode() else dim.y-24-height
+		var top := TOP_ROW_Y+TOP_ROW_HEIGHT+10 if desk.is_touch_mode() and not exterior else dim.y-24-height
 		var box := Rect2((dim.x-available)*0.5,top,available,height)
 		if not desk.is_touch_mode(): dash_bottom = top-8
 		hud_panels.append(box)
@@ -661,6 +667,7 @@ func _hud() -> void:
 			var who := str(drawn.get("speaker","DISPATCH")).to_upper()
 			text(box.position+Vector2(15,17),who,MONO,13,AMBER)
 		multiline(box.position+Vector2(15,39 if has_subtitle else 7+subtle.get_ascent(18)),words,subtle,18,WHITE,box.size.x-30)
+	if exterior: return
 	if not feedback.is_empty() and not desk.glance:
 		var line_width := minf(dim.x-180,580)
 		var on_dash: bool = drawn.get("guided_cab",false)
@@ -873,6 +880,8 @@ func _mobile() -> void:
 		var tower_action := str(drawn.get("tower_action",""))
 		if TOWER_LABELS.has(tower_action):
 			use_label = TOWER_LABELS[tower_action]
+		if not str(drawn.get("tou_button","")).is_empty():
+			use_label = drawn.tou_button
 		if drawn.get("tower_height",-1.0) < 0.0 or not tower_action.is_empty():
 			_control("interact",Rect2(right-144,bottom-112,144,112),"ENTER CAB" if drawn.get("can_enter_cab",false) else use_label)
 		if drawn.get("work_available",false):

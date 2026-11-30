@@ -130,6 +130,7 @@ var saved_data := {}
 var state := {}
 var test_session := false
 var shutting_down := false
+var application_suspended := false
 var action_prompts := "auto"
 var tow_guidance := false
 var story_debug := StoryDebug.new(self)
@@ -154,6 +155,8 @@ func _ready() -> void:
 	rig.game_owner = self
 	world.add_child(rig)
 	rig.setup(county)
+	county.case_models_changed.connect(casework.restore_tou_boarding)
+	county.case_models_changed.connect(casework.place_angie_return)
 	world.add_child(drive_marks)
 	world.add_child(work_mark)
 	rig.set_spawn(SPAWN,-PI/2)
@@ -180,6 +183,7 @@ func _ready() -> void:
 	desk = Desk.new()
 	add_child(desk)
 	desk.action.connect(_action)
+	desk.cab_input.connect(sightings.standstill.note_input)
 	desk.term_notes.learned.connect(save,CONNECT_DEFERRED)
 	add_child(finale)
 	finale.finished.connect(_finish_finale)
@@ -258,15 +262,21 @@ func _notification(what: int) -> void:
 		else:
 			desk.toggle_pause()
 	elif what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
+		application_suspended = what == NOTIFICATION_APPLICATION_PAUSED
+		if is_instance_valid(sightings.standstill.lights): sightings.standstill.lights.pause_sound(true)
 		save()
 		if what == NOTIFICATION_WM_CLOSE_REQUEST:
 			shutting_down = true
 			get_tree().quit()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		application_suspended = false
 
 func _physics_process(dt: float) -> void:
-	if not rig or not desk or shutting_down:
+	if not rig or not desk or shutting_down or application_suspended:
 		return
 	var playing: bool = active and not desk.is_blocking() and not finale.active
+	if is_instance_valid(sightings.standstill.lights):
+		sightings.standstill.lights.pause_sound(not playing or fuel_can.en_route() or rig.fuel <= 0.0)
 	if playing:
 		if not sightings.credits_due:
 			sightings.advance(dt,self)
@@ -306,8 +316,14 @@ func _physics_process(dt: float) -> void:
 		if job.has("clearance_seconds") and not rig.in_cab and rig.fuel > 0.0 and rig.phase in ["flared","cable","rigged"] and rig.near_casualty(42.0) and not rig.cot_at_line():
 			job.clearance_seconds += dt
 		rig.set_controls(move.clamp(Vector2(-1,-1),Vector2.ONE),look,working and not on_ladder,brake,dt,on_ladder)
+		casework.advance_tou_boarding(dt)
+		casework.advance_angie_return(dt)
 		route2.advance(dt,self,true)
-		sightings.standstill.advance(dt,self,true)
+		if sightings.standstill.is_active():
+			var using_controls: bool = desk.cab_input_held() or not move.is_zero_approx() or not look.is_zero_approx() or brake or working or rig.horn_held
+			sightings.standstill.advance(dt,self,true,using_controls)
+		elif sightings.standstill.phase == "complete":
+			sightings.standstill.advance(dt,self,true)
 		if sightings.credits_due:
 			_start_finale()
 			playing = false
@@ -1054,6 +1070,8 @@ func _recover_to_yard() -> void:
 	if _restart_on_recovery():
 		if job.get("case_id") == "ride":
 			campaign.evidence.erase("passenger")
+			casework.reset_tou_boarding()
+		job.erase("angie_return_time")
 		_start_fieldwork()
 		message += " Contract %04d restarts at the original call." % job.number
 	message += " Yard tow $%.2f." % ShopAccount.YARD_RECOVERY_PRICE
@@ -1082,7 +1100,10 @@ func _directions() -> void:
 		speak("DISPATCH","Standing by when you're ready to take the contract.")
 
 func sync_survey_scene() -> void:
-	county.set_case_landmarks(campaign.landmarks())
+	var landmarks := campaign.landmarks()
+	if job.has("angie_return_time"): landmarks.append("angie")
+	county.set_case_landmarks(landmarks)
+	county.release_card_out = casework.returning_tou()
 	var summer: bool = job.get("kind") == "passenger" and rig.phase == "passenger"
 	rig.set_survey_passenger(summer or (campaign.evidence.has("passenger") and not campaign.released),summer)
 	county.set_survey_pickup_parked(not held and not campaign.released and job.get("kind") != "hold")
@@ -1116,6 +1137,12 @@ func _pickup_talk_in() -> String:
 	return "Look for the red triangle on the %s shoulder. The car is about %d feet beyond it%s." % [direction,feet,where]
 
 func _arrival_talk_in() -> void:
+	if casework.returning_tou() and rig.in_cab and not speech_busy() and not job.get("tou_yard_arrival",false):
+		var truck: Vector3 = rig.get_truck_position()
+		if county.inside_yard_gate(Vector2(truck.x,truck.z)):
+			job.tou_yard_arrival = true
+			speak("TOU","There’s Thirty-eight in EVIDENCE HOLD, by the office. Park out front. My release is on the corner chain post.")
+			return
 	if mode != "fieldwork" or not rig.in_cab or speech_busy() or not survey.tracked_lead.is_empty(): return
 	if rig.phase == "passenger" and not job.get("rider_called_turn",false):
 		var words := Rides.local_approach(job,rig.get_truck_position())
@@ -1363,7 +1390,10 @@ func _interact() -> void:
 			bay_locked = not bay_locked
 			county.set_bay_locked(bay_locked)
 			audio.rig_effect("ratchet")
-			show_message("BRANDT","Bay secured. Key back on the ring." if bay_locked else "Hold bay open.")
+			if casework.returning_tou() and not bay_locked:
+				show_message("BRANDT","Chain’s open. Unit 38’s release is on the clipboard above the lock.")
+			else:
+				show_message("BRANDT","Bay secured. Key back on the ring." if bay_locked else "Hold bay open.")
 		"close_unit_door":
 			hold_door_open = false
 			Rig.Scene.close_driver_door(held_pickup)
@@ -1665,7 +1695,7 @@ func _filing_blocker() -> String:
 	if job.get("kind") == "hold" and not bay_locked:
 		return "The hold bay needs locking before I file the custody card."
 	if job.get("case_id") == "ride" and not campaign.released:
-		return "Tou’s custody release still needs a signature at the hold bay."
+		return "Unlock the EVIDENCE HOLD chain, then sign Unit 38’s release on the clipboard above the lock." if bay_locked else "Sign Unit 38’s release on the clipboard at the EVIDENCE HOLD chain post."
 	return ""
 
 func _fax_count() -> int:
@@ -2088,6 +2118,8 @@ func _route_note(favor_site := "") -> Dictionary:
 		return _directions_to(Vector2(stop.x,stop.z),label,"Unpaid stop   /   " + label)
 	if mode == "fieldwork" and not job.is_empty():
 		if job.get("case_id") in ["line","ride"]:
+			if job.case_id == "line" and casework.ready_to_report():
+				return _local_directions(job.title,"Call in Tou’s pencil on the cab radio.")
 			return _logging_directions("tou" if job.case_id == "ride" else "last_cap",at)
 		if rig.flowage:
 			var landing := County.Flowage.LANDING
@@ -2130,8 +2162,9 @@ func _route_note(favor_site := "") -> Dictionary:
 		return {}
 	var title := "Office fax   /   Optional return" if mode == "available" else "Return   /   Office fax"
 	var approach := "Park by the OFFICE / FAX sign."
-	if job.get("case_id") == "ride" and not campaign.released:
-		approach = "Bear left by the office to EVIDENCE HOLD."
+	if casework.returning_tou():
+		title = "Tou’s release   /   EVIDENCE HOLD"
+		approach = casework.tou_release_instruction() if in_yard else "Park outside EVIDENCE HOLD on the left by the office. Unit 38’s release is on the corner chain post."
 	if in_yard:
 		return _local_directions(title,approach)
 	return _directions_to(RoadDirections.DRIVEWAY,"Brandt’s yard",title,approach)
@@ -2166,15 +2199,17 @@ func _delivery_directions(p: Vector2) -> Dictionary:
 	return _directions_to(RoadDirections.DRIVEWAY,"Brandt’s yard",title,approach)
 
 func _logging_directions(stop: String, at: Vector3) -> Dictionary:
-	var title := "Pencil note   /   Old logging road"
+	var title := "Tou’s ride   /   Alder Cut" if stop == "tou" else "Pencil note   /   Old logging road"
+	if stop == "tou" and job.has("tou_boarding"):
+		return _local_directions(title,casework.procedure())
 	var entrance := casework.lead_point("last_cap")
 	var approach := "Follow the striped stakes north along the old logging road."
 	if stop == "tou":
 		approach += " Stop at the clearing beyond the stakes."
 	if absf(at.x-entrance.x) < 43.0 and at.z <= entrance.z:
-		var destination: Vector3 = county.story_point(stop)
-		if at.distance_to(destination) < 23.0:
-			approach = "Park at the striped stakes. Step out and check the corner cap for Tou’s pencil." if stop == "last_cap" else "Stop here at the clearing for Tou."
+		var destination: Vector3 = casework.tou_position() if stop == "tou" else county.story_point(stop)
+		if rig.flat_distance(at,destination) < 23.0:
+			approach = "Park at the striped stakes. Step out and check the corner cap for Tou’s pencil." if stop == "last_cap" else casework.procedure()
 		elif at.z < destination.z:
 			approach = "Follow the stakes south to the clearing."
 		return _local_directions(title,approach)
@@ -2229,7 +2264,9 @@ func _refresh() -> void:
 	if not favor_site.is_empty() and favor_point.is_finite():
 		rig.beacon_target = favor_point
 	elif mode == "fieldwork" and not job.is_empty():
-		if job.kind in ["looksee","field_visit"]:
+		if job.get("case_id") == "ride":
+			rig.beacon_target = casework.tou_position()
+		elif job.kind in ["looksee","field_visit"]:
 			rig.beacon_target = county.resolve_point(job.point)
 		elif job.kind == "passenger" and rig.phase == "passenger":
 			rig.beacon_target = Rides.target(job)
@@ -2316,6 +2353,7 @@ func _refresh() -> void:
 	if site == "visit_stop" and not desk.is_touch_mode():
 		state.feedback = "E   "+_prompt(site)
 	state["passenger_drop"] = site == "let_out"
+	state["tou_button"] = {"tou":"OFFER RIDE","unlock":"UNLOCK","release":"SIGN OUT"}.get(site,"") if job.get("case_id") == "ride" else ""
 	if rig.in_cab and mode == "fieldwork" and rig.phase == "passenger" and Rides.at_drop(job,rig.get_truck_position()) and not rig.is_stopped() and state.feedback.is_empty():
 		state.feedback = "Passenger drop  ·  Stop anywhere here"
 	state["tower_height"] = casework.tower_height
@@ -2339,6 +2377,7 @@ func _refresh() -> void:
 	state["case_chapter"] = campaign.chapter()
 	state["standstill_offer"] = sightings.standstill.can_offer(self)
 	state["standstill_active"] = sightings.standstill.is_active()
+	state["standstill_shot"] = sightings.standstill.filming
 	var story_complete := campaign.chapter().is_empty() and sightings.finale_finished()
 	state["story_status"] = "Story complete" if story_complete else ("County standstill" if sightings.standstill.is_active() else "Story in progress")
 	state["story_next"] = "Regular dispatch jobs are still available." if story_complete else _story_next_step()
@@ -2352,6 +2391,7 @@ func _refresh() -> void:
 			var nearby_prompt := str(state.prompt)
 			if not site.is_empty() and not nearby_prompt.is_empty():
 				var key_verb := ("WIPE" if site == "wipe_mirror" else ("INSPECT" if site == "inspect_sighting" else "USE")) if touch_ui else "E"
+				if touch_ui and not state.tou_button.is_empty(): key_verb = state.tou_button
 				state.feedback = "%s  ·  %s" % [key_verb, nearby_prompt]
 			elif state.work_available:
 				state.feedback = "Hold WINCH to pull. Release if the needle reaches red." if touch_ui else "Hold Space to pull. Release if the needle reaches red."
@@ -2485,6 +2525,8 @@ func _restore(saved: Dictionary) -> void:
 	sync_survey_scene()
 	visits.sync(job,true)
 	rig.restore_state(rig_state)
+	casework.restore_tou_boarding()
+	casework.place_angie_return()
 	route2.restore(self)
 	sightings.restore_standstill(s.get("sightings",{}), self)
 	_place_pickup_triangle()

@@ -11,7 +11,7 @@ func run() -> void:
 	await check_haul_and_billing()
 	check_custody()
 	check_tower()
-	check_passenger_and_release()
+	await check_passenger_and_release()
 	await check_angie()
 	game.free()
 	if not failures:
@@ -136,10 +136,12 @@ func check_passenger_and_release() -> void:
 	game.campaign.stage = game.Campaign.ORDER.find("ride")
 	game.campaign.ordinary_since = game.Campaign.GAPS[game.campaign.stage]
 	game.accept(game.campaign.ticket(1001+game.completed))
+	await physics_frame
+	await physics_frame
 	var pickup: Vector3 = game.county.story_point("tou")
 	rig.set_spawn(pickup+Vector3(0,0,5))
 	inspect_at("tou",pickup)
-	check(game.mode == "return" and game.campaign.evidence.has("passenger"), "Tou has boarded")
+	wait_for_tou_to_board()
 	rig.in_cab = true
 	rig.fuel = 0.0
 	game.account.cash = 0.0
@@ -171,7 +173,13 @@ func check_angie() -> void:
 	inspect_at("angie",game.county.story_point("angie"))
 	await process_frame
 	confirm_from_pause()
-	check(game.campaign.evidence.has("angie_consent") and not game.county.case_landmarks.has("angie"), "restarting the tow preserves Angie's signed consent")
+	check(game.campaign.evidence.has("angie_consent") and not game.county.case_landmarks.has("angie"),
+		"returning to the yard during the walk leaves Angie inside and preserves the signature")
+	resume_shift()
+	await physics_frame
+	await physics_frame
+	check(not game.county.case_landmarks.has("angie") and not game.county.case_models.has("angie"),
+		"Continue after yard recovery leaves Angie inside")
 	rig.in_cab = false
 	stand(rig.car.position + Vector3(2,0,0),rig.car.position)
 	game._action("interact")

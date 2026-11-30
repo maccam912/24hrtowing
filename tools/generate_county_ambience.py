@@ -1,4 +1,4 @@
-"""Bake four seamless, mono county sounds. Uses only the Python standard library."""
+"""Bake seamless, mono county sounds. Uses only the Python standard library."""
 from array import array
 import math
 from pathlib import Path
@@ -47,6 +47,16 @@ def cooler(t, low, mid, hiss):
     return load * (compressor + grille + low * .60 + mid * .21 + hiss * .045)
 
 
+def standstill_resonance(t, low, mid, hiss):
+    # Two nearby harmonics beat against the same low tone as the light passes.
+    drift = .32 * sine(.375, t) + .11 * sine(.625, t)
+    phase = TAU * 96 * t + drift
+    body = .23 * math.sin(phase) + .12 * math.sin(phase * 2 + .4)
+    glass = .10 * sine(289.125, t) + .06 * math.sin(phase * 3 + drift)
+    swish = mid * (.19 + .10 * sine(.5, t)) + low * .17
+    return body + glass * (.77 + .23 * sine(.25, t)) + swish
+
+
 def bake(name, sound, seed):
     rng = random.Random(seed)
     sample_count = RATE * DURATION
@@ -80,5 +90,6 @@ if __name__ == "__main__":
     for filename, generator, seed in [
         ("dairy_pump", vacuum, 431), ("dam_spillway", spillway, 99),
         ("bay_furnace", furnace, 38), ("store_cooler", cooler, 5104),
+        ("standstill_resonance", standstill_resonance, 64),
     ]:
         bake(filename, generator, seed)
