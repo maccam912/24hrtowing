@@ -758,16 +758,12 @@ func _walk(move:Vector2, dt:float) -> void:
 	if walked>=FOOTSTEP_DISTANCE:
 		walked-=FOOTSTEP_DISTANCE
 		sound_event.emit("footstep")
-		_leave_bootprint(foot - start)
+		_leave_bootprint()
 
-func _leave_bootprint(delta: Vector3) -> void:
+func _leave_bootprint() -> void:
 	if not world or not ("materials" in world) or not world.materials.has("bootprint") or (world.has_method("indoors") and world.indoors(foot)):
 		return
-	var flat := Vector3(delta.x, 0.0, delta.z)
-	if flat.length_squared() < 0.0001:
-		return
-	var forward := flat.normalized()
-	var side := forward.cross(Vector3.UP) * (0.12 if bootprint_step % 2 == 0 else -0.12)
+	var side := Vector3.RIGHT.rotated(Vector3.UP, camera_yaw) * (0.12 if bootprint_step % 2 == 0 else -0.12)
 	if not bootprint_mesh:
 		bootprint_mesh = QuadMesh.new()
 		bootprint_mesh.size = Vector2(0.22, 0.39)
@@ -785,7 +781,8 @@ func _leave_bootprint(delta: Vector3) -> void:
 	var at := foot + side
 	at.y = ground_height(at) + 0.055
 	mark.position = at
-	mark.rotation = Vector3(0.0, atan2(forward.x, forward.z) + (0.08 if bootprint_step % 2 == 0 else -0.08), 0.0)
+	# The sole points along local -Z, matching the view even when backing or strafing.
+	mark.rotation = Vector3(0.0, camera_yaw + (-0.08 if bootprint_step % 2 == 0 else 0.08), 0.0)
 	bootprint_step += 1
 
 func toggle_driving_view() -> void:
