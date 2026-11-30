@@ -2,7 +2,7 @@
 
 You run Brandt Towing & Recovery in Esker, Wisconsin. The county is under a tow ban. When Arlene calls, take the heavy wrecker out and find the car by its road and landmarks. Some nights three cold lights keep pace across a field. When they come close, the wind quits.
 
-**[Download the Android APK](https://github.com/maccam912/24hrtowing/releases/latest/download/24HRTowing-Android.apk)** · [SHA-256 checksums](https://github.com/maccam912/24hrtowing/releases/latest/download/SHA256SUMS.txt) · [Past releases and desktop downloads](https://github.com/maccam912/24hrtowing/releases)
+**[Download the Android APK](https://github.com/maccam912/24hrtowing/releases/latest/download/24HRTowing-Android.apk)** · [Story Test APK](https://github.com/maccam912/24hrtowing/releases/latest/download/24HRTowing-StoryDebug.apk) · [SHA-256 checksums](https://github.com/maccam912/24hrtowing/releases/latest/download/SHA256SUMS.txt) · [Past releases and desktop downloads](https://github.com/maccam912/24hrtowing/releases)
 
 ## Your first call
 
@@ -129,7 +129,7 @@ For a local Android build, configure the Android SDK and JDK 17 in Godot, then r
 
 ### Hidden story rehearsal
 
-For testing story beats, run the project in the editor and press **Ctrl+Shift+F10**, or tap the large **24 HR TOWING** sign on the title screen **seven times within five seconds**. The panel jumps to any of the eight cases or the final standstill, fits the snatch block and chains, and removes the ordinary-job waits between cases. Tap the **STORY REHEARSAL · MENU** banner during play to reopen it. On desktop the shortcut also reopens it. To open it immediately from the command line:
+For testing story beats on Android, install the [Story Test APK](https://github.com/maccam912/24hrtowing/releases/latest/download/24HRTowing-StoryDebug.apk), open **24 HR Towing Story Test**, and tap the large **24 HR TOWING** sign on the title screen **seven times within five seconds**. The regular APK does not enable this menu. In the editor, press **Ctrl+Shift+F10** or use the same taps. The panel jumps to any of the eight cases or the final standstill, fits the snatch block and chains, and removes the ordinary-job waits between cases. Tap the **STORY REHEARSAL · MENU** banner during play to reopen it. On desktop the shortcut also reopens it. To open it immediately from the command line:
 
 ```sh
 godot --path . -- --story-rehearsal
@@ -149,7 +149,7 @@ It installs as **24 HR Towing Story Test**, package `dev.maccam912.towing24hr.st
 
 ## Releases
 
-GitHub Actions runs the game tests on pushes and pull requests. On the default branch it publishes a signed Android APK, Linux and Windows x86-64 packages, a universal ad-hoc-signed macOS app, and SHA-256 checksums. Each desktop package gets a launch check on its own operating system. Set the repository variable `ENABLE_DESKTOP_BUILDS` to `false` for Android-only releases.
+GitHub Actions runs the game tests on pushes and pull requests. On the default branch it publishes the signed regular Android APK and **24 HR Towing Story Test** APK, Linux and Windows x86-64 packages, a universal ad-hoc-signed macOS app, and SHA-256 checksums. Both Android apps receive the same increasing version code and use the persistent CI signing key so each can upgrade in place. Each desktop package gets a launch check on its own operating system. Set the repository variable `ENABLE_DESKTOP_BUILDS` to `false` for Android-only releases; both APKs are still included.
 
 A push to a branch matching `release/**` builds the branch tip with the **Google Play** export preset. The Actions artifact `play-bundle-<commit>` contains the signed `24HRTowing-Android.aab` and its SHA-256 checksum. The workflow verifies the signature, package name, target API, version code and 16 KB alignment declaration. APK and AAB builds share the workflow’s increasing version-code sequence. The Play version name comes from `config/version` in `project.godot`. Signing uses the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 

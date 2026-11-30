@@ -42,8 +42,9 @@ def stamp_android_version(presets, preset, code, version):
     raise ValueError(f"Missing {preset} export preset")
 
 
-def export_release(checkout, preset, file, *options):
-    run([os.environ["GODOT_BIN"], "--headless", *options, "--export-release", preset, file], checkout)
+def export_build(checkout, preset, file, *options, debug=False):
+    mode = "--export-debug" if debug else "--export-release"
+    run([os.environ["GODOT_BIN"], "--headless", *options, mode, preset, file], checkout)
     if not file.exists() or file.stat().st_size < 100_000:
         raise ValueError(f"Incomplete {preset} export")
 
@@ -56,7 +57,7 @@ def package_desktops(checkout, binary_dir, output, version):
     windows = binary_dir / "24HRTowing.exe"
     mac = output / "24HRTowing-macOS.zip"
     for preset, file in [("Linux", linux), ("Windows", windows), ("macOS", mac)]:
-        export_release(checkout, preset, file)
+        export_build(checkout, preset, file)
     linux.chmod(0o755)
     launched = subprocess.run([linux, "--headless", "--quit-after", "10"], cwd=binary_dir,
                               check=True, capture_output=True, text=True, timeout=90)
@@ -77,25 +78,31 @@ def package(checkout, output, sha, index):
     # Keep the APK upgradeable and expose its source revision in Android settings.
     code = android_version_code(index)
     version = f"0.1.{code}"
-    stamp_android_version(checkout / "export_presets.cfg", "Android", code, version)
+    for preset in ["Android", "Story Debug Android"]:
+        stamp_android_version(checkout / "export_presets.cfg", preset, code, version)
     project = checkout / "project.godot"
     project.write_text(re.sub(r'(?m)^config/version="[^"]+"$', f'config/version="{version}"', project.read_text()))
     binary_dir = output.parent / f"{sha}-binaries"
     binary_dir.mkdir()
-    apk = binary_dir / "24HRTowing-Android.apk"
-    export_release(checkout, "Android", apk)
     tools = Path(os.environ["ANDROID_HOME"]) / "build-tools" / "36.0.0"
-    run([tools / "apksigner", "verify", "--verbose", apk], checkout)
-    metadata = subprocess.check_output([tools / "aapt", "dump", "badging", apk], text=True)
-    if "dev.maccam912.towing24hr" not in metadata or f"versionCode='{code}'" not in metadata or "application-debuggable" in metadata:
-        raise ValueError("Unexpected APK package, version code or debuggable flag")
-    apk.rename(output / apk.name)
-    if os.environ.get("ENABLE_DESKTOP_BUILDS") == "true":
-        package_desktops(checkout, binary_dir, output, version)
+    for preset, filename, package_name, debug in [
+        ("Android", "24HRTowing-Android.apk", "dev.maccam912.towing24hr", False),
+        ("Story Debug Android", "24HRTowing-StoryDebug.apk", "dev.maccam912.towing24hr.storydebug", True),
+    ]:
+        apk = binary_dir / filename
+        export_build(checkout, preset, apk, debug=debug)
+        run([tools / "apksigner", "verify", "--verbose", apk], checkout)
+        metadata = subprocess.check_output([tools / "aapt", "dump", "badging", apk], text=True)
+        identity = re.search(r"(?m)^package: name='([^']+)' versionCode='(\d+)' versionName='([^']*)'", metadata)
+        if identity is None or identity.groups() != (package_name, str(code), version) or ("application-debuggable" in metadata) != debug:
+            raise ValueError(f"Unexpected {preset} APK package, version or debuggable flag")
+        apk.rename(output / apk.name)
         # Full releases historically include the signer's optional v4 sidecar.
         sidecar = apk.with_suffix(".apk.idsig")
-        if sidecar.is_file():
+        if os.environ.get("ENABLE_DESKTOP_BUILDS") == "true" and sidecar.is_file():
             sidecar.rename(output / sidecar.name)
+    if os.environ.get("ENABLE_DESKTOP_BUILDS") == "true":
+        package_desktops(checkout, binary_dir, output, version)
     write_checksums(output)
 
 
@@ -109,7 +116,7 @@ def package_bundle(checkout, output, index):
     version = project_version[1]
     stamp_android_version(checkout / "export_presets.cfg", "Google Play", code, version)
     bundle = output / "24HRTowing-Android.aab"
-    export_release(checkout, "Google Play", bundle, "--install-android-build-template")
+    export_build(checkout, "Google Play", bundle, "--install-android-build-template")
     java = Path(os.environ["JAVA_HOME"]) / "bin"
     verification = subprocess.check_output([
         java / "jarsigner", "-J-Duser.language=en", "-J-Duser.country=US", "-verify", bundle,

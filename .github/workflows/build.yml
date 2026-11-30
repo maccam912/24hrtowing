@@ -90,7 +90,9 @@ jobs:
             bash .github/scripts/install-godot.sh
           fi
       - name: Run gameplay and regression tests
-        run: python3 .github/scripts/build_commits.py test
+        run: |
+          python3 -m unittest discover -s .github/tests -p '*_test.py'
+          python3 .github/scripts/build_commits.py test
       - name: Install Android build tools
         if: ${{ !cancelled() && needs.revisions.outputs.release == 'true' }}
         run: |
@@ -122,6 +124,10 @@ jobs:
             export BUNDLETOOL_JAR="$RUNNER_TEMP/bundletool.jar"
             python3 .github/scripts/build_commits.py bundle
           else
+            # Keep Story Test upgrades signed by the same persistent CI key.
+            export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+            export GODOT_ANDROID_KEYSTORE_DEBUG_USER="$GODOT_ANDROID_KEYSTORE_RELEASE_USER"
+            export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD"
             python3 .github/scripts/build_commits.py export
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
