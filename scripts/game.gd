@@ -22,6 +22,7 @@ const CountyVisits := preload("res://scripts/county_visits.gd")
 const Addresses := preload("res://scripts/fire_numbers.gd")
 const RoadDirections := preload("res://scripts/road_directions.gd")
 const ShiftClock := preload("res://scripts/shift_clock.gd")
+const StoryDebug := preload("res://scripts/story_debug.gd")
 
 const OPTIONS_FILE := "user://operator-settings.cfg"
 const WORLD_RASTER_HEIGHT := 288
@@ -131,6 +132,7 @@ var test_session := false
 var shutting_down := false
 var action_prompts := "auto"
 var tow_guidance := false
+var story_debug := StoryDebug.new(self)
 
 func _ready() -> void:
 	# Scripted SceneTree entry points (tests and screenshot captures) use their
@@ -190,6 +192,10 @@ func _ready() -> void:
 	action_prompts = str(preferences.get_value("cab","action_prompts","auto"))
 	tow_guidance = bool(preferences.get_value("cab","tow_guidance",false))
 	_refresh()
+	if StoryDebug.allowed():
+		story_debug.opening = _snapshot().duplicate(true)
+	if "--story-rehearsal" in OS.get_cmdline_user_args():
+		_action.call_deferred("debug:open")
 	print("24 HR Towing | dispatch ready")
 
 func _stage_title() -> void:
@@ -315,7 +321,7 @@ func _physics_process(dt: float) -> void:
 			_survey()
 			_check_lead_reminder(direction_timer)
 			direction_timer = 0.0
-	elif active and not finale.active and desk.page not in ["pause","guidance","glossary"]:
+	elif active and not finale.active and desk.page not in ["pause","guidance","glossary","story_debug"]:
 		sightings.observations.age_reports(dt)
 		route2.advance(dt,self,false)
 		sightings.standstill.advance(dt,self,false)
@@ -341,7 +347,7 @@ func _physics_process(dt: float) -> void:
 		county.fire_bay.advance(job.get("site") == "fire_hall" and mode == "haul",rig,dt)
 	county.follow_camera(world_view.get_camera_3d().global_position,rig.in_cab and playing_shift,indoors)
 	ambience.mix(player_at,rig.in_cab,indoors,audio.calm,playing_shift,dt,desk.is_blocking())
-	if active and not desk.is_title() and desk.page not in ["pause", "guidance", "glossary"]:
+	if active and not desk.is_title() and desk.page not in ["pause", "guidance", "glossary", "story_debug"]:
 		if sub_time > 0.0:
 			sub_time = maxf(.05 if audio.cue_busy() else 0.0,sub_time-dt)
 		if sub_time <= 0.0:
@@ -420,6 +426,9 @@ func _input(event: InputEvent) -> void:
 
 func _action(id: String) -> void:
 	if finale.active:
+		return
+	if id.begins_with("debug:"):
+		story_debug.action(id)
 		return
 	match id:
 		"horn":
@@ -622,7 +631,7 @@ func _action(id: String) -> void:
 	_refresh()
 
 func _save_options() -> void:
-	if not test_session:
+	if not test_session and not story_debug.enabled:
 		var preferences := ConfigFile.new()
 		preferences.set_value("rig","suggested_anchors",rig.assist)
 		preferences.set_value("cab","fps",Engine.max_fps)
@@ -1723,6 +1732,9 @@ func _file_invoice() -> void:
 func _file_slip(slip: Dictionary) -> void:
 	var case_id: String = slip.get("case_id","")
 	var lead := campaign.on_file(slip.kind,case_id)
+	if story_debug.enabled and not story_debug.seeding and case_id != "" and campaign.chapter() != "":
+		campaign.ordinary_since = Campaign.GAPS[campaign.stage]
+		lead = Campaign.LEADS[campaign.chapter()]
 	slips.append(slip)
 	heavy_job_filed = heavy_job_filed or float(slip.get("heavy_fee",0.0)) > 0.0
 	completed += 1
@@ -2370,7 +2382,15 @@ func save() -> void:
 	if not active or not rig:
 		return
 	save_timer = 0
-	saved_data = {"version":Ledger.VERSION,"completed":completed,"declined_visit":declined_visit,"mode":mode,"rig":rig.save_state(),"slips":slips,"pending_slips":pending_slips,
+	saved_data = _snapshot()
+	if story_debug.enabled:
+		saved_data.story_rehearsal = true
+	# A shift from a later build stays untouched. This one plays without saving.
+	if not test_session and not Ledger.newer_build and not Ledger.write(saved_data,StoryDebug.FILE if story_debug.enabled else Ledger.FILE):
+		push_warning("Could not save current tow ticket")
+
+func _snapshot() -> Dictionary:
+	var snapshot := {"version":Ledger.VERSION,"completed":completed,"declined_visit":declined_visit,"mode":mode,"rig":rig.save_state(),"slips":slips,"pending_slips":pending_slips,
 		"terms_read":desk.term_notes.seen.keys(),
 		"fire_bay":{"lift":county.fire_bay.lift,"travel":county.fire_bay.travel},
 		"received_pool":pool_receipt,
@@ -2387,10 +2407,8 @@ func save() -> void:
 		"pickup_time":pickup_time,"drop_time":drop_time,"account":account.save_state(),"work":seconds_worked,"fuel_wait_left":fuel_can.wait_left,
 		"fax":fax_text,"faxes":faxes,"filed_card":filed_card,"plow":plow_heard,"fps":Engine.max_fps}
 	if casework.tower_height >= 0.0:
-		saved_data.tower = {"height":casework.tower_height,"glasses":casework.glasses}
-	# A shift from a later build stays untouched. This one plays without saving.
-	if not test_session and not Ledger.newer_build and not Ledger.write(saved_data):
-		push_warning("Could not save current tow ticket")
+		snapshot.tower = {"height":casework.tower_height,"glasses":casework.glasses}
+	return snapshot
 
 func _restore(saved: Dictionary) -> void:
 	clear_speech_queue()

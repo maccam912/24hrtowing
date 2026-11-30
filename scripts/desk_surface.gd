@@ -45,6 +45,8 @@ var drawn: Dictionary = {}
 var collecting_terms := false
 var paper_copy := PackedStringArray()
 var paper_subject := ""
+var debug_unlock_area := Rect2()
+var debug_captions: Array[Dictionary] = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -151,7 +153,10 @@ func button(id: String, r: Rect2, caption: String, dark: bool = false) -> void:
 		draw_rect(r,Color("#c9bda4") if focus else Color("#d6d0bc"))
 		draw_rect(r.grow(-1),ink,false,2.0)
 		draw_rect(r.grow(-4),ink,false,1.0)
-		fitted(r.grow(-6),caption,scaled,type_size,ink)
+		if desk.page == "story_debug":
+			debug_captions.append({"rect":r.grow(-6),"text":caption,"px":type_size,"ink":ink})
+		else:
+			fitted(r.grow(-6),caption,scaled,type_size,ink)
 	hit(id, r)
 
 func _draw() -> void:
@@ -160,6 +165,7 @@ func _draw() -> void:
 	unit = maxf(0.01, minf(size.y / 600.0, size.x / 790.0))
 	dim = size / unit
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * unit)
+	debug_captions.clear()
 	hit_boxes.clear()
 	hud_panels.clear()
 	drawn = desk.state
@@ -167,6 +173,8 @@ func _draw() -> void:
 	paper_subject = ""
 	desk.term_notes.on_screen = false
 	match desk.page:
+		"story_debug":
+			desk.StoryDebug.paint(self)
 		"glossary":
 			desk.Glossary.paint(self)
 		"title":
@@ -176,12 +184,18 @@ func _draw() -> void:
 		"":
 			_hud()
 			_world_term_note()
+			if desk.rehearsal_enabled:
+				button("debug:open",Rect2(dim.x*.5-150,2,300,30),"STORY REHEARSAL · MENU",true)
 		_:
 			if desk.glance:
 				_hud()
 				_glance()
 			else:
 				_documents()
+	# Submit panel captions after every opaque button face. This keeps their
+	# draw order stable when Android reopens the panel after a scene rebuild.
+	for caption: Dictionary in debug_captions:
+		fitted(caption.rect,caption.text,scaled,caption.px,caption.ink)
 
 # A first-use note sits in spare space beside a document. Compact sheets retain
 # their full-size controls and open the same definition from their labeled tab.
@@ -268,6 +282,7 @@ func _title() -> void:
 	var x := clampf(dim.x * 0.060, 28, 115)
 	var y := dim.y * 0.25
 	var r := Rect2(x, y, w, 175)
+	debug_unlock_area = r
 	switch_face(Rect2(r.position+Vector2(2,4),r.size),Color("#262828"))
 	switch_face(r,OXBLOOD)
 	draw_rect(r.grow(-7),CREAM,false,1.2)
@@ -292,6 +307,8 @@ func _title() -> void:
 	hit("play", play)
 	_title_link("help", Vector2(x,play.end.y+16), "Operator guide")
 	_title_link("options", Vector2(x+(188 if touch else 147),play.end.y+16), "Settings")
+	if desk.rehearsal_enabled:
+		button("debug:open",Rect2(dim.x-285,20,265,44),"STORY REHEARSAL",true)
 	if drawn.get("newer_save", false):
 		var note := Rect2(x, play.end.y+(110 if touch else 71), maxf(w,340), 46)
 		draw_rect(note, Color("#0d1720",0.82))

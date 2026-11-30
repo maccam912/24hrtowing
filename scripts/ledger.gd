@@ -20,6 +20,10 @@ static func read(file := FILE) -> Dictionary:
 			if json.parse(f.get_as_text()) != OK or not json.data is Dictionary:
 				continue
 			var value: Dictionary = json.data
+			# A rehearsal checkpoint can never become the operator's real shift,
+			# even if its JSON is copied over the normal ledger by mistake.
+			if file == FILE and value.get("story_rehearsal",false):
+				continue
 			var version := int(value.get("version",0))
 			if version > VERSION:
 				newer_build = true

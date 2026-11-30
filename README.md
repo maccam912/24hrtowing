@@ -127,6 +127,26 @@ The test runner imports the project, then runs the boot check and every `tests/*
 
 For a local Android build, configure the Android SDK and JDK 17 in Godot, then run `godot --headless --export-debug Android build/24HRTowing-Android-debug.apk`. The project also includes Linux, Windows and macOS export presets.
 
+### Hidden story rehearsal
+
+For testing story beats, run the project in the editor and press **Ctrl+Shift+F10**, or tap the large **24 HR TOWING** sign on the title screen **seven times within five seconds**. The panel jumps to any of the eight cases or the final standstill, fits the snatch block and chains, and removes the ordinary-job waits between cases. Tap the **STORY REHEARSAL · MENU** banner during play to reopen it. On desktop the shortcut also reopens it. To open it immediately from the command line:
+
+```sh
+godot --path . -- --story-rehearsal
+```
+
+**Go to scene** and **Go to yard** park the truck without advancing observations or dialogue. Play the inspections, radio reports and paperwork normally. **Skip recovery → yard** bypasses the current tow, including its scripted events; use it when testing the following report or fax. **Next beat** skips the rest of the current case. Selecting a numbered beat resets the rehearsal to that beat’s opening and includes generated slips and faxes for all preceding cases. Scene travel with a loaded Route 2 wagon places it on the Kolpack straight for the detachment beat; drive forward to trigger it. The finale checkpoint accepts Arlene’s standstill invitation; use Go to scene and stay parked to watch it.
+
+Rehearsal progress uses `user://story-rehearsal.json`, separate from the operator’s ledger and cab settings. **Exit rehearsal** restores the normal route; unlocking again resumes the last rehearsal checkpoint. A visible rehearsal banner identifies test play.
+
+To build the Android version with this hidden panel:
+
+```sh
+godot --headless --export-debug "Story Debug Android" build/24HRTowing-StoryDebug.apk
+```
+
+It installs as **24 HR Towing Story Test**, package `dev.maccam912.towing24hr.storydebug`, alongside the regular game. Unlock it with the same seven taps. Exported builds require both Godot’s debug template and the `story_rehearsal` custom feature from this preset. Ordinary Android debug builds and all release exports reject the gesture, shortcut, launch flag and debug actions, even if the rehearsal scripts or feature tag are included. This is a developer testing tool; the hidden gesture is for avoiding accidental access, while the engine-build check disables it in production.
+
 ## Releases
 
 GitHub Actions runs the game tests on pushes and pull requests. On the default branch it publishes a signed Android APK, Linux and Windows x86-64 packages, a universal ad-hoc-signed macOS app, and SHA-256 checksums. Each desktop package gets a launch check on its own operating system. Set the repository variable `ENABLE_DESKTOP_BUILDS` to `false` for Android-only releases.

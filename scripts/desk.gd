@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const Addresses := preload("res://scripts/fire_numbers.gd")
 const Glossary := preload("res://scripts/glossary_page.gd")
+const StoryDebug := preload("res://scripts/story_debug.gd")
 
 signal action(id: String)
 
@@ -44,6 +45,9 @@ var _glossary_return := ""
 var _glossary_return_glance := false
 var _glossary_return_focus := ""
 var _glossary_from_index := false
+var rehearsal_enabled := false
+var _debug_taps := 0
+var _debug_first_tap := 0
 
 func _ready() -> void:
 	layer = 10
@@ -241,6 +245,10 @@ func is_down(id: String) -> bool:
 func _input(event: InputEvent) -> void:
 	if not surface:
 		return
+	if StoryDebug.allowed() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F10 and event.ctrl_pressed and event.shift_pressed:
+		action.emit("debug:open")
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.keycode == KEY_F1 and event.pressed and not event.echo:
 		if page == "glossary":
 			dismiss()
@@ -315,6 +323,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _press(index: int, point: Vector2) -> void:
+	if page == "title" and StoryDebug.allowed() and surface.debug_unlock_area.has_point(point):
+		_touches[index] = {"id":"debug_knock","origin":point}
+		return
+	_debug_taps = 0
 	var id: String = surface.hit_at(point)
 	if id == "brake":
 		# Choose once per press, so holding the pedal through a stop keeps braking.
@@ -354,6 +366,19 @@ func _release(index: int, point: Vector2, canceled := false) -> void:
 		return
 	var id: String = _touches[index].id
 	_touches.erase(index)
+	if id == "debug_knock":
+		if not canceled and page == "title" and surface.debug_unlock_area.has_point(point):
+			var now := Time.get_ticks_msec()
+			if _debug_taps == 0 or now - _debug_first_tap > 5000:
+				_debug_first_tap = now
+				_debug_taps = 0
+			_debug_taps += 1
+			if _debug_taps == 7:
+				_debug_taps = 0
+				action.emit("debug:open")
+		else:
+			_debug_taps = 0
+		return
 	if id == "stick":
 		stick = Vector2.ZERO
 	elif not canceled and id == surface.hit_at(point) and id not in ["steer_l", "steer_r", "gas", "reverse", "brake", "horn", "work", "look"]:
@@ -364,6 +389,9 @@ func _release(index: int, point: Vector2, canceled := false) -> void:
 	surface.queue_redraw()
 
 func _activate(id: String) -> void:
+	if id.begins_with("debug:"):
+		action.emit(id)
+		return
 	if id.begins_with("term:") and page == "glossary":
 		_glossary_from_index = true
 		_select_glossary_term(id.trim_prefix("term:"))
