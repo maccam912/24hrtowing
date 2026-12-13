@@ -133,9 +133,34 @@ func run() -> void:
 		desk.update_view({"in_cab":false,"truck_stopped":true,"prompt":"Hook cable to tow eye"})
 		await frames()
 		check(desk.term_notes.current_id=="tow_eye","The roadside prompt can still introduce its own term")
+		var first: String = desk.term_notes.description(true)
+		check("facing your truck" in first and "plow" not in first and "tanker" not in first,
+			"The sedan note names only this car’s fitting")
 		key(KEY_F1)
 		await frames()
 		check(desk.glossary_term=="tow_eye","The roadside shortcut opens the matching diagram")
+		desk.dismiss()
+		var plow := {"in_cab":false,"truck_stopped":true,"job":{"id":"stuck_plow"},"prompt":"Use rear eye"}
+		desk.update_view(plow)
+		await frames()
+		check(desk.term_notes.on_screen and "buried blade" in desk.term_notes.description(true),
+			"The first plow has its own rear-eye instruction after a sedan")
+		var milk := plow.merged({"job":{"id":"milk_tanker"},"prompt":"Hook front eye"},true)
+		desk.update_view(milk)
+		await frames()
+		check(desk.term_notes.on_screen and "milk truck" in desk.term_notes.description(true),
+			"The tanker has its own short instruction")
+		desk.term_notes.restore(desk.term_notes.seen.keys())
+		desk.update_view(plow)
+		await frames()
+		check(desk.term_notes.current_id.is_empty(),"An already learned plow note stays quiet across Continue")
+		desk.update_view({"in_cab":false,"truck_stopped":true,"work_available":true,"working":true,"prompt":"Hold WINCH"})
+		await frames()
+		check("term_lookup" in desk.surface.key_choices() and not desk.term_notes.on_screen and not desk.term_notes.seen.has("winch"),
+			"A running drum folds the definition into a shortcut, without counting it as read")
+		desk.term_notes.advance(30.)
+		await tap("term_lookup")
+		check(desk.glossary_term=="winch","The folded shortcut opens the full winch entry")
 		desk.dismiss()
 	if not failed:
 		print("CHECKS PASSED — touch and keyboard glossary, alphabetical range jumps and return to the current catalog leaf")

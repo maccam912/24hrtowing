@@ -81,27 +81,30 @@ func entered_film(step := STEP_30, clearance: Array = []) -> bool:
 			return true
 	return false
 
-func check_hands_off_inputs() -> void:
+func check_parked_inputs() -> void:
 	var hold = game.sightings.standstill
 	for key: Key in [KEY_A, KEY_B, KEY_C]:
 		step_frames(45)
+		var at: float = hold.quiet_time
 		key_press(key)
 		step_frames(1)
-		check(hold.phase == "final_quiet" and hold.quiet_time <= STEP_30,
-			"a parked %s keypress breaks the hands-off interval" % OS.get_keycode_string(key))
+		check(hold.phase == "final_quiet" and hold.quiet_time > at and hold.recheck_time < 0.,
+			"a parked %s keypress leaves the sweep running" % OS.get_keycode_string(key))
 	key_press(KEY_C) # Restore the original driving preference.
 	step_frames(45)
+	var before_touch: float = hold.quiet_time
 	var touch := InputEventScreenTouch.new()
 	touch.position = root.get_visible_rect().get_center()
 	touch.pressed = true
 	root.push_input(touch, true)
 	step_frames(45)
-	check(hold.phase == "final_quiet" and hold.quiet_time <= STEP_30,
-		"holding a finger on the view keeps the truck from qualifying")
+	check(hold.phase == "final_quiet" and hold.quiet_time > before_touch+1.4 and hold.recheck_time < 0.,
+		"holding a finger on the view leaves a parked truck eligible")
 	touch.pressed = false
 	root.push_input(touch, true)
-	step_frames(30)
-	check(hold.quiet_time > .8, "the hold starts counting again after the finger lifts")
+	game.mouse_motion = Vector2(16,-10)
+	step_frames(1)
+	check(hold.quiet_time > before_touch+1.5 and driving_camera(), "the player can look from the cab without restarting the sweep")
 
 func check_inspection() -> void:
 	var hold = game.sightings.standstill
@@ -114,7 +117,7 @@ func check_inspection() -> void:
 			hold = game.sightings.standstill
 			step_frames(1)
 			check(absf(hold.quiet_time - before_resume) <= .05 and hold.lights.focus_point().distance_to(seen_at) < .3,
-				"Continue resumes the same sweep and hands-off time halfway through the inspection")
+				"Continue resumes the same sweep halfway through the inspection")
 		var at_seconds := 12. + index * 10.
 		step_frames(roundi((at_seconds - hold.quiet_time) / STEP_30))
 		var vehicles: Array = [hold.car_1, hold.car_2, hold.squad_car, hold.plow_truck, game.rig.truck]
@@ -157,6 +160,7 @@ func run() -> void:
 	var view: String = game.rig.driving_view
 	game._action("settings_tow_guidance")
 	game._action("standstill_accept")
+	check(game.subtitle == game.sightings.standstill.BRIEF_1, "without a matching report Duane provides the original account")
 	check(game.sightings.standstill.phase == "en_route" and is_instance_valid(game.sightings.standstill.car_1), "accepting stages the two parked cars at Esker Fuel & Food")
 	check(game.state.story_status == "County standstill" and driving_camera(), "status reflects the active county standstill")
 
@@ -245,7 +249,7 @@ func run() -> void:
 			break
 	check(game.sightings.standstill.nudge_2_done and game.sightings.standstill.phase == "final_quiet"
 		and game.sightings.standstill.car_2.position.distance_to(game.sightings.standstill.CAR2_BASE) > 1.,
-		"the second car moves before the long hands-off inspection begins")
+		"the second car moves before the inspection begins")
 
 	# Opening a blocking page pauses the final quiet stretch cleanly.
 	step_frames(90, STEP_30)
@@ -254,7 +258,7 @@ func run() -> void:
 	key_press(KEY_R)
 	step_frames(90, STEP_30)
 	check(game.desk.page == "radio" and is_equal_approx(game.sightings.standstill.quiet_time, before_pause)
-		and game.sightings.standstill.lights.focus_point().is_equal_approx(paused_light), "the radio pauses both the inspection and the hands-off interval")
+		and game.sightings.standstill.lights.focus_point().is_equal_approx(paused_light), "the radio pauses both the inspection and the parked interval")
 	game.desk.dismiss()
 	game.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	step_frames(60, 1.)
@@ -275,7 +279,7 @@ func run() -> void:
 	start_shift(legacy_hold)
 	check(game.sightings.standstill.phase == "final_quiet" and is_equal_approx(game.sightings.standstill.quiet_time, before_pause),
 		"a signed-up shift from before the extended scene continues its current interval")
-	check_hands_off_inputs()
+	check_parked_inputs()
 	start_shift(before_leave)
 	check_inspection()
 	step_frames(roundi((65.8 - game.sightings.standstill.quiet_time) / STEP_30))
@@ -291,24 +295,30 @@ func run() -> void:
 	start_shift(before_launch)
 	var melted_before_break: float = game.sightings.standstill.lights.thaw_material.get_shader_parameter("exposure")
 	key_press(KEY_B)
-	step_frames(1)
+	step_frames(15)
+	check(game.sightings.standstill.phase == "departing", "a horn tap just before departure does not delay the lights")
+	start_shift(before_launch)
+	var check_start: float = game.sightings.standstill.quiet_time
+	game.rig.set_spawn(game.rig.truck.position + Vector3.RIGHT*.5,game.rig.heading)
+	step_frames(90)
+	var closer: Vector3 = game.sightings.standstill.lights.focus_point()
+	check(absf(game.sightings.standstill.recheck_time-3.) < .05 and shot_frames(closer)
+		and closer.distance_to(game.rig.truck.global_position) < 5.,
+		"actual vehicle motion draws one visible light back to the cab")
+	check(is_equal_approx(game.sightings.standstill.quiet_time,check_start),
+		"the completed inspection is preserved while the light checks the cab")
+	start_shift(snapshot())
+	check(game.sightings.standstill.lights.focus_point().distance_to(closer)<.1,
+		"Continue resumes the short pass without changing the light's position")
 	check(float(game.sightings.standstill.lights.thaw_material.get_shader_parameter("exposure")) >= melted_before_break - .05,
 		"the already melted forecourt stays bare when Brandt interrupts the inspection")
-	step_frames(19 * 30 - 1)
-	var patrol: Vector3 = game.sightings.standstill.lights.focus_point()
-	check(patrol.distance_to(game.sightings.standstill.squad_car.global_position) < 9. and shot_frames(patrol),
-		"the camera follows the lights back over the parked units while Brandt requalifies")
-	step_frames(41 * 30)
-	check(game.sightings.standstill.phase == "final_quiet" and game.sightings.standstill.quiet_time <= 60.01
-		and game.sightings.standstill.nudge_1_done and game.sightings.standstill.nudge_2_done,
-		"sounding the horn just before departure requires another full hands-off interval and leaves both cars in place")
 	var last_search_point: Vector3 = game.sightings.standstill.lights.focus_point()
-	for i in 250:
+	for i in 110:
 		game._physics_process(STEP_30)
 		if game.sightings.standstill.phase == "departing": break
 		last_search_point = game.sightings.standstill.lights.focus_point()
 	check(game.sightings.standstill.phase == "departing" and game.sightings.standstill.lights.focus_point().distance_to(last_search_point) < 1.,
-		"after Brandt holds still again the lights launch directly from their additional pass")
+		"the extra pass only adds six seconds and the lights launch without jumping")
 	step_frames(30)
 	check(shot_frames(game.sightings.standstill.lights.focus_point()), "the flight from the extra inspection stays on camera")
 	start_shift(before_launch)

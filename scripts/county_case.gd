@@ -61,8 +61,8 @@ const DETAILS := {
 		"point":Vector3(441,0,-400),
 		"dispatch":"Get the chains on. Past N5420 there’s an old logging road on the 1936 plat. Look for Tou at the striped stakes.",
 		"directions":"North on K, right on Swamp. Left before the barricade. Pass the Kraemer place and keep going to the striped witness stakes.",
-		"report":"His pencil on the cap? Stay on a minute, Brandt. I’ve got his portable coming through. Tou, county dispatch. Go again.",
-		"receipt":"COUNTY SURVEY / T. Vang’s pencil recovered at the 1936 cap. His portable came up on the county channel."},
+		"report":"His pencil? Copy. Somebody keyed up twice while you were up there. No voice yet. I’ll keep an ear on it.",
+		"receipt":"COUNTY SURVEY / T. Vang’s pencil recovered at the 1936 cap. Two open transmissions. Caller unknown."},
 	"ride":{
 		"title":"A ride for the surveyor", "label":"Pick up Tou", "road":"Swamp Rd", "landmark":"Alder Cut turn",
 		"point":Vector3(441,0,-400),
@@ -75,6 +75,13 @@ const DETAILS := {
 		"dispatch":"N5420, Brandt. Angie needs her car out of the drive. Get her signature at the porch.",
 		"directions":"North on K, right on Swamp, left before the closure. N5420 is on your right.",
 		"receipt":"PUBLIC AUCTION / Unclaimed vehicles in county storage. Owners or representatives may collect before sale.\nLot 3 · WLP 504 · Hoffmann. County garage collected under sheriff’s order. Owner notice returned."},
+}
+# Heard on ordinary drives between the pencil and the pickup. Dispatch only
+# confirms a location once the player can take the passenger call.
+const SURVEY_RADIO := {
+	1:"There’s that open mike again. I can hear somebody winding a steel tape.",
+	3:"Got two words that time, Brandt. “North corner.” We’ve got a few of those.",
+	5:"Brandt, that was Tou. He’s past the striped stakes on Alder Cut. I’ve got his pickup call for you.",
 }
 const QUESTIONS := [
 	["Where were you?","Taking a shot on the corner. The wind quit. Forty minutes, maybe. It’s been how long? Then my book’s wrong.","Tou · thought he was gone forty minutes"],

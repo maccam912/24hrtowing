@@ -30,7 +30,7 @@ func run() -> void:
 	game.desk._touch_mode = true
 	game._action("play")
 	game._take_rotation()
-	game.campaign.stage = 2
+	game.campaign.stage = 0
 	rig = game.rig
 	var ticket: int = game.job.number
 	var director = game.sightings
@@ -97,6 +97,11 @@ func run() -> void:
 	var offer: Dictionary = director.recovery_offer(5,game.county,true,false)
 	check(offer.get("vin","") == director.aftermath.field_car.vehicle.vin,
 		"the equipped truck is offered the exact reported car ahead of another eligible recovery")
+	check(director.reported_recovery(1,true,false).is_empty(),"a reported rollover still waits for the auxiliary drum")
+	check(director.reported_recovery(1,true,true).get("vin") == offer.vin and director.reported_recovery(1,true,true,"field_car").is_empty(),
+		"reported car can be picked up on the next call without duplicating an existing order")
+	check(director.recovery_offer(5,game.county,true,false,true,true).get("id") == "tree_car",
+		"the ordinary rotation can offer a different authorized recovery alongside a report")
 
 	rig.driving_view = "cab"
 	rig.set_spawn(Vector3(-2.25,0,450),PI)
@@ -195,7 +200,74 @@ func run() -> void:
 	var mirror_reply: String = game.sightings.Reports.reply("mirror_follow", 4)
 	check(pacing_reply == "Copy. I’ve got your road and the time. Let me know where you lose sight of them.", "high-stage pacing report uses revised dispatch copy")
 	check(mirror_reply == pacing_reply, "high-stage mirror follow report uses revised dispatch copy")
+	await reported_roof()
+	await test_matched_stop()
 	game.free()
 	if not failures:
 		print("CHECKS PASSED — witnessed roadside reports, occlusion, dispatch replies, tow priority and radio save continuity")
 	quit(int(failures>0))
+
+func reported_roof() -> void:
+	rig.end_job()
+	game.job = {}
+	game.mode = "available"
+	game.campaign.stage = 0
+	game.rotation_offer = {}
+	game.completed = 8
+	game._prepare_offers()
+	var d = game.sightings
+	d._record("roof_car",d.FIXED.roof_car,0.,8,4.75,"Highway 64")
+	var car: Dictionary = d.aftermath.roof_car
+	d.observations.remember({"key":car.observation_key,"kind":car.id,"road":car.road,"trace":"roof_car"})
+	await file_report("Car on the co-op roof")
+	check("charge" in game.subtitle and "Sheriff" in game.subtitle,"Arlene confirms the driver’s improbable report")
+	var held: String = game.rotation_offer.vin
+	resume_shift()
+	check(game._side_offer().get("vin") == car.vehicle.vin and game._offered_rotation().get("vin") == held,
+		"a driver's own report and the ordinary call remain separate without opening the story")
+	game._refresh()
+	await tap_control("radio")
+	await tap_control("take_side")
+	check(game.job.get("vin") == car.vehicle.vin and game.rotation_offer.vin==held and not game.sightings.aftermath.has("roof_car"),
+		"the sheriff’s radio option takes that exact car and removes its scenery once")
+
+func test_matched_stop() -> void:
+	rig.end_job()
+	game.job = {}
+	game.mode = "available"
+	rig.in_cab = true
+	rig.set_spawn(Vector3(0,0,490),PI)
+	var d = game.sightings
+	d.drive = 1460
+	d.level = 2
+	d._start("pacing_lights",game,rig.truck.position,"County K",false)
+	rig.speed = 5.
+	d._advance_live(4.,game,rig.truck.position)
+	watch(d.scene.lights.global_position)
+	await file_report("Lights pacing the truck")
+	rig.stop_motion()
+	for tick in 22:
+		d._advance_live(.12,game,rig.truck.position)
+		watch_frame(d)
+	check(choice("They stopped with me").is_empty(),"stopping alone cannot establish a movement match")
+	resume_shift()
+	d = game.sightings
+	rig.speed = 4.
+	for tick in 14:
+		rig.truck.position.z += .48
+		d._advance_live(.12,game,rig.truck.position)
+		if tick == 3:
+			check(d.pace_at.z < rig.truck.position.z-1.,"the lights hesitate before following the cab")
+		watch_frame(d)
+	check(d.pace_at.z > 493. and not d.once.has("matched_road"),"the lights follow again and dispatch waits for a report")
+	await file_report("They stopped with me")
+	d.finish(game)
+	rig.stop_motion()
+	resume_shift()
+	game.campaign.stage = game.Campaign.ORDER.size()
+	game._action("standstill_accept")
+	check("County K" in game.subtitle and "your report" in game.subtitle,"Arlene remembers the actual road in the standstill briefing")
+
+func watch_frame(d) -> void:
+	rig.get_camera().look_at(d.scene.lights.global_position,Vector3.UP)
+	d.observations.sample(.12,game,d)

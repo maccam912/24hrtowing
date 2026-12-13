@@ -16,9 +16,9 @@ const BRIEF_3 := "That’s what Angie saw from her porch. Let’s try holding ev
 
 const ASSEMBLE_1 := "Squads are parked. Mai’s got both cars off Main."
 const ASSEMBLE_2 := "Blade’s down. I’ll hold the garage trucks."
-const HOLD_INSTRUCTION := "That’s everybody. Brandt, hands off the controls. Even if a car rolls. Give it a full minute. I’ll call you clear."
+const HOLD_INSTRUCTION := "That’s everybody. Brandt, stay parked. You can look around. Even if a car rolls, leave it. I’ll call you clear."
 const NUDGE_1_LINE := "Front one rolled. Nobody in it."
-const CORRECTION_LINE := "Park it again, Brandt. Hands off for a full minute. I’m right here."
+const CORRECTION_LINE := "Park it again, Brandt. Stay in the cab. We’ve got time."
 const RELEASE_ATTEMPT_LINE := "County units, go ahead for now. Call me when you’re back at Mai’s, Brandt."
 
 const CLEAR_1 := "Wind’s back. God, it’s good to hear that. Duane, you all right?"
@@ -27,7 +27,7 @@ const CLEAR_3 := "Well, that’s off the board. Brandt, we’ve still got a lot 
 
 const LOG_PARK := "Park at Fuel & Food facing the cars. Stay in the cab until Arlene calls."
 const LOG_REPOSITION := "Leave both parking stalls clear. Park on the Fuel & Food forecourt so your cab faces the two parked cars."
-const LOG_HOLD := "Stay parked in the cab. When the lights come close, leave the controls alone for a full minute. Arlene will call you clear."
+const LOG_HOLD := "Stay parked in the cab. Look around if you like. Leave the cars where they are until Arlene calls you clear."
 
 # Staging layout in the flat Esker Fuel & Food forecourt east of the diesel pumps,
 # clear of Highway 64 (z=0), storefront entrance (-76.15,22.36), and pumps (-76.5..-65.5, 12.6..19.4).
@@ -49,6 +49,7 @@ const NUDGE_2_ROLL := 1.5
 const NUDGE_2_SHIFT := 0.55
 const NUDGE_2_DUR := 1.85
 const FINAL_QUIET_TIME := 66.0
+const RECHECK_DURATION := 6.0
 const DEPART_DUR := 5.2
 
 const DRIFT_SPEED_TOL := 0.14
@@ -62,6 +63,7 @@ var nudge_1_t := 0.0
 var nudge_2_t := 0.0
 var quiet_time := 0.0
 var inspection_time := 0.0
+var recheck_time := -1.0
 var depart_t := 0.0
 var correction_cooldown := 0.0
 var corrected_this_break := false
@@ -111,6 +113,7 @@ func save_state() -> Dictionary:
 		"nudge_2_t": nudge_2_t,
 		"quiet_time": quiet_time,
 		"inspection_time": inspection_time,
+		"recheck_time": recheck_time,
 		"lot_cooling": phase == "complete" and is_instance_valid(props_root),
 		"depart_t": depart_t,
 		"last_cue": last_cue,
@@ -127,6 +130,11 @@ func restore(data: Dictionary, game) -> void:
 	nudge_2_t = float(data.get("nudge_2_t", 0.0))
 	quiet_time = float(data.get("quiet_time", 0.0))
 	inspection_time = float(data.get("inspection_time", quiet_time if phase == "final_quiet" else 0.0))
+	recheck_time = float(data.get("recheck_time",-1.0))
+	if phase == "final_quiet" and not data.has("recheck_time") and inspection_time > quiet_time + .1:
+		# Old saves restarted a separate minute-long timer after any touch.
+		# Keep the shot and the ground thaw at their actual point in the sweep.
+		quiet_time = minf(inspection_time,FINAL_QUIET_TIME)
 	if phase in ["departing", "clearing", "credits", "complete"]:
 		inspection_time = maxf(inspection_time,FINAL_QUIET_TIME)
 	depart_t = float(data.get("depart_t", 0.0))
@@ -250,6 +258,7 @@ func accept_offer(game) -> bool:
 	phase = "en_route"
 	quiet_time = 0.0
 	inspection_time = 0.0
+	recheck_time = -1.0
 	thawed_truck_at = Vector3.INF
 	_control_event = false
 	_manual_view_left = 0.0
@@ -260,7 +269,9 @@ func accept_offer(game) -> bool:
 	ensure_props(game)
 	game.clear_speech_queue()
 	game.sub_time = 0.0
-	game.queue_speech("DISPATCH", BRIEF_1, true, true, 0.35, "standstill_brief_1")
+	var road: String = game.sightings.once.get("matched_road","")
+	var opening := BRIEF_1 if road.is_empty() else "Brandt, I pulled your report on %s. They stopped with you. Duane, tell him what you saw." % road
+	game.queue_speech("DISPATCH", opening, true, true, 0.35, "standstill_brief_1")
 	game.queue_speech("COUNTY PLOW", BRIEF_2, true, true, 0.35, "standstill_brief_2")
 	game.queue_speech("DISPATCH", BRIEF_3, true, true, 0.35, "standstill_brief_3")
 	game.save()
@@ -351,7 +362,6 @@ func _next_hold_phase() -> String:
 func note_input() -> void:
 	if phase in CAMERA_PHASES:
 		_control_event = true
-		if phase == "final_quiet": quiet_time = 0.0
 
 func _release_view(game) -> void:
 	if is_instance_valid(shot): shot.release_view(game)
@@ -420,7 +430,6 @@ func advance(dt: float, game, playing: bool, using_controls := false) -> void:
 		_calm = move_toward(_calm,1.0,dt*1.2)
 		var interference := .18
 		if phase == "final_quiet":
-			inspection_time += dt
 			# The receiver peaks as the visitors sweep the wrecker's cab.
 			interference += .30 * smoothstep(47.,51.,inspection_time) * (1.-smoothstep(54.,58.,inspection_time))
 		else:
@@ -455,8 +464,15 @@ func advance(dt: float, game, playing: bool, using_controls := false) -> void:
 				corrected_this_break = false
 				game.save()
 		"hold_1", "hold_2", "final_quiet":
-			if _interrupted(game) or (phase == "final_quiet" and touched):
-				quiet_time = 0.0
+			if _interrupted(game):
+				if phase == "final_quiet":
+					# One light breaks formation and waits at the cab. Repeated
+					# movement holds the pass here instead of stacking penalties.
+					if recheck_time < 0.: recheck_time = 0.
+					if recheck_time < RECHECK_DURATION*.5:
+						recheck_time = minf(RECHECK_DURATION*.5,recheck_time+dt)
+				else:
+					quiet_time = 0.0
 				if not corrected_this_break and correction_cooldown <= 0.0:
 					corrected_this_break = true
 					correction_cooldown = 10.0
@@ -468,13 +484,20 @@ func advance(dt: float, game, playing: bool, using_controls := false) -> void:
 				_present(game)
 				return
 			if not in_staging_area(game) or not facing_cars(game):
-				quiet_time = 0.0
+				if phase != "final_quiet": quiet_time = 0.0
 				_manual_view_left = 1.5
 				_present(game)
 				return
 			if not anchor_pos.is_finite():
 				anchor_pos = rig.get_truck_position()
 			corrected_this_break = false
+			if phase == "final_quiet":
+				if recheck_time >= 0.:
+					recheck_time += dt
+					if recheck_time >= RECHECK_DURATION: recheck_time = -1.
+					_present(game)
+					return
+				inspection_time += dt
 			quiet_time += dt
 			if phase == "hold_1" and quiet_time >= NUDGE_1_TIME:
 				phase = "nudge_1"
@@ -551,6 +574,8 @@ func hint_instruction(game) -> String:
 		if in_esker_lot(game) and (not in_staging_area(game) or not facing_cars(game)):
 			return LOG_REPOSITION
 		return LOG_PARK
+	if phase in CAMERA_PHASES and phase != "departing" and (not in_staging_area(game) or not facing_cars(game)):
+		return LOG_REPOSITION
 	return LOG_HOLD
 
 func directions_note(game) -> Dictionary:

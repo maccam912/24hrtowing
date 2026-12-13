@@ -213,6 +213,26 @@ const ENTRIES := {
 	},
 }
 
+# Show the relevant eye again the first time each different rig needs it.
+# The complete comparison and diagram stay in the glovebox glossary.
+const TOW_EYES := {
+	"stuck_plow": "Use the metal loop at the rear, clear of the buried blade.",
+	"milk_tanker": "Use the metal loop below the milk truck’s front grille.",
+	"jackknife": "Use the metal loop below the tractor’s front grille."
+}
+
+static func field_note(id: String, vehicle: String) -> String:
+	match id:
+		"tow_eye": return TOW_EYES.get(vehicle,"Hook the low metal loop on the bumper facing your truck.")
+		"line_tension": return "Let off the winch when the load needle reaches red."
+		"winch": return "The powered reel at the truck’s rear pulls the cable in."
+		"wheel_chocks": return "These wedges hold the truck’s rear tires still as you pull."
+		"wheel_lift": return "The low bar behind your truck cradles the lifted tires."
+		"brake_caliper": return "The clamp behind the wheel grips the metal disc to brake."
+		"cribbing": return "Wood blocks from the side rack support the hanging tires."
+		"pillar_spot": return "The lamp at the windshield post points where you look."
+		_: return str(ENTRIES[id].description).get_slice(".",0) + "."
+
 static var _alias_ids: Dictionary = {}
 static var _pattern: RegEx
 

@@ -5,10 +5,12 @@ const FOLDER := "res://assets/audio/"
 const EVENT := {
 	"flare":"flare_strike","cable_slip":"rope_slip","ratchet":"strap_ratchet",
 	"hook":"shackle_pin","chock":"drum_clutch","winch_start":"drum_clutch","lift":"hydraulic_valve",
+	"wood_set":"wood_set",
 }
 const LEVEL := {
 	"flare_strike":-7.,"rope_slip":-6.,"strap_ratchet":-13.,"shackle_pin":-12.,"drum_clutch":-14.,
 	"truck_horn":-2.,"chain_link":-12.,"chains_pavement":-17.,"wiper_sweep":-19.,"exhaust_brake":-11.,
+	"wood_set":-7.,
 	"hydraulic_valve":-12.,"drum_under_load":-13.,"hydraulic_pump":-15.,"rope_payout":-13.,"flare_burn":-20.,
 }
 var audible := DisplayServer.get_name() != "headless"
@@ -56,8 +58,24 @@ func voice() -> AudioStreamPlayer3D:
 
 func sample(id: String) -> AudioStreamWAV:
 	if not streams.has(id):
-		streams[id] = load(FOLDER+id+".wav")
+		streams[id] = _wood_knock() if id == "wood_set" else load(FOLDER+id+".wav")
 	return streams[id]
+
+# A short, damped hardwood knock with a lower thump as the tire takes load.
+static func _wood_knock() -> AudioStreamWAV:
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 22050
+	var samples := PackedByteArray()
+	samples.resize(11024)
+	for i in 5512:
+		var t := float(i)/wave.mix_rate
+		var tap := (.44*sin(TAU*324.*t)+.20*sin(TAU*859.*t)+.14*sin(TAU*1470.*t))*exp(-74.*t)
+		var body := maxf(0.,t-.012)
+		var thump := .51*sin(TAU*(112.-115.*body)*body)*exp(-29.*body)
+		samples.encode_s16(i*2,roundi((tap+thump)*30000.))
+	wave.data = samples
+	return wave
 
 func operator_position() -> Vector3:
 	return rig.body.to_global(rig.Truck.EYE) if rig.in_cab else rig.foot+Vector3.UP*1.5
@@ -80,6 +98,10 @@ func effect(id: String, inside_store := false) -> bool:
 	var sound: String = EVENT[id]
 	var point: Vector3 = operator_position()-Vector3.UP*.53
 	match id:
+		"wood_set":
+			if rig.berm:
+				var side := 0 if rig.berm.wheel_point(0).distance_to(point)<rig.berm.wheel_point(1).distance_to(point) else 1
+				point = rig.berm.wheel_point(side)
 		"flare":
 			if is_instance_valid(rig.flame): point = rig.flame.global_position+Vector3.UP*.12
 		"cable_slip","chock","winch_start","lift":

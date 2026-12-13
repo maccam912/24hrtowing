@@ -570,6 +570,7 @@ func set_controls(move:Vector2,look:Vector2,operate:bool,brake:bool,dt:float,on_
 		active_levers.frame_load(self,look,dt)
 	else:
 		_winch(operate,dt)
+	if berm and not berm.cleared: berm.seat_blocks(self,dt)
 	_trail(dt,pin_travel)
 	if absf(speed)>.05: _lay_tracks()
 	var backing := in_cab and speed < -.10
@@ -1065,6 +1066,8 @@ func store_vehicle(job_kind:String,point:Vector3,yaw:float,ticket := {}) -> Node
 	elif ticket.has("wheel_fault"):
 		WheelFault.settle_on_shoulder(stored,ground_height)
 	elif model_kind == "hazard":
+		if ticket.has("yard_tag"):
+			Scene.K.soft_patch(stored,Vector3(0,.048,0),Vector2(3.4,6.5))
 		if waiting and not ticket.get("running",false) and stored.has_node("RoadWheels"):
 			WheelFault.settle_on_shoulder(stored,ground_height)
 		VehicleDrifts.place(stored, ground_height)

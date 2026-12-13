@@ -24,13 +24,17 @@ var used_blocks := false
 var blocked := false
 var heights := PackedFloat32Array([.3,.3])
 var wedges: Array[Node3D] = []
+var shadows: Array[MeshInstance3D] = []
+var seating := PackedFloat32Array([0.,0.])
 var rack: Node3D
 var bundle: Node3D
 var warning_left := 0.
 static var windpack: StandardMaterial3D
 
 static func ticket(issued: int, seed_value: int, prior: int) -> Dictionary:
-	var index := posmod(seed_value+prior,2)
+	return at_site(issued,seed_value,posmod(seed_value+prior,2))
+
+static func at_site(issued: int, seed_value: int, index: int) -> Dictionary:
 	var site: Dictionary = SITES[index]
 	var number := 1001+issued
 	var vehicle := "Tan four-door sedan" if index==0 else "Gray station wagon"
@@ -51,10 +55,12 @@ func _init(model: Node3D, end: int, terrain: Callable) -> void:
 	patch.global_position = Vector3(car.position.x,0,car.position.z)
 	patch.rotation.y = car.rotation.y
 	_shape_ridge()
+	for hub in wheels.hubs:
+		shadows.append(Kit.soft_patch(patch,Vector3.ZERO,Vector2(.87,1.23)))
 	settle()
 	for i in 2:
 		var wheel: Vector3 = wheel_point(i)
-		heights[i] = clampf(wheel.y-wheels.radius-float(ground.call(wheel))+.018,.10,.68)
+		heights[i] = clampf(wheel.y-wheels.radius-float(ground.call(wheel))-.068,.10,.78)
 		wedges.append(_crib(i))
 		wedges[i].hide()
 
@@ -109,7 +115,11 @@ func _crib(index: int) -> Node3D:
 	for i in 3:
 		var length := CRIB_RUN*(1.-i/3.)+.33
 		var center := high_end*(length*.5-.33)
-		kit.box(Vector3(0,(i+.5)*layer,center),Vector3(.43,layer*.98,length),Color("#896641").lightened(.025*i))
+		kit.box(Vector3(0,(i+.5)*layer,center),Vector3(.43,layer*.97,length),Color("#977143").lightened(.044*i))
+		for face: float in [-1.,1.]:
+			# Worn yellow paint on the outer ends of the three timbers.
+			kit.box(Vector3(face*.216,(i+.51)*layer,center+high_end*(length*.5-.11)),Vector3(.006,layer*.86,.09),Color("#e4ad45"))
+			kit.box(Vector3(face*.216,(i+.22)*layer,center),Vector3(.006,.012,length*.67),Color("#78522f"))
 		var tip := center+high_end*length*.493
 		kit.box(Vector3(0,(i+.5)*layer,tip),Vector3(.413,layer*.89,.027),Color("#a57f55"))
 		for line in 2:
@@ -151,6 +161,21 @@ func dispose() -> void:
 func wheel_point(index: int) -> Vector3:
 	return wheels.hubs[index*2+(1 if high_end>0 else 0)].global_position
 
+func seat_blocks(rig, dt: float) -> void:
+	if placed == 0: return
+	for i in 2:
+		if not placed & (1<<i) or seating[i] >= 1.: continue
+		seating[i] = minf(1.,seating[i]+dt*2.4)
+		var t := seating[i]
+		var side := -1. if i==0 else 1.
+		wedges[i].position.x = side*(wheels.track+.42*(1.-smoothstep(0.,.64,t)))
+		var hub := wheels.hubs[i*2+(1 if high_end>0 else 0)]
+		# Extend the suspension into the small gap once the wood is seated.
+		var rest := wedges[i].global_position.y+heights[i]+wheels.radius
+		var gap := hub.to_global(Vector3.UP*(wheels.radius-hub.position.y)).y-rest
+		hub.position.y = wheels.radius-clampf(gap/car.global_basis.y.y,0.,.12)*smoothstep(.6,1.,t)
+		if t >= 1.: rig.sound_event.emit("wood_set")
+
 func _support_at(world: Vector3) -> float:
 	var local := patch.to_local(world)
 	var rise := crest(local.x,local.z)
@@ -159,8 +184,12 @@ func _support_at(world: Vector3) -> float:
 		var side := -1. if i==0 else 1.
 		var travel := high_end*local.z-wheels.axle_z
 		if absf(local.x-side*wheels.track)>.235 or travel<-.33 or travel>CRIB_RUN: continue
-		var steps := clampi(3-floori((travel+.015)/(CRIB_RUN/3.)),1,3)
-		rise = maxf(rise,heights[i]*steps/3.)
+		# Roll around each timber edge until the tread meets the next step.
+		for step in 3:
+			var run := maxf(0.,travel-CRIB_RUN*(step+1)/3.)
+			if run >= wheels.radius: continue
+			var drop := wheels.radius-sqrt(wheels.radius**2-run**2)
+			rise = maxf(rise,heights[i]*(3-step)/3.-drop)
 	return float(ground.call(world))+rise
 
 func settle() -> void:
@@ -185,6 +214,15 @@ func settle() -> void:
 	car.rotation.x = atan2(support[0]-support[1],half*2.)
 	car.position.y = (support[0]+support[1])*.5
 	car.rotation.z=0.
+	_place_shadows()
+
+func _place_shadows() -> void:
+	for i in shadows.size():
+		var p := wheels.hubs[i].global_position
+		var snow := float(ground.call(p))
+		var gap := maxf(0.,p.y-wheels.radius-snow)
+		shadows[i].global_position = Vector3(p.x,snow+.029,p.z)
+		shadows[i].transparency = smoothstep(.04,.95,gap)*.72
 
 func side_at(rig) -> int:
 	for i in 2:
@@ -222,17 +260,18 @@ func handle(rig, id: String) -> void:
 	match id:
 		"crib_inspect":
 			inspected=true
-			rig.show_note("Pan resting on the frozen ridge. Both %s tires hang clear. Pull back on the grounded axle, or crib the hanging pair to come over." % ("rear" if high_end>0 else "front"),8.)
+			rig.show_note("Pan resting on ice. Pull from the %s or put cribbing under the raised %s tires." % (["front","rear"] if high_end>0 else ["rear","front"]),7.)
 		"crib_fetch":
 			collected=true
 			rig.sound_event.emit("ratchet")
 			rig.show_note("Two hardwood packs. Slide one under each hanging tire.",5.)
 		"crib_place":
 			var i:=side_at(rig)
-			if i>=0: placed |= 1<<i
+			if i<0: return
+			placed |= 1<<i
+			seat_blocks(rig,0.)
 			if placed==3: blocked=false
-			rig.sound_event.emit("ratchet")
-			rig.show_note("Both wheels supported." if placed==3 else "One wheel supported. Take the other pack around the car.",4.)
+			rig.show_note("Both wheels supported." if placed==3 else "One down. Take the other pack around the car.",4.)
 	refresh_kit(rig)
 
 func pull_direction(rig) -> Vector3:
@@ -255,18 +294,22 @@ func pull(rig, dt: float) -> void:
 			warning_left=6.
 		return
 	used_blocks = used_blocks or over
-	var drag := .62 if over else .71
+	var progress := absf(patch.to_local(car.position).z)
+	var drag := lerpf(.62 if over else .71,.38,smoothstep(.15,CRIB_RUN,progress))
 	rig.tension=move_toward(rig.tension,drag,dt*.65)
 	var advance := direction*dt*(.96 if over else .78)*smoothstep(.15,drag,rig.tension)
 	car.position+=advance
 	var desired := atan2(direction.x,direction.z)+(PI if rig.line_end<0 else 0.)
 	car.rotation.y=lerp_angle(car.rotation.y,desired,minf(1.,advance.length()*.14))
+	for hub in wheels.hubs:
+		hub.position.y = move_toward(hub.position.y,wheels.radius,advance.length()*.35)
 	settle()
 	for i in 4: wheels.roll_on_ground(i,false)
 	rig.free_line=rig.flat_distance(rig.drum_point(),rig.eyelet_point(rig.line_end))
 	var local := patch.to_local(car.position)
 	if absf(local.z)>wheels.axle_z+CRIB_RUN+.52 or absf(local.x)>4.6:
 		cleared = true
+		for shadow in shadows: shadow.hide()
 		blocked = false
 		rig.show_note("Four tires down. Keep reeling from the side panel.",5.)
 		refresh_kit(rig)
@@ -281,4 +324,13 @@ func restore(rig, data: Dictionary) -> void:
 	cleared=data.get("cleared",false)
 	used_blocks=data.get("used",false)
 	blocked=data.get("blocked",false)
+	for i in 2:
+		if not placed & (1<<i): continue
+		seating[i] = 1.
+		if not used_blocks and not cleared and patch.to_local(car.position).length_squared()<1.:
+			var hub := wheels.hubs[i*2+(1 if high_end>0 else 0)]
+			var gap := hub.global_position.y-wheels.radius-wedges[i].global_position.y-heights[i]
+			hub.position.y = wheels.radius-clampf(gap/car.global_basis.y.y,0.,.12)
+	for shade in shadows: shade.visible = not cleared
+	if not cleared: _place_shadows()
 	refresh_kit(rig)

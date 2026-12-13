@@ -364,15 +364,17 @@ func begin(id: String, at: Vector3, forward: Vector3, side_point: Vector3, level
 				motes.box(roadside+q,Vector3(.08,.45,.08),Color("#cae4df"),Vector3.ZERO,"lamp")
 			motes.finish()
 
-func animate(id: String, t: float, strength: float, truck_at: Vector3, heading: Vector3) -> Vector3:
+func animate(id: String, t: float, strength: float, truck_at: Vector3, heading: Vector3, pace_at := Vector3.INF) -> Vector3:
 	progress = t
 	intensity = strength
 	var location := sky_origin
 	match id:
-		"pacing_lights","compass_turns","electrics_fade","radio_pulse":
+		"compass_turns","electrics_fade","radio_pulse":
 			location = truck_at + (sky_origin-starting)
+		"pacing_lights":
+			location = (pace_at if pace_at.is_finite() else truck_at) + (sky_origin-starting)
 		"mirror_follow":
-			location = truck_at-heading*67.+heading.cross(Vector3.UP)*12.+Vector3.UP*10.
+			location = (pace_at if pace_at.is_finite() else truck_at)-heading*67.+heading.cross(Vector3.UP)*12.+Vector3.UP*10.
 		"overhead","hanging_snow","storm_hole":
 			location = truck_at + direction*lerpf(63.,-66.,t) + Vector3.UP*15.
 		"far_landing":

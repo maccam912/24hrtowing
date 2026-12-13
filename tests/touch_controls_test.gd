@@ -159,8 +159,58 @@ func check_radio_transmissions() -> void:
 		if desk.transmission_page == 0: break
 		await tap_key("next_transmission")
 	check(desk.transmission_page == 0,"The last radio page returns to the first")
+	var extra := {"choice_label":"Take reported tow","dispatch":"Blue sedan on the co-op roof."}
+	var crowded := {"mode":"available","offer":{"dispatch":dispatch},"side_offer":extra,"tutorial_available":true,
+		"visit_offer":{"id":"parish"},"tracked_lead":"unit","case_lead":"Visit the turnout.",
+		"can_track_lead":true,"radio_contact":{"id":"report_unit","label":"Report Unit 38 and rod case"}}
+	desk.update_view(PAPER_STATE.merged(crowded))
+	await process_frame
+	check_layout(["tutorial_tow","respond","take_side","visit_call","directions","report_unit","toggle_lead","next_transmission"])
+	displayed.clear()
+	for row in desk.surface.docs.radio_rows:
+		displayed.append(row.text)
+	check(extra.dispatch in " ".join(displayed),"The optional recovery has its own dispatch on a busy radio")
+	desk.update_view(PAPER_STATE.merged({"mode":"available","offer":{"dispatch":dispatch},"side_offer":extra,"standstill_offer":true}))
+	await process_frame
+	check_layout(["standstill_accept","standstill_defer","take_side"])
 	desk.update_view(PAPER_STATE)
 	await process_frame
+
+func check_turn_caption() -> void:
+	var turn := "Take the first right onto Highway 64 at the co-op and head east."
+	var caption := "For the landing, go by the two white posts and keep the truck on the bank. Leave the shoulder clear."
+	var driving := {"in_cab":true,"truck_stopped":false,"route_cue":turn,"route_maneuver":"right",
+		"subtitle":caption,"speaker":"DISPATCH  ·  CONTRACT 1002 ACCEPTED","feedback":"Stay on the highway."}
+	desk.update_view(driving)
+	await process_frame
+	var strips: Array = desk.surface.hud_panels.filter(func(box): return box.size.x > 250.)
+	check(strips.size() == 2,"The turn and caption remain visible together with a prompt")
+	if strips.size() == 2:
+		check(not strips[0].intersects(strips[1]),"The next turn sits clear of the caption")
+		for box in strips:
+			for key in desk.surface.hit_boxes:
+				check(not box.intersects(key.rect),"The turn and caption leave the "+key.id+" control visible")
+	game._refresh()
+	await process_frame
+
+func check_signed_receipt() -> void:
+	var card := {"collected_at":"03:12","owner":"M. Schmidt","from_stall":"FRONT  04","stall":"COLLECTED  03:12"}
+	desk.show_document("register_card",{"storage_tag":card})
+	await process_frame
+	check("Owner release" in desk.surface.paper_copy and "Signed  ·  M. Schmidt    /    FRONT  04" in desk.surface.paper_copy,
+		"Owner receipts show the signed release and original stall")
+	check_layout(["impound_index","close"])
+	desk.dismiss()
+
+func check_ridge_view() -> void:
+	desk.term_notes.restore([])
+	desk.update_view({"in_cab":false,"job":{"id":"ridge","field_berm":{}},"feedback":"Rear tires are clear. Support them with cribbing or pull back on the grounded pair."})
+	await process_frame
+	check_layout(["term_lookup","stick","interact"])
+	var dim: Vector2 = desk.surface.dim
+	var wheels := Rect2(dim*.40,dim*.21)
+	for panel in desk.surface.hud_panels:
+		check(not panel.intersects(wheels),"Cribbing text leaves the wheel gap and blocks visible")
 
 func check_driving(centers: Dictionary) -> void:
 	for interruption in [Node.NOTIFICATION_APPLICATION_FOCUS_OUT, Node.NOTIFICATION_APPLICATION_PAUSED]:
@@ -209,6 +259,24 @@ func check_driving(centers: Dictionary) -> void:
 	touch(1, centers.brake, false)
 	touch(1, centers.gas, true)
 	ticks(60)
+	var gap: Vector2 = centers.brake.lerp(centers.gas,.5)
+	var drift: Vector2 = centers.gas-Vector2(desk.surface.THUMB_WIDTH*.5+2,0)
+	drag(1,centers.gas,drift)
+	check(desk.get_move()==Vector2(1,-1),"small thumb drift past the edge keeps the accelerator down")
+	drag(1,drift,gap)
+	check(desk.get_move() == Vector2.RIGHT and not desk.brake_held(),"Sliding off gas coasts without losing steering")
+	var rolling: float = game.rig.speed
+	drag(1,gap,centers.brake)
+	ticks(1)
+	check(desk.brake_held() and game.rig.speed < rolling,"Sliding onto the other pedal applies the brake")
+	ticks(90)
+	drag(1,centers.brake,gap)
+	drag(1,gap,centers.brake)
+	ticks(15)
+	check(game.rig.speed == 0 and desk.brake_held() and desk.get_move() == Vector2.RIGHT,"A slide at rest never selects reverse")
+	drag(1,centers.brake,centers.gas)
+	ticks(60)
+	check(game.rig.speed > 0 and not desk.brake_held(),"Sliding back onto gas accelerates again")
 	touch(1, centers.gas, false)
 	var forward_speed: float = game.rig.speed
 	touch(1, centers.brake, true)
@@ -271,6 +339,9 @@ func run() -> void:
 		await check_driving(centers)
 		if failed:
 			break
+		await check_turn_caption()
+		await check_signed_receipt()
+		await check_ridge_view()
 		await check_guidance_pages()
 		desk.update_view(PAPER_STATE)
 		for tab in PAPER_TABS:

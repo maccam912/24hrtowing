@@ -80,15 +80,22 @@ func run_call(seed_value: int, use_cribs: bool, carrier: bool) -> void:
 		work(180,true)
 		check(berm.blocked and rig.tension>.76 and rig.car.position.distance_to(before)<.001,"a forward pull visibly loads the drum without dragging the belly across the obstruction")
 		act("crib_fetch",berm.rack.global_position,-rig.truck.global_basis.x*.82)
+		var raised: float = berm.wheel_point(0).y
 		crib_at(0)
-		work(20)
+		var offset: float = absf(berm.wedges[0].position.x)
+		work(30)
+		var tread: float = berm.wheel_point(0).y-rig.road_wheels.radius
+		check(berm.wheel_point(0).y < raised-.04 and absf(berm.wedges[0].position.x)<offset-.3,"the near tire settles after the crib slides in")
+		check(absf(tread-berm.wedges[0].global_position.y-berm.heights[0])<.01 and game.audio.recovery.streams.has("wood_set"),"tread contacts the wood with a knock")
 		resume_shift()
 		berm=rig.berm
+		check(absf(berm.wheel_point(0).y-rig.road_wheels.radius-tread)<.01,"a supported tire stays on the block through Continue")
 		check(berm.placed==1 and berm.wedges[0].visible and not berm.wedges[1].visible and berm.collected,"one wooden pack stays under its own wheel across restart")
 		crib_at(1)
 		check(berm.placed==3 and not berm.blocked and not berm.bundle.visible,"the second tire is supported")
 		point(rig.panel_point(),-rig.truck.global_basis.x)
 		work(100,true)
+		check(rig.tension<.55,"the drum eases as the car rolls off the cribbing")
 		var partial:Vector3=rig.car.position
 		check(partial.distance_to(before)>.30 and not berm.cleared,"operator can stop partway across the physical packs")
 		resume_shift()

@@ -6,7 +6,7 @@ const StoryDebug := preload("res://scripts/story_debug.gd")
 
 signal action(id: String)
 signal cab_input
-const CAB_CONTACTS := ["look","stick","steer_l","steer_r","gas","reverse","brake","horn","work","camera","spot","interact","talk_in"]
+const CAB_CONTACTS := ["look","stick","steer_l","steer_r","gas","coast","reverse","brake","horn","work","camera","spot","interact","talk_in"]
 
 const Surface = preload("res://scripts/desk_surface.gd")
 
@@ -354,7 +354,7 @@ func _press(index: int, point: Vector2) -> void:
 	_debug_taps = 0
 	var id: String = surface.hit_at(point)
 	if id == "brake":
-		# Choose once per press, so holding the pedal through a stop keeps braking.
+		# Only a fresh press at rest can select reverse.
 		if brake_held() or is_down("reverse"):
 			return
 		if state.get("truck_stopped", true):
@@ -380,6 +380,22 @@ func _drag(index: int, point: Vector2, relative: Vector2) -> void:
 		var side: String = surface.hit_at(point)
 		if side in ["steer_l","steer_r"] and side != contact.id:
 			contact.id = side
+			surface.queue_redraw()
+	elif contact.id in ["gas","coast","brake","reverse"]:
+		# A pedal contact stays a pedal contact across the gap. A slide
+		# onto BRAKE always brakes, even if the truck coasted to a stop.
+		var pedal: String = surface.hit_at(point)
+		if pedal.is_empty() and contact.id != "coast":
+			# Absorb small slips at a pedal edge. Leave the middle of the
+			# gap neutral and always give the other pedal immediate priority.
+			var held: String = "brake" if contact.id=="reverse" else contact.id
+			for target in surface.hit_boxes:
+				if target.id == held and target.rect.grow(surface.THUMB_GAP/3.).has_point(point):
+					return
+		if pedal == "brake" and contact.id == "reverse": return
+		if pedal not in ["gas","brake"]: pedal = "coast"
+		if pedal != contact.id:
+			contact.id = pedal
 			surface.queue_redraw()
 	elif contact.id == "nozzle" and surface.hit_at(point) != "nozzle":
 		_touches.erase(index)
@@ -534,7 +550,7 @@ func _activate(id: String) -> void:
 		"visit_call":
 			if not (state.get("visit_offer",{}) as Dictionary).is_empty():
 				show_document("visit_call",state)
-		"take_visit","pass_visit","report_visit":
+		"take_visit","pass_visit","report_visit","guided_rotation","take_side":
 			_change_page("")
 			action.emit(id)
 		"read_fire_plate", "talk_in":

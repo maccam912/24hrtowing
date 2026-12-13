@@ -2,7 +2,8 @@ extends Node3D
 ## Once a checked car clears the apron the volunteers bring Tanker 2 out.
 const Town := preload("res://scripts/esker_main_street.gd")
 const Kit := preload("res://scripts/rig_mesh.gd")
-const DRIVE_OUT := 10.0
+# Leave the cross-lane clear for a second car while the tanker backs in.
+const DRIVE_OUT := 8.8
 const LANE := Rect2(Town.TANKER_X-2.3,12.2,4.6,23.)
 const RED := Color("#993a31")
 const CREAM := Color("#e1d7b1")
@@ -13,6 +14,8 @@ var gate_collision: CollisionShape3D
 var tanker: Node3D
 var lift := 0.0
 var travel := 0.0
+var apron_clear := false
+var running_lights: Node3D
 
 func build(world) -> void:
 	position = Vector3(Town.TANKER_X,0,Town.HALL.y)
@@ -38,6 +41,9 @@ func build(world) -> void:
 	gate_collision.shape=BoxShape3D.new()
 	frame.add_child(gate_collision)
 	tanker = Kit.joint(self,Vector3.ZERO,"EskerTankerTwo")
+	running_lights = Kit.joint(tanker,Vector3.ZERO,"RunningLights")
+	Kit.soft_patch(tanker,Vector3(0,.054,0),Vector2(4.35,10.5))
+	var lamps := Kit.new(running_lights)
 	var g := Kit.new(tanker)
 	g.box(Vector3(0,.79,0),Vector3(1.95,.42,7.0),BLACK)
 	g.box(Vector3(0,1.13,-2.82),Vector3(2.06,.91,1.51),RED)
@@ -53,8 +59,13 @@ func build(world) -> void:
 		g.box(Vector3(side*1.02,1.06,1.31),Vector3(.31,.62,3.38),RED)
 		g.box(Vector3(side*1.17,1.58,-1.50),Vector3(.02,.15,1.77),CREAM)
 		g.box(Vector3(side*1.13,1.21,1.53),Vector3(.10,.22,3.44),CREAM)
-		g.box(Vector3(side*.87,1.24,-3.61),Vector3(.24,.21,.095),CREAM,Vector3.ZERO,"lamp")
+		g.box(Vector3(side*.87,1.24,-3.61),Vector3(.29,.26,.095),STEEL)
+		lamps.box(Vector3(side*.87,1.24,-3.663),Vector3(.24,.21,.015),Color("#fff1bf"),Vector3.ZERO,"lamp")
+		for x: float in [.24,.93]:
+			lamps.box(Vector3(x*side,3.07,-2.34),Vector3(.14,.069,.08),Color("#ffac47"),Vector3.ZERO,"lamp")
+		Kit.soft_patch(running_lights,Vector3(side*.87,.064,-6.55),Vector2(4.5,7.),"headlight")
 		for z:float in [-2.54,2.20]:
+			Kit.soft_patch(tanker,Vector3(side*1.0,.057,z),Vector2(1.6,2.2))
 			var hub := Vector3(side*1.17,.59,z)
 			g.tube(hub-Vector3.RIGHT*side*.42,hub,.59,BLACK,12)
 			g.tube(hub,hub+Vector3.RIGHT*side*.031,.31,STEEL,12)
@@ -63,12 +74,14 @@ func build(world) -> void:
 		for pipe in 3:
 			g.tube(Vector3(side*1.05,1.78+pipe*.16,.30),Vector3(side*1.05,1.78+pipe*.16,3.3),.077,STEEL)
 	g.finish().visibility_range_end = 145
+	lamps.finish().visibility_range_end = 145
 	var shell = world.Batch.new(tanker,world.materials)
 	shell.solid_box(Vector3(0,1.55,-.02),Vector3(2.35,2.51,7.20))
 	_place()
 
-func advance(cleared: bool, rig, dt: float) -> void:
-	if not cleared and is_zero_approx(lift) and is_zero_approx(travel): return
+func advance(rig, dt: float) -> void:
+	if not apron_clear and is_zero_approx(lift) and is_zero_approx(travel): return
+	if apron_clear and travel >= DRIVE_OUT: return
 	# A body about to cross the apron yields to the operator and whole tow rig.
 	var blocked := LANE.grow(4.7).has_point(Vector2(rig.truck.position.x,rig.truck.position.z))
 	if not rig.in_cab:
@@ -76,7 +89,7 @@ func advance(cleared: bool, rig, dt: float) -> void:
 	if rig.car and rig.car.visible:
 		blocked = blocked or LANE.grow(2.6).has_point(Vector2(rig.car.position.x,rig.car.position.z))
 	if blocked: return
-	if cleared:
+	if apron_clear:
 		lift = move_toward(lift,1.0,dt*.42)
 		if lift >= 1.0: travel = move_toward(travel,DRIVE_OUT,dt*1.28)
 	else:
@@ -84,7 +97,11 @@ func advance(cleared: bool, rig, dt: float) -> void:
 		if is_zero_approx(travel): lift = move_toward(lift,0.0,dt*.35)
 	_place()
 
+func save_state() -> Dictionary:
+	return {"travel":travel,"lift":lift,"apron_clear":apron_clear}
+
 func restore(state: Dictionary) -> void:
+	apron_clear = state.get("apron_clear",false)
 	travel = clampf(state.get("travel",0.),0,DRIVE_OUT)
 	lift = 1.0 if travel>0 else clampf(state.get("lift",0.),0,1)
 	_place()
@@ -103,3 +120,4 @@ func _place() -> void:
 	(gate_collision.shape as BoxShape3D).size = Vector3(7.32,remaining,.18)
 	gate_collision.position.y = open+remaining*.5
 	tanker.position.z = 5.85-travel
+	running_lights.visible = lift>.9

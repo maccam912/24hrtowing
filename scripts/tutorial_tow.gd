@@ -41,7 +41,8 @@ static func instruction(game, site: String, action: String, rig_hint: String) ->
 	var exit_cab := "Tap EXIT CAB" if touch else "Press E to step out"
 	if awaiting_contract(game):
 		if rig.in_cab:
-			return "Tap RADIO, then Take contract." if touch else "Press R, then choose Take contract."
+			var next := "Tap RADIO, then Take contract" if touch else "Press R, then choose Take contract"
+			return next + ("." if game.tow_guidance else " or Keep guide for this call.")
 		if Sites.inside_office(rig.foot):
 			return "Leave through the open OFFICE / FAX door and walk back to the truck for your next contract."
 		var enter_cab := "Tap ENTER CAB" if touch else "Press E to climb in"

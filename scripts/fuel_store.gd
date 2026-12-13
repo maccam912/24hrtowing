@@ -54,6 +54,7 @@ func _store() -> void:
 	b(-4.86,.85,8.99,6.55,.09,.045,"green")
 	b(-4.86,.14,8.99,6.55,.18,.05,"dark")
 	_coffee_service()
+	_community_board()
 	_register()
 	_cooler()
 	var mai := preload("res://assets/characters/night_clerk.glb").instantiate() as Node3D
@@ -105,10 +106,52 @@ func _coffee_service() -> void:
 	for n in 3:
 		cyl(-5.76,1.20+n*.075,9.39,.16,.19,"white")
 		cyl(-5.76,1.29+n*.075,9.39,.167,.014,"cream")
+	# A single open cup on the customer side of the urns.
+	cyl(-7.17,1.17,9.13,.125,.15,"white")
+	cyl(-7.17,1.18,9.13,.127,.045,"green")
+	cyl(-7.17,1.245,9.13,.132,.014,"white")
+	cyl(-7.17,1.252,9.13,.110,.002,"wood")
 	# The wall menu hangs on its own clips above the coffee service.
 	placard(Vector3(-6.60,2.24,11.50),"REGULAR  /  DECAF",2.87,.46,PI,"green")
 	for x: float in [-7.72,-5.48]:
 		b(x,2.50,11.52,.071,.15,.06,"silver")
+	# The mugs above the urns each have a regular at the night counter.
+	b(-6.60,1.62,11.35,2.68,.06,.38,"wood")
+	for i in 7:
+		var x := -7.66+i*.34
+		var glaze: String = ["green","cream","oxide","white"][i%4]
+		cyl(x,1.74,11.31,.17,.18,glaze)
+		cyl(x,1.832,11.31,.144,.006,"dark")
+		for y: float in [1.70,1.79]:
+			b(x+.103,y,11.31,.077,.021,.027,glaze)
+		b(x+.135,1.745,11.31,.021,.10,.027,glaze)
+
+func _community_board() -> void:
+	# Flush with the wall beside the coffee line. Keep the operator's
+	# approach to the customer and the automatic door unobstructed.
+	for x: float in [-8.13,-1.62]:
+		b(x,.137,7.12,.045,.20,5.73,"dark")
+		b(x,1.27,7.12,.042,.09,5.73,"green")
+		b(x,1.18,7.12,.042,.04,5.73,"cream")
+	b(-8.113,1.99,6.83,.075,1.27,2.34,"dark")
+	b(-8.067,1.99,6.83,.021,1.18,2.25,"wood")
+	placard(Vector3(-8.047,2.43,6.83),"TAMARACK COUNTY",2.18,.218,PI*.5,"green")
+	var notices := ["HAY","FISH FRY","SKATES","BAKE SALE"]
+	for i in notices.size():
+		var z := 7.62-.515*i
+		var y := 1.86+.055*(i%3)
+		var paper := "cream" if i%2==0 else "white"
+		var angle := -.08 if i%2==0 else .046
+		draw.box(p(-8.043,y,z),Vector3(.014,.57,.425),paper,false,Vector3(angle,0,0))
+		var heading := label(Vector3(-8.032,y+.15,z),notices[i],.075,PI*.5,Color("#4c3930"))
+		heading.rotation.z = angle
+		heading.visibility_range_end = 9.
+		b(-8.021,y+.255,z,.034,.039,.039,"oxide")
+		for line in 3:
+			b(-8.032,y+.024-.042*line,z,.007,.011,.26-.035*line,"post")
+		if i in [0,2]:
+			for j in 5:
+				b(-8.04,y-.31,z+.15-.075*j,.017,.143,.064,paper)
 
 func _register() -> void:
 	b(-3.72,1.20,9.49,.66,.21,.53,"dark")
@@ -165,3 +208,37 @@ func _pumps() -> void:
 	for side: float in [-1.0,1.0]:
 		sign_face(Vector3(-12.8+side*.17,5.18,-8.4),"FUEL\nOPEN 24 HR",4.72,2.64,side*PI*.5)
 	lamp(-6.5,-5,4.1)
+
+# Someone waiting on a refill stands at the decaf end of the counter, off
+# the line between the automatic door and Mai's till.
+const CUSTOMER := FORECOURT + Vector3(-7.24,.042,8.03)
+const THANKS := {
+	"rural":"Found the fire number on the second pass. Package got there dry.",
+	"student_pull":"I called home. Mom says I ought to send you gas money.",
+	"dairy_hand":"Got to the barn before the first milker.",
+	"shift_worker":"Made it home. Now they want me back on second.",
+	"aide_pull":"My last stop kept the porch light on for me.",
+	"baker_pull":"First batch is cooling. I left a bag for you with Mai.",
+	"mechanic_pull":"Got that lift running before they opened up.",
+	"boiler_pull":"School's got heat again. Just in time for nobody to show up.",
+	"relief_pull":"Bought a pair of wipers. Thought I'd change them someplace level.",
+	"custodian_pull":"Sidewalk's clear from the bus stop to the doors. Whole day's work."
+}
+
+static func returning_driver(parent: Node3D, variant: int) -> Node3D:
+	var person := preload("res://scripts/rig_scene.gd").person(parent,false,variant)
+	person.name = "ReturningDriver"
+	person.position = CUSTOMER
+	person.rotation.y = -2.65
+	preload("res://scripts/rig_mesh.gd").soft_patch(person,Vector3(0,.012,0),Vector2(1.18,.89))
+	var body := StaticBody3D.new()
+	body.collision_mask = 0
+	person.add_child(body)
+	var shape := CollisionShape3D.new()
+	var coat := CapsuleShape3D.new()
+	coat.height = 1.72
+	coat.radius = .34
+	shape.shape = coat
+	shape.position.y = .86
+	body.add_child(shape)
+	return person

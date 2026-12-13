@@ -45,6 +45,29 @@ func _init(owner_game: Node, county_case: Campaign) -> void:
 	game = owner_game
 	campaign = county_case
 
+func advance_survey_radio() -> void:
+	if campaign.chapter() not in ["line","ride"] or not game.rig.in_cab or game.speech_busy():
+		return
+	if game.fuel_can.en_route() or game.rig.fuel <= 0.0 or game.job.has("case_id"):
+		return
+	var progress := 0
+	if campaign.chapter() == "ride" and campaign.due():
+		if game.mode != "available": return
+		progress = 5
+	elif game.mode in ["fieldwork","haul"] and not game.rig.is_stopped():
+		# A driver can take the next call without first faxing the pencil
+		# or a batch of completed field jobs. Only the pickup needs a filed lead.
+		var count := campaign.ordinary_since if campaign.chapter() == "ride" else -1
+		for slip: Dictionary in game.pending_slips:
+			if slip.get("case_id") == "line": count = 0
+			elif count >= 0 and not slip.has("case_id"): count += 1
+		if count >= 3: progress = 3
+		elif count >= 1: progress = 1
+	if progress <= int(campaign.evidence.get("survey_radio",0)): return
+	campaign.evidence.survey_radio = progress
+	game.queue_speech("DISPATCH",Campaign.SURVEY_RADIO[progress],true,true,.35,"survey_radio")
+	game.save()
+
 func contact() -> Dictionary:
 	var id := campaign.chapter()
 	if game.mode == "available" and game.case_due() and Campaign.DETAILS.has(id):
