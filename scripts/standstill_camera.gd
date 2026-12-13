@@ -24,6 +24,10 @@ func present(game, scene, phase: String, time: float, lights) -> void:
 	elif phase in ["hold_2","nudge_2"]:
 		var wagon: Vector3 = scene.car_2.global_position + Vector3(-.20,.89,0.0)
 		_track(game,&"second_car",scene.CAR2_BASE,Vector3(-4.6,1.15,-5.1),Vector3(-4.6,1.15,-5.1),0.0,wagon,41.0)
+	elif phase == "final_quiet" and scene.recheck_time > 1.2 and scene.recheck_time < scene.RECHECK_DURATION - 1.2:
+		var truck: Node3D = game.rig.truck
+		var offset := truck.global_basis*Vector3(-9.,4.6,-7.)
+		_track(game,&"cab_recheck",truck.global_position,offset,offset,0.,lights.focus_point(),54.)
 	elif phase == "departing" and scene.inspection_time > 66.1 and is_instance_valid(lights):
 		var origin: Vector3 = lights.launch_origin(scene.inspection_time)
 		var perch := origin + Vector3(-25.0,-3.4,-16.0)

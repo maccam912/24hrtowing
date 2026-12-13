@@ -25,6 +25,7 @@ func _init(owner_rig: Node3D, vehicle: Node3D, driver: Node3D, lights: Node3D, s
 	job_site = site
 	job_yaw = yaw
 	identity = ticket
+	if identity.get("owner_release",false): _departure_lane()
 
 func _running_lamps() -> void:
 	lamps.hide()
@@ -61,12 +62,13 @@ func restore_state(data: Dictionary) -> void:
 		_running_lamps()
 
 func _departure_lane() -> void:
-	if identity.get("west_release",false):
+	if identity.get("west_release",false) or identity.get("owner_release",false):
 		# The open throat of the west lot leads straight through the yard.
 		# County K takes a right at the driveway once the car clears the gate.
 		if car.position.x < -6:
-			departure_lane_start = Vector3(-91,0,-64)
-			departure_lane_end = Vector3(3,0,-64)
+			var lane_z := job_site.z if identity.get("owner_release",false) else -64.
+			departure_lane_start = Vector3(-91,0,lane_z)
+			departure_lane_end = Vector3(3,0,lane_z)
 		else:
 			departure_lane_start = Vector3(-2.15,0,-66)
 			departure_lane_end = Vector3(-2.15,0,900)
@@ -122,7 +124,8 @@ func advance(dt: float) -> bool:
 	departure_time+=dt
 	if departure_time<1.0:
 		return false
-	var yard_release: bool = identity.get("west_release",false) and departure_lane_end.z == -64.
+	var owner_release: bool = identity.get("owner_release",false)
+	var yard_release: bool = (identity.get("west_release",false) or owner_release) and departure_lane_end.z == departure_lane_start.z
 	if yard_release and car.position.x>=-6:
 		_departure_lane()
 		yard_release=false
@@ -161,7 +164,9 @@ func advance(dt: float) -> bool:
 	if reverse_out: direction = -direction
 	if direction.length()>1.0:
 		var yaw_target:=atan2(-direction.x,-direction.z)
-		var distance:=minf((departure_time-1.0)*1.55,3.2 if ambulance else 10.5)*dt
+		var limit := 3.2 if ambulance else 10.5
+		if owner_release: limit = lerpf(4.3,10.5,smoothstep(-56.,-24.,car.position.z))
+		var distance:=minf((departure_time-1.0)*1.55,limit)*dt
 		var yaw:=rotate_toward(car.rotation.y,yaw_target,distance*.32)
 		var step:=Vector3.FORWARD.rotated(Vector3.UP,yaw)*distance
 		if reverse_out: step = -step

@@ -58,6 +58,12 @@ func run() -> void:
 			check(rig.car.to_local(rig.drum_point()).z < -rig.car.get_meta("body_size").z-.6,
 				"the marked setup puts the drum ahead of the heavy vehicle")
 	rig.set_spawn(game.SPAWN,-PI/2)
+	game.accept(game.Dispatch.HighCenter.ticket(2,0,0))
+	game._refresh()
+	check_clear_approach("milk lane poles and barn")
+	park_as_guided()
+	check(rig._reaches() and not rig.needs_winch_position(),"milk lane setup reaches the grounded axle")
+	rig.set_spawn(game.SPAWN,-PI/2)
 	game.accept(game.Dispatch.HighCenter.ticket(26,1,0))
 	game._refresh()
 	check_clear_approach("Lindquist field entrance trees")

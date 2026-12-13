@@ -73,3 +73,20 @@ func _register_desk() -> void:
 	b(.15,1.138,.04,.277,.035,.34,"cream")
 	for row in 4:
 		b(.15,1.158,-.08+row*.063,.20,.006,.008,"black")
+
+# Clip the most recent signed release beside the register. The complete
+# carbon (including the old windshield tag) stays inside the book.
+static func clip_release(parent: Node3D, card: Dictionary) -> Node3D:
+	const Kit := preload("res://scripts/rig_mesh.gd")
+	var slip := Kit.joint(parent,REGISTER+Vector3(.43,.133,.07),"OwnerRelease")
+	slip.rotation = Vector3(-.64,0,-.04)
+	var kit := Kit.new(slip)
+	kit.box(Vector3.ZERO,Vector3(.26,.35,.012),Color("#edc783"))
+	kit.box(Vector3(0,.145,.011),Vector3(.112,.037,.014),Color("#575857"))
+	kit.beam(Vector3(0,.145,-.015),Vector3(0,-.052,-.17),.046,.023,Color("#575857"))
+	for y: float in [.096,-.042,-.118]:
+		kit.box(Vector3(0,y,.008),Vector3(.22,.004,.002),Color("#8b6455"))
+	kit.finish()
+	Kit.label(slip,"OUT\n%s" % card.plate,Vector3(0,.028,.011),.039,Color("#72281f"),Vector3.ZERO,"plex_mono")
+	Kit.label(slip,card.owner,Vector3(0,-.082,.011),.027,Color("#263853"))
+	return slip

@@ -25,6 +25,12 @@ func run() -> void:
 			if id == "commission" and n == 1:
 				check_legacy_progress()
 		check(game.campaign.due() and game.Campaign.LEADS[id] in game.faxes.back(), "case lead arrives on its scheduled fax for " + id)
+		if id == "ride":
+			game.clear_speech_queue()
+			game.sub_time = 0.
+			game.sightings.advance(DT,game)
+			check(game.subtitle == game.Campaign.SURVEY_RADIO[5] and game._radio_contact().get("id")=="take_detail",
+				"dispatch confirms Tou only when Brandt can answer the pickup call")
 		check(game.state.story_next == "A case lead is waiting. Check the cab radio.", "the story status directs the operator to the waiting lead")
 		if id == "bridge":
 			var lead_fax: String = game.faxes.back()
@@ -76,6 +82,20 @@ func file_rotation() -> void:
 	check(game.mode == "fieldwork" and game.job.get("kind") in ["ditch","hazard","passenger"] and not game.job.has("case_id"), "radio accepted an ordinary recovery")
 	if game.job.is_empty():
 		return
+	if game.campaign.chapter() == "ride":
+		var filed: int = game.campaign.ordinary_since
+		game.clear_speech_queue()
+		game.sub_time = 0.
+		rig.speed = 3.
+		game.sightings.advance(DT,game)
+		rig.stop_motion()
+		if filed in [1,3]:
+			check(game.subtitle == game.Campaign.SURVEY_RADIO[filed] and "Tou" not in game.subtitle,
+				"a fragment comes through during rotation without confirming who it is")
+			if filed == 1: resume_shift()
+		else:
+			check(game.current_speech_tag != "survey_radio", "the county stays off the air between fragments")
+		check(not game.county.case_models.has("tou"),"the clearing stays vacant until the pickup can be taken")
 	if game.job.kind == "passenger":
 		var driver: Vector3 = rig.get_witness_position()
 		rig.set_spawn(driver+Vector3(3,0,4))
@@ -478,6 +498,9 @@ func follow_detail(id: String) -> void:
 			check(game.mode == "invoice" and not rig.loaded, "yard panel receives Angie's sedan")
 			return
 	use_contact("report_detail")
+	if id == "line":
+		check("No voice yet" in game.subtitle and "Caller unknown" in game.pending_slips.back().receipt,
+			"the pencil report and receipt agree that the signal cannot yet be identified")
 	check(game.mode == "available" and game._radio_contact().is_empty(), "reporting " + id + " frees the rig without reoffering the same detail")
 
 func wait_for_tou_to_board() -> void:

@@ -72,6 +72,7 @@ var seat_gear: Node3D
 
 func build(parked := false, carrier := false) -> void:
 	var k = Kit.new(self)
+	Kit.soft_patch(self,Vector3(0,.072,0),Vector2(4.6,11.2))
 	# Frame rails and tandem drives.
 	for s in [-1.0,1.0]:
 		k.box(Vector3(s*.52,.69,.06),Vector3(.16,.35,8.15),IRON)
@@ -147,6 +148,7 @@ func build(parked := false, carrier := false) -> void:
 		var bk = Kit.new(self)
 		bk.box(Vector3(s*.50,3.503,-.76),Vector3(.55,.126,.30),AMBER,Vector3.ZERO,"lamp")
 		beacons.append(bk.finish())
+		Kit.soft_patch(beacons.back(),Vector3(s*.5,3.55,-.76),Vector2(1.9,1.12),"beacon")
 	for x in [-.84,-.48,0,.48,.84]:
 		k.box(Vector3(x,3.24,-1.62),Vector3(.075,.047,.053),AMBER,Vector3.ZERO,"lamp")
 	# The two roof horns share the driver’s air valve; each bell has its own pitch.

@@ -200,6 +200,36 @@ func _track_label(s: Dictionary) -> String:
 		return "Defer stop"
 	return "Track unpaid stop" if s.get("favor_available",false) else "Track county case"
 
+func _radio_choices(s: Dictionary, available: bool, tutorial: bool, touch: bool) -> Array[Array]:
+	var buttons: Array[Array] = []
+	var directions := ["directions","Ask for directions" if touch else "Ask for directions [T]"]
+	if s.get("standstill_active",false):
+		buttons.append(directions)
+	elif available and s.get("standstill_offer",false):
+		buttons.append(["standstill_accept","Meet at Esker Fuel & Food"])
+		buttons.append(["standstill_defer","Keep me on rotation"])
+		if not (s.get("side_offer",{}) as Dictionary).is_empty():
+			buttons.append(["take_side",s.side_offer.choice_label])
+	else:
+		if available:
+			buttons.append(["respond","Take rotation tow" if s.get("pending_case",false) else "Take contract"])
+			if tutorial:
+				var first_call: bool = s.get("completed",0) == 0 and s.get("pending_slips",[]).is_empty()
+				buttons.insert(0 if first_call else 1, ["tutorial_tow",TutorialTow.TITLE])
+			elif s.get("guide_available",false):
+				buttons.append(["guided_rotation","Keep guide for this call"])
+			var side: Dictionary = s.get("side_offer",{})
+			if not side.is_empty():
+				buttons.append(["take_side",side.choice_label])
+			if not (s.get("visit_offer",{}) as Dictionary).is_empty():
+				buttons.append(["visit_call","County look-see"])
+		if not available or not str(s.get("tracked_lead","")).is_empty():
+			buttons.append(directions)
+		var contact: Dictionary = s.get("radio_contact",{})
+		if not contact.is_empty():
+			buttons.append([contact.id,contact.label])
+	return buttons
+
 func _radio(c, p: Rect2, s: Dictionary) -> void:
 	var steel := Color("#33413f")
 	c.switch_face(p,steel)
@@ -273,9 +303,14 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 	var offer: Dictionary = s.get("offer",{})
 	var available: bool = s.get("mode","") == "available"
 	var tutorial: bool = s.get("tutorial_available",false)
+	var buttons: Array[Array] = []
+	if in_cab and not s.get("fuel_help",false) and s.get("fuel_eta",0) <= 0:
+		buttons = _radio_choices(s,available,tutorial,c.desk.is_touch_mode())
+	var side: Dictionary = s.get("side_offer",{})
+	var has_side: bool = available and not side.is_empty() and not s.get("standstill_active",false)
 	var header := "LAST RECEIVED"
 	if available:
-		header = "%s    /    SLIP %d" % ["AVAILABLE CALLS" if tutorial else "ON ROTATION",int(offer.get("number",1001))]
+		header = "%s    /    SLIP %d" % ["AVAILABLE CALLS" if tutorial or has_side else "ON ROTATION",int(offer.get("number",1001))]
 	c.text(Vector2(x,ry),header,c.MONO,13,Color("#b9c1ad"))
 	c.text(Vector2(x,ry),str(s.get("story_status","")).to_upper(),c.MONO,16,c.AMBER,w,HORIZONTAL_ALIGNMENT_RIGHT)
 	var lead: String = s.get("case_lead","")
@@ -302,15 +337,20 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 	if tutorial:
 		messages.append("TUTORIAL  /  Stalled sedan at Esker Co-op. I'll talk you through bringing it back to storage.")
 	if available and not offer.is_empty():
-		var intro := "ROTATION  /  " if tutorial else ""
+		var intro := "ROTATION  /  " if tutorial or has_side else ""
 		if s.get("wrecker_waiting",false): intro = "I’ll hold the wrecker call. "
 		messages.append(intro+str(offer.dispatch))
+	if has_side:
+		messages.append("ALSO OPEN  /  "+str(side.dispatch))
 	for i in range(records.size()-1,-1,-1):
 		var message = records[i]
 		messages.append(str(message.get("text","")) if message is Dictionary else str(message))
 	if messages.is_empty():
 		messages.append(str((s.get("job",{}) as Dictionary).get("dispatch","County channel open.")))
-	var key := Rect2(x,p.end.y-32-button_height,w,button_height)
+	# Keep the radio keys readable when a favor, recovery and visit coincide.
+	# Reserve their space before paging the incoming messages.
+	var key_rows := 2 if buttons.size() > 3 else 1
+	var key := Rect2(x,p.end.y-32-button_height-(key_rows-1)*(button_height+8),w,button_height)
 	var line_height := ceilf(c.subtle.get_height(19))+3
 	var start_y := ry+9
 	var rows_per_page := maxi(1,floori((key.position.y-start_y-8)/line_height))
@@ -336,11 +376,8 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 			c.rule(x,top-1,w,Color("#5a685e"))
 		var px := 18 if row.lead else 19
 		c.text(Vector2(x,top+c.subtle.get_ascent(px)),row.text,c.subtle,px,c.CREAM if row.lead else c.WHITE)
-	if pages > 1:
-		var pager := Rect2(key.end.x-130,key.position.y,130,button_height)
-		var label := "More" if c.desk.transmission_page+1 < pages else "First"
-		c.button("next_transmission",pager,"%s  %d/%d" % [label,c.desk.transmission_page+1,pages])
-		key.size.x -= pager.size.x+10
+	var pager := Rect2(key.end.x-120,key.position.y,120,button_height)
+	if pages > 1: key.size.x -= pager.size.x+10
 	if not in_cab:
 		c.fitted(key,"Get in the cab to use the radio.",c.subtle,23,c.CREAM)
 	elif fuel_eta > 0:
@@ -348,31 +385,22 @@ func _radio(c, p: Rect2, s: Dictionary) -> void:
 	elif s.get("fuel_help",false):
 		c.button("roadside_fuel",key,"Request a fuel can  ·  $%.2f" % ShopAccount.CAN_PRICE,true)
 	else:
-		var buttons: Array[Array] = []
-		if s.get("standstill_active",false):
-			buttons.append(["directions","Ask for directions" if c.desk.is_touch_mode() else "Ask for directions [T]"])
-		elif available and s.get("standstill_offer",false):
-			buttons.append(["standstill_accept","Meet at Esker Fuel & Food"])
-			buttons.append(["standstill_defer","Keep me on rotation"])
-		else:
-			if available:
-				buttons.append(["respond","Take rotation tow" if s.get("pending_case",false) else "Take contract"])
-				if tutorial:
-					var first_call: bool = s.get("completed",0) == 0 and s.get("pending_slips",[]).is_empty()
-					buttons.insert(0 if first_call else 1, ["tutorial_tow",TutorialTow.TITLE])
-			if available and not (s.get("visit_offer",{}) as Dictionary).is_empty():
-				buttons.append(["visit_call","County look-see"])
-			if not available or not str(s.get("tracked_lead","")).is_empty():
-				buttons.append(["directions","Ask for directions" if c.desk.is_touch_mode() else "Ask for directions [T]"])
-			var contact: Dictionary = s.get("radio_contact",{})
-			if not contact.is_empty():
-				buttons.append([contact.id,contact.label])
-		key.size.x = (key.size.x-10*(buttons.size()-1))/buttons.size()
-		for choice in buttons:
+		var columns := ceili(float(buttons.size())/key_rows)
+		for index in buttons.size():
+			if index % columns == 0:
+				var count := mini(columns,buttons.size()-index)
+				var row_width := w if index else key.size.x
+				key.size.x = (row_width-10*(count-1))/count
+				key.position.x = x
+				if index: key.position.y += button_height+8
+			var choice: Array = buttons[index]
 			c.button(choice[0],key,choice[1],true)
 			key.position.x += key.size.x+10
 		if trackable and not lead.is_empty() and c.desk.transmission_page == 0:
 			c.button("toggle_lead",Rect2(x+w-track_width,y+126,track_width,button_height),_track_label(s),true)
+	if pages > 1:
+		var label := "More" if c.desk.transmission_page+1 < pages else "First"
+		c.button("next_transmission",pager,"%s  %d/%d" % [label,c.desk.transmission_page+1,pages])
 	if in_cab:
 		c.button("report_sighting",report_key,"Report a sighting",true)
 		c.button("open_scanner",scanner_key,"Scanner",s.get("scanner_rx",false))
@@ -932,7 +960,7 @@ func _impound_register(c, p: Rect2, s: Dictionary) -> void:
 		c.rule(x,r.end.y-1,width,LINE)
 		c.fitted(Rect2(x+16,r.position.y+5,width*.51-16,36),str(row.get("vehicle","Prior impound")),c.HAND,26,FORM_BLUE,HORIZONTAL_ALIGNMENT_LEFT)
 		c.fitted(Rect2(x+16,r.position.y+41,width*.51-16,30),str(row.get("location",row.get("route",""))),c.print_face,20,PAPER_INK,HORIZONTAL_ALIGNMENT_LEFT)
-		c.fitted(Rect2(x+width*.52,r.position.y+7,width*.47-10,31),str(row.get("stall","")),c.MONO,18,GREEN,HORIZONTAL_ALIGNMENT_RIGHT)
+		c.fitted(Rect2(x+width*.52,r.position.y+7,width*.47-10,31),str(row.get("stall","")),c.MONO,18,c.OXBLOOD if row.has("collected_at") else GREEN,HORIZONTAL_ALIGNMENT_RIGHT)
 		var ticket := "#%d" % int(row.number) if row.has("number") else "Prior ledger"
 		c.fitted(Rect2(x+width*.52,r.position.y+43,width*.47-10,28),ticket+"   "+str(row.get("plate","")),c.MONO,16,FADED,HORIZONTAL_ALIGNMENT_RIGHT)
 		c.hit(id,r)
@@ -948,7 +976,8 @@ func _impound_register(c, p: Rect2, s: Dictionary) -> void:
 
 func _storage_tag(c, p: Rect2, record: Dictionary, register_copy: bool) -> void:
 	c.sheet(p,TISSUE)
-	_header(c,p,"BRANDT TOWING & RECOVERY","Impound tag",str(record.get("stall","STORAGE")),c.MONO)
+	var released := register_copy and record.has("collected_at")
+	_header(c,p,"BRANDT TOWING & RECOVERY","Owner release" if released else "Impound tag",str(record.get("stall","STORAGE")),c.MONO)
 	var x := p.position.x+35
 	var width := p.size.x-70
 	var y := p.position.y+125
@@ -964,7 +993,10 @@ func _storage_tag(c, p: Rect2, record: Dictionary, register_copy: bool) -> void:
 		c.fitted(Rect2(x,p.end.y-90,width-203,52),imprint,c.HAND,22,FORM_BLUE,HORIZONTAL_ALIGNMENT_LEFT)
 	if register_copy:
 		c.button("impound_index",Rect2(p.end.x-222,p.end.y-85,190,80),"Back to register")
-		c.text(Vector2(x,p.end.y-26),"CARBON   /   YARD OFFICE",c.MONO,13,FADED)
+		if released:
+			c.fitted(Rect2(x,p.end.y-40,width-203,32),"Signed  ·  %s    /    %s" % [record.owner,record.from_stall],c.HAND,23,FORM_BLUE,HORIZONTAL_ALIGNMENT_LEFT)
+		else:
+			c.text(Vector2(x,p.end.y-26),"CARBON   /   YARD OFFICE",c.MONO,13,FADED)
 	else:
 		c.text(Vector2(x,p.end.y-20),"YARD COPY   /   RETAIN WITH VEHICLE",c.MONO,13,FADED)
 

@@ -7,6 +7,43 @@ var shade := "paint"
 var default_material: StandardMaterial3D
 static var materials := {}
 
+# Small, shared soft-edged quads for the light in falling snow and contact
+# with the ground. No extra light or shadow passes on the mobile renderer.
+static func soft_patch(owner: Node3D, at: Vector3, size: Vector2, style := "shadow") -> MeshInstance3D:
+	if not materials.has(style):
+		var ramp := Gradient.new()
+		ramp.offsets = PackedFloat32Array([0.,.32,.65,1.])
+		ramp.colors = PackedColorArray([Color(1,1,1,.75),Color(1,1,1,.49),Color(1,1,1,.19),Color(1,1,1,0)])
+		var texture := GradientTexture2D.new()
+		texture.gradient = ramp
+		texture.width = 64
+		texture.height = 64
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(.5,.5)
+		texture.fill_to = Vector2(1.,.5)
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_texture = texture
+		mat.albedo_color = Color("#0f1723")
+		if style != "shadow":
+			mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			mat.albedo_color = Color("#ff9f3b80") if style == "beacon" else Color("#ffe4a747")
+			if style == "beacon":
+				mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		materials[style] = mat
+	var quad := QuadMesh.new()
+	quad.size = size
+	var patch := MeshInstance3D.new()
+	patch.mesh = quad
+	patch.material_override = materials[style]
+	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	patch.visibility_range_end = 72
+	patch.position = at
+	if style != "beacon": patch.rotation.x = -PI*.5
+	owner.add_child(patch)
+	return patch
+
 func _init(owner: Node3D) -> void:
 	parent = owner
 

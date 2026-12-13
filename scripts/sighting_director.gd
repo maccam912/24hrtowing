@@ -31,6 +31,7 @@ var duration := 0.0
 var elapsed := 0.0
 var level := 0
 var origin := Vector3.ZERO
+var pace_at := Vector3.ZERO
 var forward := Vector3.FORWARD
 var shoulder := Vector3.ZERO
 var road := ""
@@ -91,7 +92,7 @@ func save_state() -> Dictionary:
 		"observations":observations.save_state(),"aftermath":aftermath.duplicate(true),"yard_turned":yard_turned,
 		"active":active,"duration":duration,"elapsed":elapsed,"level":level,"origin":_pack(origin),"credits_due":credits_due,
 		"forward":_pack(forward),"shoulder":_pack(shoulder),"road":road,"jumped":jumped,"time_lost":time_lost,"delay":delay,"identity":live_identity.duplicate(),"heard":heard,
-		"standstill":standstill.save_state()}
+		"standstill":standstill.save_state(),"pace_at":_pack(pace_at)}
 
 func restore(data: Dictionary, county: Node3D) -> void:
 	if is_instance_valid(scene):
@@ -113,6 +114,7 @@ func restore(data: Dictionary, county: Node3D) -> void:
 	elapsed = data.get("elapsed",0.)
 	level = int(data.get("level",0))
 	origin = _unpack(data.get("origin",[0,0,0]))
+	pace_at = _unpack(data.pace_at) if data.has("pace_at") else origin
 	forward = _unpack(data.get("forward",[0,0,-1]))
 	shoulder = _unpack(data.get("shoulder",[0,0,0]))
 	road = data.get("road","")
@@ -159,6 +161,9 @@ func report(key: String, game) -> String:
 	if note.is_empty(): return ""
 	var kind: String = note.kind
 	var reply := Reports.reply(kind,game.campaign.stage)
+	if kind == "matched_stop":
+		once["matched_road"] = note.road
+		return reply
 	if kind not in CASUALTIES: return reply
 	if game.job.get("observation_key","") == key:
 		if game.mode == "invoice": return reply + " I've got it down as delivered. Fax the slip when you're in."
@@ -168,14 +173,14 @@ func report(key: String, game) -> String:
 		return reply + " That one has already been picked up."
 	spot.reported = true
 	if game.rotation_offer.get("aftermath_key","") == note.trace:
-		return reply + " The sheriff signed for that one. Take its tow slip when you're clear and bring it to storage."
-	if game.campaign.stage < 2:
-		return reply + " Leave it there. I'll hold the location for the sheriff."
+		game._prepare_offers()
+	if kind == "roof_car":
+		return "Jess can see it from Main. Says you’re right about the co-op roof. Wants to know what you charge for that. Sheriff signed off."
 	if kind in ["field_car","nose_car"] and not game.account.owns("second_winch"):
 		return reply + " I'll keep the location. That job takes the auxiliary drum and a snatch block."
 	if needs_block(kind) and not game.account.owns("snatch_block"):
-		return reply + " Leave it there. You'll need the snatch block and a tow order."
-	return reply + " I'll put it on the recovery list. Wait for the tow slip, then bring it to storage."
+		return reply + " I'll hold the order until you've got a snatch block."
+	return reply + " Sheriff signed off. Call for that tow when you’re clear or stay on rotation."
 
 static func needs_block(kind: String) -> bool:
 	return kind in ["tree_car","field_car","nose_car"]
@@ -204,7 +209,34 @@ func snow_over(filed: int) -> void:
 		elif scene.world.thawed_roads.has(key):
 			scene.world.thawed_roads[key].set_age(filed-(expires-4))
 
-func recovery_offer(issued: int, county: Node3D, has_block := true, after_story := true, second_drum := true) -> Dictionary:
+func _recovery_ticket(issued: int, key: String) -> Dictionary:
+	var spot: Dictionary = aftermath[key]
+	var id: String = spot.id
+	var point := Vector3(spot.x,spot.height,spot.z)
+	var street: String = spot.road
+	if street.is_empty(): street = "County K"
+	var landmark: String = {"roof_car":"Esker Co-op roof","tree_car":"tamaracks at the Swamp Road bend",
+		"level_field_car":"the hay strip west of Kolpack Road","ice_car":"flowage above the dam","gate_car":"Brandt yard gate","field_car":"upturned sedan in the field",
+		"nose_car":"sedan standing on its nose","walker_car":"abandoned shoulder car",
+		"shoulder_car":"running sedan at the edge of the road"}[id]
+	var order: Dictionary = Dispatch.impossible(issued,id,point,key,street,landmark,"Stay on %s. Watch for the %s." % [street,landmark])
+	order.merge(spot.get("vehicle",{}),true)
+	order.aftermath_key = key
+	order.angle = spot.yaw
+	return order
+
+# A driver’s report is enough for a separate sheriff’s order. Keep the vehicle
+# in the world until acceptance, including while the driver works other calls.
+func reported_recovery(issued: int, has_block: bool, second_drum: bool, exclude_key := "") -> Dictionary:
+	for key: String in aftermath:
+		var spot: Dictionary = aftermath[key]
+		if key == exclude_key or not spot.get("reported",false) or spot.id not in CASUALTIES: continue
+		if needs_block(spot.id) and not has_block: continue
+		if spot.id in ["field_car","nose_car"] and not second_drum: continue
+		return _recovery_ticket(issued,key)
+	return {}
+
+func recovery_offer(issued: int, county: Node3D, has_block := true, after_story := true, second_drum := true, reserve_reports := false) -> Dictionary:
 	if not is_instance_valid(scene): return {}
 	# Back ordinary dispatch between extraordinary tows. The last set-down is
 	# the next available order regardless of its position in that rotation.
@@ -223,24 +255,14 @@ func recovery_offer(issued: int, county: Node3D, has_block := true, after_story 
 			waiting_roll = spot.observation_key
 			continue
 		if not has_block and needs_block(id): continue
-		var point := Vector3(spot.x,spot.height,spot.z)
-		var street: String = spot.road
-		if street.is_empty(): street = "County K"
-		var landmark: String = {"roof_car":"Esker Co-op roof","tree_car":"tamaracks at the Swamp Road bend",
-			"level_field_car":"the hay strip west of Kolpack Road","ice_car":"flowage above the dam","gate_car":"Brandt yard gate","field_car":"upturned sedan in the field",
-			"nose_car":"sedan standing on its nose","walker_car":"abandoned shoulder car",
-			"shoulder_car":"running sedan at the edge of the road"}[id]
-		var order: Dictionary = Dispatch.impossible(issued,id,point,key,street,landmark,"Stay on %s. Watch for the %s." % [street,landmark])
-		order.merge(spot.get("vehicle",{}),true)
-		order.aftermath_key = key
-		order.angle = spot.yaw
-		return order
+		if reserve_reports and spot.get("reported",false): continue
+		return _recovery_ticket(issued,key)
 	# A level car out in the hay can be brought in on the stock drum. Keep
 	# the reported rollover on its own card with its original VIN and pose.
 	if not is_departed() and not waiting_roll.is_empty() and not once.has("field_tow/"+waiting_roll):
 		once["field_tow/"+waiting_roll] = true
 		_record("level_field_car",FIXED.level_field_car,PI*.5,issued,0.,"Kolpack Rd")
-		return recovery_offer(issued,county,has_block,after_story,second_drum)
+		return recovery_offer(issued,county,has_block,after_story,second_drum,reserve_reports)
 	return {}
 
 func claim_recovery(ticket: Dictionary) -> void:
@@ -362,6 +384,7 @@ func _start(id: String, game, location: Vector3, street: String, story: bool, la
 	active = id
 	elapsed = 0.0
 	origin = location
+	pace_at = origin
 	forward = Vector3.FORWARD.rotated(Vector3.UP,game.rig.heading)
 	# Take the direction along the actual road. Small steering corrections
 	# must not place a shoulder event in the traveled lane.
@@ -426,7 +449,7 @@ func _start(id: String, game, location: Vector3, street: String, story: bool, la
 	if id=="set_down": duration=clampf(((shoulder-origin).dot(forward)-16.)/maxf(8.,game.rig.speed),2.4,5.8)
 	if id=="storm_hole": duration=58.
 	if id=="missing_time": duration=3.2
-	if id=="mirror_follow": duration=26.
+	if id in ["pacing_lights","mirror_follow"]: duration=26.
 	if id=="the_calm" or id=="green_flash": duration=6.
 	used = true
 	seen[id] = drive
@@ -517,7 +540,11 @@ func _advance_live(dt: float,game, at: Vector3) -> void:
 		var strip: Node3D = game.county.thawed_roads.get(active)
 		if active=="snow_roof": game.county.shelter_road_snow(intensity)
 		intensity *= strip.coverage(game.rig.get_player_position(),10. if active=="snow_roof" else 4.6) if strip else 0.
-	var light := scene.animate(active,t,intensity,at,Vector3.FORWARD.rotated(Vector3.UP,game.rig.heading))
+	# They coast a little when the truck brakes and hesitate when it pulls out.
+	# This lag is visible against a fence or treeline, even from a stopped cab.
+	if active in ["pacing_lights","mirror_follow"]:
+		pace_at = pace_at.lerp(at,1.-exp(-dt/.65))
+	var light := scene.animate(active,t,intensity,at,Vector3.FORWARD.rotated(Vector3.UP,game.rig.heading),pace_at)
 	if active=="empty_oncoming" and scene.actor.visible and (scene.actor.position-at).dot(forward)<Scene.Oncoming.CUT_OFF:
 		scene.actor.hide()
 		live_identity.passed = true
@@ -619,6 +646,8 @@ func advance(dt: float,game) -> void:
 		if not active.is_empty():
 			clear_post_departure(game)
 		return
+	if active.is_empty():
+		game.casework.advance_survey_radio()
 	_advance_bridge_witness(dt,game)
 	var rig = game.rig
 	var at: Vector3 = rig.get_truck_position()

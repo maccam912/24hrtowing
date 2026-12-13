@@ -225,6 +225,13 @@ func _flight_position(lamp: int, time: float, flight: float) -> Vector3:
 func focus_point() -> Vector3:
 	return positions[0]
 
+func _recheck_position(start: Vector3, progress: float) -> Vector3:
+	# Keep both ends of the detour on the suspended search path so the
+	# light can peel off and rejoin the others at any point in the sweep.
+	var weight := smoothstep(0.,.42,progress) * (1.-smoothstep(.58,1.,progress))
+	var window := vehicles[4].to_global(Vector3(-2.45,3.2,-1.2 + 3.2*(progress-.5)))
+	return start.lerp(window,weight) + Vector3.UP * (sin(PI*weight)*5.)
+
 func present(game, standstill, time: float, flight: float = -1.) -> void:
 	parked_wrecker = standstill.anchor_pos if standstill.anchor_pos.is_finite() else vehicles[4].global_position
 	if time >= 48.6 and not standstill.thawed_truck_at.is_finite():
@@ -237,6 +244,9 @@ func present(game, standstill, time: float, flight: float = -1.) -> void:
 	var in_pass := inspecting and (subject == 0 or subject_time >= 2.1)
 	for i in orbs.size():
 		var point := _flight_position(i,time,flight) if departing else _search_position(i,time)
+		var checking: bool = i == 0 and not departing and standstill.recheck_time >= 0.
+		if checking:
+			point = _recheck_position(point,standstill.recheck_time/standstill.RECHECK_DURATION)
 		positions[i] = point
 		var fade := 1. - smoothstep(2.35,2.83,flight-float(i)*.105) if departing else 1.
 		orbs[i].visible = fade > .001
@@ -248,8 +258,10 @@ func present(game, standstill, time: float, flight: float = -1.) -> void:
 		var tint: Color = COLORS[i]
 		tint.a = fade
 		halos[i].set_shader_parameter("tint",tint)
-		rays[i].visible = in_pass and i < 2
-		if rays[i].visible:
+		rays[i].visible = (in_pass and i < 2) or checking
+		if checking:
+			_aim_column(rays[i],point,vehicles[4].to_global(Vector3(-1.1,2.35,-1.2)))
+		elif rays[i].visible:
 			var station: float = -cos(subject_time*.72+i)*SUBJECT_LENGTH[subject]*.69
 			var target := vehicles[subject].to_global(Vector3(.36*sin(subject_time+i),1.06 if subject<3 else 1.58,station))
 			_aim_column(rays[i],point,target)

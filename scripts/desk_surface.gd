@@ -29,6 +29,7 @@ const TOP_ROW_HEIGHT := 94.0
 const COMPASS_WIDTH := 92.0
 const COMPASS_GAP := 9.0
 const PAUSE_STATUS_HEIGHT := 62
+const RADIO_TAB_WIDTH := 118.0
 
 var desk
 var docs := Documents.new()
@@ -146,7 +147,17 @@ func button(id: String, r: Rect2, caption: String, dark: bool = false) -> void:
 		switch_face(cap,Color("#525446") if focus else Color("#42473f"),down)
 		var lamp := Rect2(cap.position+Vector2(8,7),Vector2(19,5))
 		draw_rect(lamp,AMBER if (dark or focus) else Color("#808575"))
-		fitted(cap.grow(-5),caption,scaled,type_size,CREAM)
+		var area := cap.grow_individual(-5,-10,-5,-3)
+		if desk.page == "radio" and scaled.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,type_size).x > area.size.x:
+			# Two lines keep long action names readable on a busy radio.
+			var block := scaled.get_multiline_string_size(caption,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,type_size)
+			while type_size > 12 and (block.y > area.size.y or block.x > area.size.x):
+				type_size -= 1
+				block = scaled.get_multiline_string_size(caption,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,type_size)
+			var baseline := area.position.y+(area.size.y-block.y)*.5+scaled.get_ascent(type_size)
+			multiline(Vector2(area.position.x,baseline),caption,scaled,type_size,CREAM,area.size.x,-1,HORIZONTAL_ALIGNMENT_CENTER)
+		else:
+			fitted(cap.grow(-5),caption,scaled,type_size,CREAM)
 	else:
 		# A printed double rule gives the paper actions the edge of an ink stamp.
 		var ink := OXBLOOD if dark else BLUE
@@ -212,22 +223,27 @@ func _paper_term_note(space: float, top: float) -> void:
 	var height := _term_card_height(width)
 	_draw_term_card(Rect2(space,minf(top,dim.y-height-12),width,height),false)
 
+func _inspecting_berm() -> bool:
+	return not drawn.get("in_cab",true) and drawn.get("job",{}).has("field_berm") and not drawn.get("work_available",false)
+
 func _world_term_note() -> void:
 	var words := PackedStringArray()
 	for key in ["drum_instruction","boom_instruction","ice_line","feedback","subtitle"]:
 		words.append(drawn.get(key,""))
-	if drawn.get("in_cab",true) and drawn.get("feedback","").is_empty() and drawn.get("subtitle","").is_empty():
+	if drawn.get("in_cab",true):
 		words.append(drawn.get("route_cue",""))
 	if drawn.get("work_available",false) and desk.is_touch_mode():
 		words.append("Line load")
 	var nearby := "" if drawn.get("in_cab",true) else str(drawn.get("prompt",""))
-	desk.term_notes.select("","\n".join(words),nearby)
+	desk.term_notes.select("","\n".join(words),nearby,drawn.get("job",{}).get("id",""))
 	if desk.term_notes.current_id.is_empty() or not drawn.get("truck_stopped",true):
 		return
-	var width := minf(540.0,dim.x-40.0)
-	var height := _term_card_height(width)
+	var collapsed := bool(drawn.get("working",false))
+	var side_note := collapsed or _inspecting_berm()
+	var width := 228.0 if collapsed else (330.0 if side_note else minf(494.0,dim.x-40.0))
+	var height := (88. if desk.is_touch_mode() else 40.) if collapsed else _term_card_height(width,true)
 	var top := TOP_ROW_Y + TOP_ROW_HEIGHT + 10.0 if desk.is_touch_mode() else 14.0
-	var left := (dim.x-width)*0.5 if desk.is_touch_mode() else 16.0
+	var left := (dim.x-width)*0.5 if desk.is_touch_mode() and not side_note else 16.0
 	var blockers := hud_panels.duplicate()
 	for entry in hit_boxes:
 		blockers.append(entry.rect)
@@ -240,15 +256,24 @@ func _world_term_note() -> void:
 			if blocker.intersects(box):
 				next_y = maxf(next_y,blocker.end.y+8)
 		if next_y == box.position.y:
-			_draw_term_card(box,true)
+			if collapsed:
+				# Let the operator keep watching the load. The note's reading
+				# time resumes once the drum stops and the sentence is back.
+				var strip := Rect2(box.position,Vector2(width,40))
+				var title: String = desk.term_notes.Terms.ENTRIES[desk.term_notes.current_id].title
+				draw_rect(strip,RUBBER)
+				draw_rect(Rect2(strip.position,Vector2(3,strip.size.y)),AMBER)
+				fitted(strip.grow(-8),title + ("  ›" if desk.is_touch_mode() else "   [F1]"),scaled,19,CREAM)
+				hit("term_lookup",box)
+			else:
+				_draw_term_card(box,true)
 			return
 		box.position.y = next_y
 		if box.end.y > dim.y-12:
 			return
 
-func _term_card_height(width: float) -> float:
-	var entry: Dictionary = desk.term_notes.Terms.ENTRIES[desk.term_notes.current_id]
-	var body := print_face.get_multiline_string_size(entry.description,HORIZONTAL_ALIGNMENT_LEFT,width-32,19)
+func _term_card_height(width: float, on_hud := false) -> float:
+	var body := print_face.get_multiline_string_size(desk.term_notes.description(on_hud),HORIZONTAL_ALIGNMENT_LEFT,width-32,19)
 	return maxf(90,ceilf(body.y)+(80 if width < 320 else 57))
 
 func _draw_term_card(box: Rect2, on_hud: bool) -> void:
@@ -264,7 +289,7 @@ func _draw_term_card(box: Rect2, on_hud: bool) -> void:
 	var link_at := Vector2(box.end.x-15-link_width,box.end.y-29) if narrow else left+Vector2(title_width,0)
 	fitted(Rect2(link_at,Vector2(link_width,27)),link,subtle,15,BLUE,HORIZONTAL_ALIGNMENT_RIGHT)
 	rule(left.x,left.y+27,box.size.x-30,LINES)
-	multiline(left+Vector2(0,36+print_face.get_ascent(19)),entry.description,print_face,19,INK,box.size.x-32)
+	multiline(left+Vector2(0,36+print_face.get_ascent(19)),desk.term_notes.description(on_hud),print_face,19,INK,box.size.x-32)
 	hit("term_lookup",box)
 	if on_hud:
 		hud_panels.append(box)
@@ -613,6 +638,64 @@ func _pencil_arrow(center: Vector2, maneuver: String) -> void:
 			stroke[i] += center
 		draw_polyline(stroke,BLUE,3.6,true)
 
+# The requested turn has its own strip. A long transmission can span several
+# junctions, so the next maneuver must remain live while its pages advance.
+func _turn_strip(words: String, top: float) -> float:
+	var move := str(drawn.get("route_maneuver",""))
+	var inset := 55.0 if move in ["left","right","around","ahead"] else 15.0
+	var size_px := 20 if desk.is_touch_mode() else 18
+	var length := minf(minf(dim.x-116,674)-inset-15,ceilf(subtle.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x))
+	var lines := subtle.get_multiline_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,length,size_px)
+	var box := Rect2(0,top,length+inset+15,maxf(44.,lines.y+12.))
+	box.position.x = (dim.x-box.size.x)*.5
+	# A wide phone has space between the four hardware keys and the compass.
+	# Take that space first to leave the road and headlights unobscured.
+	if desk.is_touch_mode() and not desk.rehearsal_enabled:
+		var left := HUD_MARGIN+4*(RADIO_TAB_WIDTH+THUMB_GAP)
+		var room := _touch_camera_box().position.x-COMPASS_WIDTH-COMPASS_GAP-left-THUMB_GAP
+		if room >= 308:
+			var narrow := minf(length,room-inset-15)
+			var wrapped := subtle.get_multiline_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,narrow,size_px)
+			if wrapped.y+12 <= TOP_ROW_HEIGHT:
+				lines = wrapped
+				length = narrow
+				box.size = Vector2(narrow+inset+15,maxf(44.,lines.y+12.))
+				box.position = Vector2(left+(room-box.size.x)*.5,TOP_ROW_Y+(TOP_ROW_HEIGHT-box.size.y)*.5)
+	draw_rect(box,Color("#172623",.95))
+	if inset > 15:
+		draw_rect(Rect2(box.position,Vector2(44,box.size.y)),CREAM)
+		_pencil_arrow(box.position+Vector2(22,box.size.y*.5),move)
+	else:
+		draw_rect(Rect2(box.position,Vector2(3,box.size.y)),CREAM)
+	var baseline := box.get_center().y-lines.y*.5+subtle.get_ascent(size_px)
+	multiline(Vector2(box.position.x+inset,baseline),words,subtle,size_px,CREAM,length)
+	hud_panels.append(box)
+	return maxf(top,box.end.y+6)
+
+func _edge_cue(direction: Vector2) -> void:
+	# A small pair of open chevrons points toward the off-camera brackets.
+	# Keep it out of the thumb zones and never make it another button.
+	var side := absf(direction.x) > .6
+	var center := dim*.5
+	if side:
+		center.x = 30 if direction.x < 0 else dim.x-30
+		center.y += direction.y*48
+	else:
+		center.x += direction.x*dim.x*.24
+		center.y = 33 if direction.y < 0 else dim.y-33
+		if desk.is_touch_mode() and direction.y < 0:
+			center.x = clampf(center.x,424.,dim.x-310)
+		if direction.y > 0 and _inspecting_berm() and not drawn.get("feedback","").is_empty():
+			center.y = dim.y*.72
+	var normal := direction.orthogonal()
+	for depth: float in [-7.,6.]:
+		var tip := center+direction*depth
+		var back := tip-direction*9.
+		var points := PackedVector2Array([back+normal*11.,tip,back-normal*11.])
+		draw_polyline(points,INK,7.,true)
+		draw_polyline(points,CREAM,3.5,true)
+	hud_panels.append(Rect2(center-Vector2.ONE*22,Vector2.ONE*44))
+
 func _hud() -> void:
 	var exterior: bool = drawn.get("standstill_shot",false)
 	if exterior:
@@ -627,12 +710,14 @@ func _hud() -> void:
 		_field_glasses()
 	if drawn.has("boom_instruction") or drawn.has("drum_instruction"): _recovery_levers()
 	if drawn.has("ice_line"):
-		var meter := Rect2(dim.x*.5-87.,dim.y*.64-39.,174,34)
+		var meter := Rect2(dim.x*.5-87.,dim.y-160.,174,34)
 		draw_rect(meter,RUBBER)
 		draw_rect(meter,Color("#ac9c7e"),false,1.)
 		fitted(meter.grow(-3),drawn.ice_line,MONO,16,AMBER)
 		hud_panels.append(meter)
 	if not drawn.get("in_cab",true):
+		var edge: Vector2 = drawn.get("tow_work_edge",Vector2.ZERO)
+		if not edge.is_zero_approx() and not drawn.get("work_available",false): _edge_cue(edge)
 		draw_circle(dim*0.5,1.7,Color(0.08,0.11,0.13,0.70))
 		draw_circle(dim*0.5,1.0,Color(0.92,0.95,0.90,0.82))
 		var plate_number := str(drawn.get("license_plate",""))
@@ -647,33 +732,40 @@ func _hud() -> void:
 			fitted(Rect2(tag.position+Vector2(4,18),Vector2(136,27)),plate_number,MONO,22,DARK)
 	var feedback := str(drawn.get("feedback",""))
 	var words: String = str(drawn.get("subtitle","")).strip_edges()
-	var has_subtitle := not words.is_empty()
+	var touch: bool = desk.is_touch_mode()
 	var dash_bottom := dim.y-HUD_MARGIN
-	if words.is_empty() and feedback.is_empty() and drawn.get("in_cab",true) and not exterior:
-		words = drawn.get("route_cue","")
+	var caption_top := TOP_ROW_Y+TOP_ROW_HEIGHT+10
+	if drawn.get("in_cab",true) and not exterior and not desk.glance:
+		var turn := str(drawn.get("route_cue",""))
+		if feedback == turn: feedback = ""
+		var tutorial_step := Documents.TutorialTow.matches(drawn.get("job",{})) and not feedback.is_empty()
+		if not turn.is_empty() and not tutorial_step:
+			if turn == words: words = ""
+			caption_top = _turn_strip(turn,caption_top)
 	if not words.is_empty() and not desk.glance:
-		var available := minf(665,dim.x-90)
-		if not has_subtitle:
-			available = minf(available,ceilf(subtle.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x)+30)
-		var line_height := subtle.get_multiline_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,available-30,18).y
-		var height := maxf(73,32+line_height) if has_subtitle else line_height+14
-		var top := TOP_ROW_Y+TOP_ROW_HEIGHT+10 if desk.is_touch_mode() and not exterior else dim.y-24-height
+		var body := 21 if touch else 19
+		var available := minf(710,dim.x-100)
+		var line_height := subtle.get_multiline_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,available-30,body).y
+		var height := 36+line_height
+		var top := caption_top if touch and not exterior else dim.y-24-height
 		var box := Rect2((dim.x-available)*0.5,top,available,height)
-		if not desk.is_touch_mode(): dash_bottom = top-8
+		if not touch: dash_bottom = top-8
 		hud_panels.append(box)
-		draw_rect(box,Color(0.035,0.048,0.055,0.86))
+		draw_rect(box,Color(0.035,0.048,0.055,0.92))
 		draw_rect(Rect2(box.position,Vector2(3,box.size.y)),AMBER)
-		if has_subtitle:
-			var who := str(drawn.get("speaker","DISPATCH")).to_upper()
-			text(box.position+Vector2(15,17),who,MONO,13,AMBER)
-		multiline(box.position+Vector2(15,39 if has_subtitle else 7+subtle.get_ascent(18)),words,subtle,18,WHITE,box.size.x-30)
+		var who := str(drawn.get("speaker","DISPATCH")).to_upper()
+		fitted(Rect2(box.position+Vector2(15,3),Vector2(available-30,22)),who,MONO,15,AMBER,HORIZONTAL_ALIGNMENT_LEFT)
+		multiline(box.position+Vector2(15,25+subtle.get_ascent(body)),words,subtle,body,WHITE,box.size.x-30)
 	if exterior: return
 	if not feedback.is_empty() and not desk.glance:
 		var line_width := minf(dim.x-180,580)
-		var on_dash: bool = drawn.get("guided_cab",false)
-		if on_dash and desk.is_touch_mode():
-			var controls_width := HUD_MARGIN+2*THUMB_WIDTH+THUMB_GAP
+		var inspection := _inspecting_berm()
+		var on_dash: bool = inspection or drawn.get("guided_cab",false) or (touch and drawn.get("in_cab",true) and dim.x >= 960)
+		if on_dash and touch:
+			var controls_width := HUD_MARGIN+(2*STICK_RADIUS+8 if inspection else 2*THUMB_WIDTH+THUMB_GAP)
 			line_width = minf(line_width,dim.x-2*(controls_width+20))
+		elif touch and drawn.get("work_available",false):
+			line_width = minf(line_width,dim.x-2*(HUD_MARGIN+144+22))
 		var size_prompt := 18 if on_dash else 19
 		var length := minf(line_width,ceilf(subtle.get_string_size(feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,size_prompt).x))
 		var height := subtle.get_multiline_string_size(feedback,HORIZONTAL_ALIGNMENT_CENTER,length,size_prompt).y
@@ -821,7 +913,7 @@ func _dash_compass(box: Rect2) -> void:
 func _mobile() -> void:
 	var left := HUD_MARGIN
 	var tabs := [["radio","RADIO"],["map","PLAT"],["slip","SLIP"]]
-	var tab_width := 118.0
+	var tab_width := RADIO_TAB_WIDTH
 	if drawn.get("in_cab",true) and not desk.glance:
 		tabs.insert(1,["talk_in","DIRECTIONS"])
 		var compass_left := _touch_camera_box().position.x-COMPASS_WIDTH-COMPASS_GAP
@@ -934,7 +1026,7 @@ func _milk_load_dial(load_shift: Vector2) -> void:
 func _tension_dial() -> void:
 	var value := clampf(float(drawn.get("tension",0.0)),0,1)
 	var slipping := bool(drawn.get("drum_slipped",false))
-	var face := Rect2(dim.x*.5 - 65,dim.y*.64,130,75)
+	var face := Rect2(dim.x*.5 - 65,dim.y-116,130,75)
 	hud_panels.append(face)
 	var pivot := Vector2(face.get_center().x,face.position.y+51)
 	draw_rect(face, Color("#222c2b"))

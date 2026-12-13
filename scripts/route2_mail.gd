@@ -635,6 +635,7 @@ func complete_intake(game) -> void:
 		"checked_tape": game.Rig.Scene.Tape.imprint(job),
 		"untaped": job.get("untaped", false),
 	})
+	game.owners.admit(game.stored, job)
 	var record: Dictionary = game._storage_tag(game.stored.size() - 1)
 	game.rig.end_job()
 	game._display_storage()

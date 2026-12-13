@@ -722,6 +722,15 @@ func power_span(a: Vector3, b_end: Vector3, across: Vector3) -> void:
 			draw.quad(previous-width,previous+width,next+width,next-width,"conductor",uv)
 		previous = next
 
+func _clear_farm_drives(at: Vector3, along: Vector3) -> Vector3:
+	# Leave enough room to bring the rear of a wrecker up to either axle.
+	# In particular, the 96 m stake used to stand over the milk-lane ridge.
+	for drive: Rect2 in world.FARM_DRIVES:
+		if drive.grow(2.4).has_point(Vector2(at.x,at.z)):
+			var center := Vector3(drive.get_center().x,0,drive.get_center().y)
+			return at-along*((at-center).dot(along)+4.6)
+	return at
+
 func road_furniture() -> void:
 	for r:Array in world.ROADS:
 		var start: Vector3 = world.resolve_point(Vector3(r[1],0,r[2]))
@@ -735,7 +744,7 @@ func road_furniture() -> void:
 		for i in range(0,int(length+1),48):
 			var point := start+dir*i
 			# Utility poles are sited on the field side of the roadside ditch.
-			var here := point+side*12.9
+			var here := _clear_farm_drives(point+side*12.9,dir)
 			var skip: bool = world.East.LOT.has_point(Vector2(here.x,here.z)) or (here.x > -507 and here.x < -442) or (Rect2(-102,-96,208,140).has_point(Vector2(here.x,here.z))) or here.distance_to(Vector3(318,0,-412)) < 20
 			if skip:
 				previous = Vector3.ZERO
@@ -758,7 +767,7 @@ func road_furniture() -> void:
 			# Low reflective snow stakes parallel the road without covering the lane.
 			if i%96==0:
 				for s:float in [-1.,1.]:
-					var foot := point+side*6.5*s
+					var foot := _clear_farm_drives(point+side*6.5*s,dir)
 					if world.East.LOT.has_point(Vector2(foot.x,foot.z)) or world.road_distance(foot.x,foot.z) < 6.5:
 						continue
 					foot = world.surface_point(foot)

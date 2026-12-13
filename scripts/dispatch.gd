@@ -104,6 +104,26 @@ static func impossible(completed: int, event_id: String, point: Vector3, route: 
 		ticket.directions = "Follow Kolpack Road south from Highway 64. The car is in the hay west of the road, north of the Lindquist place. Set up at the field edge."
 	return ticket
 
+# Arlene can hold the regular order while a new driver tries a harder pull.
+# Use the other farm if the waiting car already occupies this approach.
+static func early_ridge(issued: int, dispatch_seed: int, slips: Array, waiting: Dictionary) -> Dictionary:
+	if issued not in [2,3] or waiting.is_empty(): return {}
+	var pulled := false
+	var hauled := false
+	for slip: Dictionary in slips:
+		if slip.has("field_berm"): return {}
+		if slip.has("case_id"): continue
+		pulled = pulled or slip.get("kind") == "ditch"
+		hauled = hauled or slip.get("kind") == "hazard"
+	if not pulled or not hauled: return {}
+	var ridge := HighCenter.ticket(issued,dispatch_seed,0)
+	if ridge.site == waiting.site:
+		ridge = HighCenter.ticket(issued,dispatch_seed,1)
+	ridge.choice_label = "Take ridge tow"
+	ridge.first_ridge = true
+	ridge.dispatch += " Check which tires are in the air before you line up."
+	return _with_fire_number(ridge)
+
 static func ordinary(completed: int, dispatch_seed: int, slips: Array, snatch_block := false, second_winch := false, after_departure := false) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	var used := {}
@@ -128,7 +148,7 @@ static func ordinary(completed: int, dispatch_seed: int, slips: Array, snatch_bl
 	var last_gate := -1
 	var gate_calls := 0
 	var last_berm := -1
-	var berm_calls := 0
+	var ridge_side := posmod(dispatch_seed,2)
 	var dollies_issued := false
 	for slip: Dictionary in slips:
 		dollies_issued = dollies_issued or slip.kind=="hold"
@@ -138,7 +158,8 @@ static func ordinary(completed: int, dispatch_seed: int, slips: Array, snatch_bl
 		var site_id := _site_on_slip(slip)
 		if slip.has("field_berm"):
 			last_berm = ditches+hazards
-			berm_calls += 1
+			# The early optional ticket can start at either farm.
+			ridge_side = 1 if int(slip.field_berm) < 0 else 0
 		if slip.has("field_gate"):
 			last_gate = ditches+hazards
 			gate_calls += 1
@@ -192,8 +213,9 @@ static func ordinary(completed: int, dispatch_seed: int, slips: Array, snatch_bl
 		return _milk_ticket(completed,dispatch_seed,milk_calls,after_departure)
 	if kind=="hazard" and dollies_issued and rotation_count>=8 and (last_repair<0 or rotation_count-last_repair>=13) and (last_semi<0 or rotation_count-last_semi>=3) and (last_milk<0 or rotation_count-last_milk>=3):
 		return PoolRepair.ticket(completed,dispatch_seed,repair_calls)
-	if kind=="hazard" and rotation_count>=9 and (last_berm<0 or rotation_count-last_berm>=21) and (last_repair<0 or rotation_count-last_repair>=4) and (last_milk<0 or rotation_count-last_milk>=4):
-		return _with_fire_number(HighCenter.ticket(completed,dispatch_seed,berm_calls))
+	var ridge_interval := 9 if last_berm in [2,3] else 21
+	if kind=="hazard" and rotation_count>=9 and (last_berm<0 or rotation_count-last_berm>=ridge_interval) and (last_repair<0 or rotation_count-last_repair>=4) and (last_milk<0 or rotation_count-last_milk>=4):
+		return _with_fire_number(HighCenter.at_site(completed,dispatch_seed,ridge_side))
 	if kind=="ditch" and snatch_block and not (passenger_due or stuck_plow or squad) and rotation_count>=11 and (last_gate<0 or rotation_count-last_gate>=15):
 		return Redirect.ticket(completed,dispatch_seed,gate_calls)
 	var route := ""

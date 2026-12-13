@@ -96,6 +96,10 @@ func stop_scanner() -> void:
 	chatter.stop()
 
 func _exit_tree() -> void:
+	for source in get_children():
+		if source is AudioStreamPlayer:
+			source.stop()
+			source.stream = null
 	if is_instance_valid(parked_diesel):
 		parked_diesel.stop()
 		parked_diesel.stream = null

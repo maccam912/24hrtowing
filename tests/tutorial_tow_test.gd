@@ -157,6 +157,14 @@ func run() -> void:
 	expect_step("Walk south to the lit OFFICE / FAX door beside EVIDENCE HOLD")
 	var door: Vector3 = game.County.Sites.OFFICE_DOOR
 	expect_mark(door+Vector3.UP*1.25,"the open office door from the storage bay")
+	stand(rig.foot,rig.foot+rig.foot-door)
+	game._refresh()
+	check(not game.state.tow_work_edge.is_zero_approx() and game.state.tow_work_bounds == Rect2(),
+		"a new operator facing away from the office still has a turn cue")
+	stand(rig.foot,door+Vector3.UP*1.25)
+	game._refresh()
+	check(game.state.tow_work_edge.is_zero_approx() and game.state.tow_work_bounds.has_area(),
+		"the edge cue hands off to the door brackets once facing the office")
 	walk_to(door+Vector3.FORWARD*3.0)
 	expect_step("Go through the open OFFICE / FAX door")
 	walk_to(door+Vector3.BACK*1.5)
@@ -216,9 +224,9 @@ func check_next_contract(waiting: Dictionary) -> void:
 	await process_frame
 	await process_frame
 	var choices: Array = game.desk.surface.key_choices()
-	check("tutorial_tow" not in choices and "respond" in choices and game.completed == 1,
-		"the filed tutorial stays off the radio and Take contract remains available after Continue")
-	if game.desk.is_touch_mode(): await tap_control("respond")
+	check("tutorial_tow" not in choices and "respond" in choices and "guided_rotation" in choices and game.completed == 1,
+		"the filed tutorial offers the next contract with or without a guide after Continue")
+	if game.desk.is_touch_mode(): await tap_control("guided_rotation")
 	else:
 		for i in choices.size():
 			if game.desk.surface.hover == "respond": break
@@ -226,6 +234,12 @@ func check_next_contract(waiting: Dictionary) -> void:
 		press_key(KEY_ENTER)
 	game._refresh()
 	check(game.job.get("vin") == waiting.vin and game.job.number == 1002, "the waiting rotation takes the next slip")
+	check(not game.tow_guidance and game.drive_marks.visible == game.desk.is_touch_mode(),
+		"the chosen guide applies to this call without changing the cab preference")
+	if game.desk.is_touch_mode():
+		resume_shift()
+		game._refresh()
+		check(game.drive_marks.visible and not game.tow_guidance,"the one-call guide survives Continue")
 	check(not game.TutorialTow.awaiting_contract(game) and game.state.hint_title != "Next contract",
 		"accepting the next job ends the tutorial handoff")
 

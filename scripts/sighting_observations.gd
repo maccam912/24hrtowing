@@ -11,6 +11,7 @@ var pending := {}
 var filed := {}
 var inspected := {}
 var expired := {}
+var pace_stop := {}
 var play_seconds := 0.0
 var exposure := {}
 var sample_time := 0.0
@@ -19,12 +20,13 @@ var radio_choices: Array[Dictionary] = []
 func save_state() -> Dictionary:
 	# JSON sorts dictionary keys. Keep the order in which Brandt saw things.
 	return {"pending":pending.values().duplicate(true),"filed":filed.duplicate(),"inspected":inspected.duplicate(),
-		"expired":expired.duplicate(),"play_seconds":play_seconds,"saved_at":Time.get_unix_time_from_system()}
+		"expired":expired.duplicate(),"pace_stop":pace_stop.duplicate(),"play_seconds":play_seconds,"saved_at":Time.get_unix_time_from_system()}
 
 func restore(data: Dictionary) -> void:
 	pending.clear()
 	play_seconds = float(data.get("play_seconds",0.0))
 	expired = data.get("expired",{}).duplicate()
+	pace_stop = data.get("pace_stop",{}).duplicate()
 	for note: Dictionary in data.get("pending",[]):
 		pending[note.key] = note.duplicate()
 		# Saves from before reports had a deadline get one window to call in.
@@ -88,7 +90,7 @@ func _physical_sources(game, director) -> Array[Dictionary]:
 	var sources: Array[Dictionary] = []
 	for trace: String in director.aftermath:
 		var entry: Dictionary = director.aftermath[trace]
-		var source := _note(entry.observation_key,entry.id,entry.road,trace)
+		var source := _note(entry.observation_key,entry.get("observed_kind",entry.id),entry.road,trace)
 		sources.append({"note":source,"points":director.scene.remnant_evidence(trace)})
 	var ticket: Dictionary = game.job
 	var rig = game.rig
@@ -138,7 +140,7 @@ func _range(kind: String, game) -> float:
 	if kind == "empty_oncoming": return preload("res://scripts/oncoming_sedan.gd").RECOGNITION
 	if kind in SKY_LIGHTS: return 340.
 	if kind in ["hoofprints","bootprints","woods_tracks","empty_ditch"]: return 15.
-	if kind in ["green_circle","bare_ring","farm_ring","survey_ring","tou_ring","pressed_lines","roadside_tape"]: return 32.
+	if kind in ["green_circle","bare_ring","farm_ring","survey_ring","tou_ring","pressed_lines","roadside_tape","turned_roadside"]: return 32.
 	return minf(72.,game.county.storm_environment.fog_depth_end*.75)
 
 func inspectable(game, director) -> Dictionary:
@@ -195,6 +197,27 @@ func age_reports(dt: float) -> void:
 	play_seconds += dt
 	if not pending.is_empty(): _expire_reports()
 
+# Seeing the lights at rest and then following again is a separate observation,
+# even if Brandt already called in the first glimpse on this stretch of road.
+func _watch_pace(game, director, key: String, step: float, next: Dictionary) -> void:
+	var follow := key + "/stop"
+	if not game.rig.in_cab or pending.has(follow) or filed.has(follow) or expired.has(follow): return
+	var at: Vector3 = game.rig.get_truck_position()
+	if game.rig.is_stopped():
+		var wait := float(exposure.get(follow,0.0)) + step
+		next[follow] = wait
+		if wait < 1.8 or at.distance_to(director.pace_at) > .75: return
+		var road: String = game.current_road_map().driven_road(Vector2(at.x,at.z))
+		pace_stop = {"key":key,"x":at.x,"z":at.z,"road":director.road if road.is_empty() else road}
+	elif pace_stop.get("key") == key:
+		var start := Vector2(pace_stop.x,pace_stop.z)
+		var roll := Vector2(at.x,at.z) - start
+		var following := Vector2(director.pace_at.x,director.pace_at.z) - start
+		if roll.length() < 3. or following.dot(roll.normalized()) < 1.5: return
+		if pending.erase(key): expired[key] = true
+		remember(_note(follow,"matched_stop",pace_stop.road))
+		pace_stop.clear()
+
 func sample(dt: float, game, director) -> void:
 	age_reports(dt)
 	if director.is_departed():
@@ -215,9 +238,12 @@ func sample(dt: float, game, director) -> void:
 	# Walking up to that same car tomorrow must refer to the same observation.
 	if not kind.is_empty() and kind not in ["walker","angie_lights","set_down"] and not director.aftermath.has(kind):
 		var note := _note("pass/%d/%s" % [director.drive,kind],kind,director.road)
-		if not pending.has(note.key) and not filed.has(note.key) and not expired.has(note.key) and _live_visible(game,director):
+		var pacing := kind in ["pacing_lights","mirror_follow"]
+		var fresh := not pending.has(note.key) and not filed.has(note.key) and not expired.has(note.key)
+		if (pacing or fresh) and _live_visible(game,director):
 			var needed := .15 if kind == "green_flash" else (.21 if kind == "empty_oncoming" else LOOK_TIME)
 			_watch(note,step,next,needed)
+			if pacing: _watch_pace(game,director,note.key,step,next)
 	# The lamps often accompany something else. A look up can establish the
 	# lights without disclosing the car or tracks still down in the field.
 	if not kind.is_empty() and kind not in ["walker","angie_lights","set_down"] and kind not in SKY_LIGHTS:
@@ -237,9 +263,12 @@ func sample(dt: float, game, director) -> void:
 			_watch(_note("released_pickup","released_pickup"),step,next,.45)
 	if director.yard_turned:
 		var turned := 0
-		for i in mini(game.stored.size(),game.PARKING.size()):
+		var capacity: int = game._yard_capacity()
+		for i in mini(game.stored.size(),capacity):
 			if game.stored[i] is Dictionary and game.stored[i].get("turned_north",false):
-				var at: Vector3 = game.PARKING[i]
+				var slot := int(game.stored[i].get("yard_slot",i))
+				if slot < 0 or slot >= capacity: continue
+				var at: Vector3 = game.owners.stall_point(game,slot)
 				at.y = game.county.ground_height(at.x,at.z)+1.0
 				if _visible(game,PackedVector3Array([at]),36.): turned += 1
 		if turned >= 2: _watch(_note("yard_turned","yard_turned"),step,next)

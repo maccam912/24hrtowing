@@ -49,6 +49,15 @@ func refresh(game, enabled: bool) -> void:
 	var depth := maxf(.04,-game.rig.eyes.to_local(global_position).z)
 	pixel_size = minf(.06,minf(.005 + toward_camera.length()*.002,depth*.0032))
 
+# A fitting behind the operator cannot be projected onto the windshield.
+# Point around the nearer side of the truck, even when looking up or down.
+func edge_direction(camera: Camera3D) -> Vector2:
+	if not visible or camera.is_position_in_frustum(global_position): return Vector2.ZERO
+	var at := camera.to_local(global_position)
+	if at.z >= 0.0:
+		return Vector2.LEFT if at.x < -.01 else Vector2.RIGHT
+	return Vector2(at.x,-at.y).normalized()
+
 func screen_bounds(camera: Camera3D) -> Rect2:
 	if not visible or not camera.is_position_in_frustum(global_position): return Rect2()
 	var dimensions := camera.get_viewport().get_visible_rect().size
